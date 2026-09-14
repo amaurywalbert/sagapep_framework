@@ -1,7 +1,7 @@
 # SAGAPEP - reprodução computacional auditável
 
 Este repositório transforma os notebooks exploratórios em uma implementação Python
-reutilizável do método descrito em `full_text.pdf`: **S**urrogate-**A**ssisted
+reutilizável do método descrito em `sagapep_monografia.pdf`: **S**urrogate-**A**ssisted
 **G**enetic **A**lgorithm for **PEP**tide discovery. O objetivo é reproduzir o
 fluxo computacional e deixar explícitos os limites de interpretação científica.
 
@@ -34,6 +34,26 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 python -m sagapep --data data/base_uesb.csv --output results/reproduction
 ```
+
+### Execução interativa de combinações
+
+Para escolher os surrogates (BR, RF, SVR ou MLP), uma representação ou combinação
+de descritores e a configuração do algoritmo genético, execute:
+
+```powershell
+python scripts/run_interactive_experiments.py
+```
+
+O menu oferece os parâmetros publicados na monografia, uma configuração curta apenas
+para demonstração e uma configuração personalizada. A opção "todas as combinações"
+executa as quatro representações publicadas (AAC, AAL, CKSNAP k=5 e CKSAAGP k=1)
+e as seis combinações híbridas de pares, para cada surrogate escolhido.
+
+Cada execução cria uma pasta nova em `results/interactive/`, grava um manifesto de
+configuração e os CSVs de validação cruzada, execuções/histórico do AG, candidatos e
+`experiment_ranking.csv` (o relatório consolidado em ordem de RMSE).
+No fim, o terminal apresenta as configurações em ordem crescente de **RMSE** (a sigla
+correta; às vezes aparece como "RSME" por engano) e os melhores resultados do AG.
 
 A execução completa treina 10.000 modelos (100 configurações x CV 10 x 10) e pode
 demorar. Para validar apenas a execução do AG sem a bateria de tabelas, use `--skip-cv`.

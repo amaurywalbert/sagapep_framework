@@ -6,6 +6,7 @@ from sklearn.neural_network import MLPRegressor
 from sagapep.descriptors import aac, aal, cksaagp, cksnap
 from sagapep.experiment import SURROGATE_EXPERIMENTS
 from sagapep.ga import GAConfig, GeneticAlgorithm
+from sagapep.interactive import AVAILABLE_MODELS, descriptor_sets_for_all_combinations
 from sagapep.surrogates import build_model
 
 
@@ -30,6 +31,19 @@ class DescriptorTests(unittest.TestCase):
         self.assertLessEqual(final.predicted_score.iloc[0], history.best_fitness.iloc[0])
         self.assertEqual(len(history), 11)
 
+    def test_ga_applies_both_independent_mutation_operators(self):
+        ga = GeneticAlgorithm(
+            GAConfig(population_size=4, tournament_size=2, mutation_rate=0.5),
+            lambda sequences: np.zeros(len(sequences)),
+            seed=3,
+        )
+        calls: list[str] = []
+        ga._mutate_substitution = lambda sequence: calls.append("substitution") or sequence  # type: ignore[method-assign]
+        ga._mutate_permutation = lambda sequence: calls.append("permutation") or sequence  # type: ignore[method-assign]
+        ga._mutate(["AA", "AA", "AA", "AA"])
+        self.assertEqual(calls.count("substitution"), 2)
+        self.assertEqual(calls.count("permutation"), 2)
+
 
 class ExperimentCoverageTests(unittest.TestCase):
     def test_all_experiments_from_the_dissertation_are_enumerated(self):
@@ -46,6 +60,12 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(model.activation, "tanh")
         self.assertEqual(model.max_iter, 300)
         self.assertEqual(model.random_state, 7)
+
+    def test_interactive_all_combinations_are_the_ten_published_feature_sets(self):
+        combinations = descriptor_sets_for_all_combinations()
+        self.assertEqual(AVAILABLE_MODELS, ("BR", "RF", "SVR", "MLP"))
+        self.assertEqual(len(combinations), 10)
+        self.assertIn(("AAL", "CKSAAGP:1"), combinations)
 
 
 if __name__ == "__main__":

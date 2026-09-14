@@ -38,7 +38,7 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
         return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
     if model == "KNN":
         return Pipeline([("scale", StandardScaler()), ("model", KNeighborsRegressor(n_neighbors=10))])
-    if model == "SVM":
+    if model in {"SVM", "SVR"}:
         return Pipeline([("scale", StandardScaler()), ("model", SVR(kernel="poly", degree=3, C=1.0))])
     if model == "MLP":
         return MLPRegressor(
@@ -47,7 +47,7 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
             max_iter=300,
             random_state=random_state,
         )
-    raise ValueError(f"Modelo não suportado: {model}. Use BR, RF, KNN, SVM ou MLP.")
+    raise ValueError(f"Modelo não suportado: {model}. Use BR, RF, KNN, SVM/SVR ou MLP.")
 
 
 def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, random_state: int = 42) -> RegressorMixin:
@@ -64,13 +64,15 @@ def repeated_cv(
     random_state: int = 42,
     n_splits: int = 10,
     n_repeats: int = 10,
+    verbose: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """CV repetida 10x10 e previsões fora da dobra para auditoria."""
     splitter = RepeatedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=random_state)
     rows: list[dict[str, float | int | str]] = []
     predictions: list[dict[str, float | int]] = []
     for fold, (train, test) in enumerate(splitter.split(X), start=1):
-        print(f"Iniciando treinamento do fold {fold}...")
+        if verbose:
+            print(f"Iniciando treinamento do fold {fold}...")
         started = perf_counter()
         model = fit_surrogate(X[train], y[train], config, random_state=random_state + fold)
         predicted = model.predict(X[test])
