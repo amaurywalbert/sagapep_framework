@@ -1,0 +1,2 @@
+n_rows,n_unique_sequences,duplicate_rows,duplicate_sequences,min_length,max_length,mean_length,mean_docking_score,best_observed_docking_score,worst_observed_docking_score
+296,295,1,1,7,46,15.557432432432432,-175.97597297297295,-230.308,-126.06
