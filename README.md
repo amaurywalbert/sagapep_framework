@@ -52,8 +52,7 @@ e as seis combinações híbridas de pares, para cada surrogate escolhido.
 Cada execução cria uma pasta nova em `results/interactive/`, grava um manifesto de
 configuração e os CSVs de validação cruzada, execuções/histórico do AG, candidatos e
 `experiment_ranking.csv` (o relatório consolidado em ordem de RMSE).
-No fim, o terminal apresenta as configurações em ordem crescente de **RMSE** (a sigla
-correta; às vezes aparece como "RSME" por engano) e os melhores resultados do AG.
+No fim, o terminal apresenta as configurações em ordem crescente de **RMSE** e os melhores resultados do AG.
 
 A execução completa treina 10.000 modelos (100 configurações x CV 10 x 10) e pode
 demorar. Para validar apenas a execução do AG sem a bateria de tabelas, use `--skip-cv`.
