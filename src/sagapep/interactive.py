@@ -138,6 +138,9 @@ def _write_report(
         "",
         "RMSE é a raiz do erro quadrático médio das previsões fora da dobra; valores menores são melhores. "
         "Os scores dos candidatos são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica.",
+        "Para o MLP, `mlp_max_iter_reached_folds` informa em quantas dobras o otimizador atingiu "
+        "as 300 épocas prescritas na monografia antes do critério interno de convergência. Isso é "
+        "registrado como aviso de auditoria, não como erro nem como descarte das previsões.",
         "",
         "Arquivos CSV: configuration_manifest.csv, surrogate_cv_summary.csv, surrogate_cv_folds.csv, "
         "surrogate_cv_predictions.csv, ga_runs.csv, ga_history.csv, ga_candidates.csv e experiment_ranking.csv.",
@@ -169,7 +172,16 @@ def _write_csv_ranking(output_dir: Path, summary: pd.DataFrame, runs: pd.DataFra
 
 
 def _print_console_report(summary: pd.DataFrame, runs: pd.DataFrame, output_dir: Path) -> None:
-    display_columns = ["rank_rmse", "model", "descriptors", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]
+    display_columns = [
+        "rank_rmse",
+        "model",
+        "descriptors",
+        "rmse_mean",
+        "rmse_std",
+        "mae_mean",
+        "r2_mean",
+        "mlp_max_iter_reached_folds",
+    ]
     print("\n=== RELATÓRIO: surrogates ordenados por menor RMSE ===")
     print(summary[display_columns].to_string(index=False, float_format=lambda value: f"{value:.4f}"))
     print("\n=== Melhores execuções do AG (score previsto menor é melhor) ===")
@@ -260,7 +272,16 @@ def run_selected_experiments(
             "r2_mean": float(folds.r2.mean()),
             "r2_std": float(folds.r2.std(ddof=1)),
             "seconds_total": float(folds.seconds.sum()),
+            "mlp_max_iter_reached_folds": int(
+                folds.fit_status.eq("maximum_iterations_reached").sum()
+            ),
         })
+        max_iter_reached = int(folds.fit_status.eq("maximum_iterations_reached").sum())
+        if max_iter_reached:
+            status(
+                f"Nota de auditoria: {config.name} atingiu o limite publicado de 300 épocas "
+                f"em {max_iter_reached}/{len(folds)} dobra(s); o detalhe foi salvo no CSV."
+            )
         folds_frames.append(folds.assign(**labels))
         prediction_frames.append(predictions.assign(**labels))
 

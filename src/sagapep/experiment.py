@@ -180,7 +180,17 @@ def _evaluate_surrogates(
             "r2_mean": float(folds.r2.mean()),
             "r2_std": float(folds.r2.std(ddof=1)),
             "seconds_total": float(folds.seconds.sum()),
+            "mlp_max_iter_reached_folds": int(
+                folds.fit_status.eq("maximum_iterations_reached").sum()
+            ),
         })
+        max_iter_reached = int(folds.fit_status.eq("maximum_iterations_reached").sum())
+        if max_iter_reached:
+            print(
+                f"Nota de auditoria: {config.name} atingiu o limite publicado de "
+                f"300 épocas do MLP em {max_iter_reached}/{len(folds)} dobra(s). "
+                "As previsões foram mantidas e o status foi salvo no CSV."
+            )
         all_folds.append(folds.assign(**metadata))
         all_predictions.append(predictions.assign(**metadata))
     return (
@@ -359,6 +369,7 @@ def _write_scientific_report(
             _rmse_table(cv_summary, "cksaagp_k_sweep", index="model", columns="descriptors"),
             "",
             "RMSE mede erro em kcal/mol sob validação cruzada. Um RMSE baixo melhora a triagem, mas não garante que extremos otimizados pelo AG sejam corretos: a busca tende a explorar erros sistemáticos do surrogate.",
+            "Para o MLP, `mlp_max_iter_reached_folds` registra as dobras em que o otimizador alcançou as 300 épocas definidas na monografia antes do critério interno de convergência. É uma nota de auditoria, não uma exceção: as previsões seguem disponíveis nos CSVs.",
             "",
         ])
     lines.extend([

@@ -1,13 +1,23 @@
 import unittest
+import warnings
+from unittest.mock import patch
 
 import numpy as np
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.neural_network import MLPRegressor
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.svm import SVR
 
 from sagapep.descriptors import aac, aal, cksaagp, cksnap
 from sagapep.experiment import SURROGATE_EXPERIMENTS
 from sagapep.ga import GAConfig, GeneticAlgorithm
 from sagapep.interactive import AVAILABLE_MODELS, descriptor_sets_for_all_combinations
-from sagapep.surrogates import build_model
+from sagapep.surrogates import (
+    LegacyFeatureNormalizer,
+    SurrogateConfig,
+    build_model,
+    fit_surrogate,
+)
 
 
 class DescriptorTests(unittest.TestCase):
@@ -61,11 +71,36 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(model.max_iter, 300)
         self.assertEqual(model.random_state, 7)
 
+    def test_only_bayesian_ridge_uses_the_reported_legacy_normalization(self):
+        model = build_model("BR")
+        self.assertIsInstance(model.named_steps["normalize"], LegacyFeatureNormalizer)
+        transformed = model.named_steps["normalize"].fit_transform(
+            np.array([[1.0, 5.0], [3.0, 5.0], [5.0, 5.0]])
+        )
+        np.testing.assert_allclose(transformed[:, 0], [-np.sqrt(0.5), 0.0, np.sqrt(0.5)])
+        np.testing.assert_allclose(transformed[:, 1], [0.0, 0.0, 0.0])
+        self.assertIsInstance(build_model("KNN"), KNeighborsRegressor)
+        self.assertIsInstance(build_model("SVR"), SVR)
+
     def test_interactive_all_combinations_are_the_ten_published_feature_sets(self):
         combinations = descriptor_sets_for_all_combinations()
         self.assertEqual(AVAILABLE_MODELS, ("BR", "RF", "SVR", "MLP"))
         self.assertEqual(len(combinations), 10)
         self.assertIn(("AAL", "CKSAAGP:1"), combinations)
+
+    def test_mlp_convergence_warning_is_recorded_not_emitted(self):
+        class WarningRegressor:
+            def fit(self, X, y):
+                warnings.warn("maximum iterations reached", ConvergenceWarning)
+                return self
+
+        config = SurrogateConfig("MLP_AAC", "MLP", ("AAC",))
+        with patch("sagapep.surrogates.build_model", return_value=WarningRegressor()):
+            with warnings.catch_warnings(record=True) as captured:
+                model = fit_surrogate(np.ones((2, 1)), np.ones(2), config)
+        self.assertFalse(model.sagapep_converged)
+        self.assertIn("maximum iterations reached", model.sagapep_convergence_warning)
+        self.assertFalse(any(issubclass(item.category, ConvergenceWarning) for item in captured))
 
 
 if __name__ == "__main__":
