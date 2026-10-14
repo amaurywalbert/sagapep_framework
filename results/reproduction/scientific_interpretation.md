@@ -6,7 +6,7 @@ Esta execução reproduz o fluxo computacional da dissertação: descritores de 
 
 - Base: 296 linhas, 295 sequências únicas, comprimento 7-46 (média 15.56).
 - Energia observada: média -175.976; melhor score de docking da base -230.308 kcal/mol (valores mais negativos são melhores neste conjunto).
-- AG: `{'population_size': 50, 'tournament_size': 3, 'crossover_rate': 1.0, 'mutation_rate': 0.3, 'generations': 50, 'min_peptide_size': 2, 'max_peptide_size': 10}`; 40 execuções em 19279.5 s.
+- AG: `{'population_size': 50, 'tournament_size': 3, 'crossover_rate': 1.0, 'mutation_rate': 0.3, 'generations': 50, 'min_peptide_size': 2, 'max_peptide_size': 10}`; 40 execuções em 19805.4 s.
 
 ## Integridade da implementação
 
@@ -32,52 +32,53 @@ A reprodução executa todas as 100 configurações de validação cruzada repet
 | model   | AAC            | AAL            | CKSAAGP_k1     | CKSNAP_k5      |
 |:--------|:---------------|:---------------|:---------------|:---------------|
 | BR      | 15.285 ± 2.395 | 14.559 ± 2.442 | 15.960 ± 2.061 | 13.943 ± 1.841 |
-| KNN     | 16.764 ± 2.066 | 19.689 ± 2.509 | 16.530 ± 2.424 | 17.866 ± 2.447 |
+| KNN     | 17.579 ± 2.189 | 18.855 ± 2.563 | 17.842 ± 2.211 | 20.410 ± 2.120 |
 | MLP     | 19.414 ± 2.446 | 19.431 ± 2.450 | 19.417 ± 2.445 | 19.395 ± 2.437 |
 | RF      | 14.000 ± 1.888 | 16.792 ± 2.318 | 14.257 ± 1.806 | 14.970 ± 2.007 |
-| SVM     | 17.744 ± 2.126 | 19.107 ± 2.319 | 17.798 ± 2.232 | 18.988 ± 2.259 |
+| SVM     | 17.353 ± 2.131 | 18.875 ± 2.452 | 17.712 ± 2.145 | 18.620 ± 2.296 |
 
 ### Tabela 3 - descritores híbridos
 
 | descriptors          | BR             | KNN            | MLP            | RF             | SVM            |
 |:---------------------|:---------------|:---------------|:---------------|:---------------|:---------------|
-| AAC+AAL              | 13.849 ± 2.207 | 19.556 ± 2.495 | 19.430 ± 2.450 | 13.943 ± 1.957 | 19.096 ± 2.314 |
-| AAC+CKSAAGP_k1       | 14.940 ± 2.275 | 16.101 ± 2.186 | 19.413 ± 2.442 | 13.454 ± 1.880 | 17.891 ± 2.193 |
-| AAC+CKSNAP_k5        | 13.866 ± 1.849 | 17.955 ± 2.372 | 19.398 ± 2.439 | 14.273 ± 1.970 | 18.964 ± 2.251 |
-| AAL+CKSAAGP_k1       | 13.812 ± 2.252 | 19.696 ± 2.481 | 19.429 ± 2.453 | 14.104 ± 1.805 | 19.092 ± 2.310 |
-| AAL+CKSNAP_k5        | 12.578 ± 1.753 | 19.225 ± 2.571 | 19.437 ± 2.451 | 14.938 ± 2.051 | 19.110 ± 2.296 |
-| CKSNAP_k5+CKSAAGP_k1 | 13.775 ± 1.811 | 18.009 ± 2.389 | 19.397 ± 2.440 | 14.028 ± 1.966 | 18.961 ± 2.246 |
+| AAC+AAL              | 13.849 ± 2.207 | 19.039 ± 2.480 | 19.430 ± 2.450 | 13.943 ± 1.957 | 18.861 ± 2.450 |
+| AAC+CKSAAGP_k1       | 14.940 ± 2.275 | 17.578 ± 2.082 | 19.413 ± 2.442 | 13.454 ± 1.880 | 17.330 ± 2.132 |
+| AAC+CKSNAP_k5        | 13.866 ± 1.849 | 19.552 ± 2.108 | 19.398 ± 2.439 | 14.273 ± 1.970 | 18.479 ± 2.285 |
+| AAL+CKSAAGP_k1       | 13.812 ± 2.252 | 19.049 ± 2.454 | 19.429 ± 2.453 | 14.104 ± 1.805 | 18.859 ± 2.450 |
+| AAL+CKSNAP_k5        | 12.578 ± 1.753 | 19.263 ± 2.508 | 19.437 ± 2.451 | 14.938 ± 2.051 | 18.847 ± 2.440 |
+| CKSNAP_k5+CKSAAGP_k1 | 13.775 ± 1.811 | 20.180 ± 2.121 | 19.397 ± 2.440 | 14.028 ± 1.966 | 18.534 ± 2.274 |
 
 ### Apêndice - CKSNAP por k
 
 | model   | CKSNAP_k1      | CKSNAP_k2      | CKSNAP_k3      | CKSNAP_k4      | CKSNAP_k5      |
 |:--------|:---------------|:---------------|:---------------|:---------------|:---------------|
 | BR      | 17.557 ± 3.123 | 15.567 ± 2.362 | 15.427 ± 2.235 | 14.519 ± 1.980 | 13.943 ± 1.841 |
-| KNN     | 19.024 ± 2.239 | 18.360 ± 2.127 | 18.340 ± 2.374 | 18.186 ± 2.372 | 17.866 ± 2.447 |
+| KNN     | 21.475 ± 2.449 | 21.611 ± 2.172 | 21.228 ± 2.178 | 20.788 ± 2.182 | 20.410 ± 2.120 |
 | MLP     | 19.380 ± 2.430 | 19.385 ± 2.433 | 19.390 ± 2.435 | 19.393 ± 2.436 | 19.395 ± 2.437 |
 | RF      | 16.387 ± 2.154 | 15.438 ± 2.110 | 15.442 ± 2.121 | 15.265 ± 2.001 | 14.970 ± 2.007 |
-| SVM     | 19.144 ± 2.318 | 19.080 ± 2.351 | 19.020 ± 2.252 | 19.005 ± 2.243 | 18.988 ± 2.259 |
+| SVM     | 18.811 ± 2.211 | 18.577 ± 2.196 | 18.618 ± 2.264 | 18.586 ± 2.287 | 18.620 ± 2.296 |
 
 ### Apêndice - CKSAAGP por k
 
 | model   | CKSAAGP_k1     | CKSAAGP_k2     | CKSAAGP_k3     | CKSAAGP_k4     | CKSAAGP_k5     |
 |:--------|:---------------|:---------------|:---------------|:---------------|:---------------|
 | BR      | 15.960 ± 2.061 | 15.825 ± 2.006 | 15.611 ± 2.021 | 15.421 ± 1.982 | 15.126 ± 1.926 |
-| KNN     | 16.530 ± 2.424 | 16.395 ± 2.107 | 16.483 ± 2.111 | 16.397 ± 2.166 | 16.130 ± 2.095 |
+| KNN     | 17.842 ± 2.211 | 17.311 ± 2.258 | 17.287 ± 2.268 | 16.914 ± 2.178 | 16.515 ± 2.055 |
 | MLP     | 19.417 ± 2.445 | 19.422 ± 2.447 | 19.426 ± 2.448 | 19.428 ± 2.449 | 19.429 ± 2.449 |
 | RF      | 14.257 ± 1.806 | 14.369 ± 1.870 | 14.682 ± 1.949 | 14.476 ± 1.938 | 14.731 ± 2.016 |
-| SVM     | 17.798 ± 2.232 | 17.741 ± 2.259 | 17.660 ± 2.256 | 17.369 ± 2.210 | 17.242 ± 2.204 |
+| SVM     | 17.712 ± 2.145 | 17.091 ± 2.075 | 16.822 ± 2.133 | 16.647 ± 2.154 | 16.513 ± 2.139 |
 
 RMSE mede erro em kcal/mol sob validação cruzada. Um RMSE baixo melhora a triagem, mas não garante que extremos otimizados pelo AG sejam corretos: a busca tende a explorar erros sistemáticos do surrogate.
+Para o MLP, `mlp_max_iter_reached_folds` registra as dobras em que o otimizador alcançou as 300 épocas definidas na monografia antes do critério interno de convergência. É uma nota de auditoria, não uma exceção: as previsões seguem disponíveis nos CSVs.
 
 ## Resultado da busca (previsões, não docking)
 
 | config         |   mean_best_predicted_score |   std_best_predicted_score |   best_predicted_score |   unique_best_sequences |
 |:---------------|----------------------------:|---------------------------:|-----------------------:|------------------------:|
 | BR_AAL_CKSAAGP |                    -274.381 |                      9.738 |               -287.324 |                       8 |
-| BR_AAL         |                    -263.717 |                      7.443 |               -272.751 |                      10 |
-| RF_AAC         |                    -218.969 |                      2.367 |               -221.189 |                      10 |
-| RF_AAC_AAL     |                    -218.703 |                      2.272 |               -220.989 |                      10 |
+| BR_AAL         |                    -263.369 |                      7.828 |               -272.752 |                      10 |
+| RF_AAC         |                    -218.915 |                      2.433 |               -221.189 |                      10 |
+| RF_AAC_AAL     |                    -217.907 |                      2.982 |               -221.949 |                      10 |
 
 Os valores acima são previsões do modelo treinado em toda a base. Não devem ser comparados diretamente aos valores de referência da dissertação como se fossem uma replicação exata: sementes, versões de scikit-learn e a ausência das sequências confidenciais/publicadas mudam a trajetória do AG.
 
@@ -85,15 +86,15 @@ Os valores acima são previsões do modelo treinado em toda a base. Não devem s
 
 | config         |   run | peptide    |   length |   predicted_score | seen_in_training   |   nearest_feature_distance |   distance_percentile_vs_training |
 |:---------------|------:|:-----------|---------:|------------------:|:-------------------|---------------------------:|----------------------------------:|
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
-| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
 | BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
 | BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
 | BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
+| BR_AAL_CKSAAGP |     5 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
 | BR_AAL_CKSAAGP |     8 | WWWWWWWWWM |       10 |          -287.324 | False              |                    132.462 |                                 1 |
 
 ## Leitura científica e limites
