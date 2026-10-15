@@ -105,21 +105,33 @@ A opção **todas as combinações** usa AAC, AAL, CKSNAP `k=5` e CKSAAGP `k=1`,
 suas seis combinações em pares: dez conjuntos de atributos para cada surrogate
 selecionado. Valores alternativos de `k` continuam disponíveis na seleção manual.
 
-No final de cada execução, o terminal mostra as configurações em ordem crescente de
-**RMSE** e os melhores resultados do AG. Uma nova pasta em `results/interactive/` é
-criada para cada experimento, evitando sobrescrever uma auditoria anterior.
+No modo **representações individuais**, você pode informar vários números, por
+exemplo `1,2,7,8`; isso cria quatro configurações individuais (AAC, AAL,
+CKSNAP `k=5` e CKSAAGP `k=1`). No modo de pares, use `;` para separar as
+combinações, por exemplo `1,2; 7,8`.
+
+O terminal informa o avanço da CV por configuração e o avanço de cada execução do
+AG. No final, mostra as configurações em ordem crescente de **RMSE** e os melhores
+resultados do AG. Uma nova pasta em `results/interactive/` é criada para cada
+experimento, evitando sobrescrever uma auditoria anterior.
+
+Com a mesma base, parâmetros e semente base, uma configuração em comum entre os
+dois modos — por exemplo BR/AAL — recebe a mesma semente de ajuste e de AG, mesmo
+que tenha sido selecionada sozinha no modo interativo. Isso torna os
+`predicted_score` comparáveis entre o executor interativo e a reprodução completa.
 
 ## Resultados e auditoria
 
 | Arquivo | Conteúdo |
 | --- | --- |
 | `configuration_manifest.csv` | Dados de entrada, semente, CV, configuração do AG e carimbo de execução. |
+| `configuration_details.csv` | Configuração, descritores e sementes derivadas de cada modelo/execução. |
 | `descriptor_validation.csv` | Comparação dos atributos recalculados com os dados pré-processados. |
 | `surrogate_cv_summary.csv` | Métricas agregadas e ordenação por RMSE. |
 | `surrogate_cv_folds.csv` | Métricas por dobra, incluindo o status de ajuste do MLP. |
 | `surrogate_cv_predictions.csv` | Previsões fora da dobra para reanálise. |
 | `experiment_ranking.csv` | Ranking consolidado do executor interativo, com RMSE e melhor busca do AG. |
-| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução por geração, candidatos e sinalização de extrapolação. |
+| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução por geração, candidatos sem repetição por configuração e sinalização de extrapolação. |
 | `experiment_report.md` ou `scientific_interpretation.md` | Relatório legível da execução. |
 
 ### Aviso do MLP

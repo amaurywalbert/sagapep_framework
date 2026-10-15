@@ -1,22 +1,36 @@
 import unittest
 import warnings
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.neural_network import MLPRegressor
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.svm import SVR
 
 from sagapep.descriptors import aac, aal, cksaagp, cksnap
-from sagapep.experiment import SURROGATE_EXPERIMENTS
+from sagapep.experiment import (
+    SURROGATE_EXPERIMENTS,
+    deduplicate_candidates,
+    run_reproduction,
+    unique_peptide_ranking,
+)
 from sagapep.ga import GAConfig, GeneticAlgorithm
-from sagapep.interactive import AVAILABLE_MODELS, descriptor_sets_for_all_combinations
+from sagapep.interactive import (
+    AVAILABLE_MODELS,
+    _select_descriptor_sets,
+    descriptor_sets_for_all_combinations,
+    run_selected_experiments,
+)
 from sagapep.surrogates import (
     LegacyFeatureNormalizer,
     SurrogateConfig,
     build_model,
     fit_surrogate,
+    repeated_cv,
 )
 
 
@@ -54,6 +68,16 @@ class DescriptorTests(unittest.TestCase):
         self.assertEqual(calls.count("substitution"), 2)
         self.assertEqual(calls.count("permutation"), 2)
 
+    def test_ga_reports_initial_and_final_progress(self):
+        progress: list[tuple[int, int]] = []
+        ga = GeneticAlgorithm(
+            GAConfig(population_size=4, tournament_size=2, generations=3),
+            lambda sequences: np.zeros(len(sequences)),
+            seed=3,
+        )
+        ga.run(progress=lambda completed, total: progress.append((completed, total)))
+        self.assertEqual(progress, [(0, 3), (1, 3), (2, 3), (3, 3)])
+
 
 class ExperimentCoverageTests(unittest.TestCase):
     def test_all_experiments_from_the_dissertation_are_enumerated(self):
@@ -88,6 +112,63 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(len(combinations), 10)
         self.assertIn(("AAL", "CKSAAGP:1"), combinations)
 
+    def test_individual_descriptor_menu_accepts_multiple_numbers(self):
+        with patch("sagapep.interactive._ask", side_effect=["1", "1,2,7,8"]):
+            selected = _select_descriptor_sets()
+        self.assertEqual(selected, (("AAC",), ("AAL",), ("CKSNAP:5",), ("CKSAAGP:1",)))
+
+    def test_candidate_tables_keep_one_row_per_sequence_and_configuration(self):
+        candidates = pd.DataFrame([
+            {"config": "BR_AAL", "model": "BR", "descriptors": "AAL", "run": 1, "peptide": "AAA", "predicted_score": -10.0},
+            {"config": "BR_AAL", "model": "BR", "descriptors": "AAL", "run": 1, "peptide": "AAA", "predicted_score": -10.0},
+            {"config": "BR_AAL", "model": "BR", "descriptors": "AAL", "run": 2, "peptide": "AAA", "predicted_score": -10.0},
+            {"config": "RF_AAC", "model": "RF", "descriptors": "AAC", "run": 1, "peptide": "AAA", "predicted_score": -9.0},
+        ])
+        distinct = deduplicate_candidates(candidates)
+        self.assertEqual(len(distinct), 2)
+        br = distinct.loc[distinct.config.eq("BR_AAL")].iloc[0]
+        self.assertEqual(br.occurrences, 3)
+        self.assertEqual(br.runs_found, 2)
+        self.assertEqual(len(unique_peptide_ranking(distinct)), 1)
+
+    def test_interactive_and_full_reproduction_share_the_same_br_trajectory(self):
+        root = Path(__file__).resolve().parents[1]
+        ga_config = GAConfig(population_size=8, tournament_size=2, generations=2, max_peptide_size=4)
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            full = output / "full"
+            interactive = output / "interactive"
+            run_reproduction(
+                root / "data" / "base_uesb.csv",
+                full,
+                runs=1,
+                seed=19,
+                include_cv=False,
+                ga_config=ga_config,
+            )
+            run_selected_experiments(
+                root / "data" / "base_uesb.csv",
+                interactive,
+                models=("BR",),
+                descriptor_sets=(("AAL",),),
+                runs=1,
+                seed=19,
+                n_splits=2,
+                n_repeats=1,
+                ga_config=ga_config,
+                status=lambda _message: None,
+            )
+            full_row = pd.read_csv(full / "ga_runs.csv").query("config == 'BR_AAL'").iloc[0]
+            interactive_row = pd.read_csv(interactive / "ga_runs.csv").iloc[0]
+            report = (interactive / "experiment_report.md").read_text(encoding="utf-8")
+            candidates = pd.read_csv(interactive / "ga_candidates.csv")
+        self.assertEqual(full_row.seed, interactive_row.seed)
+        self.assertEqual(full_row.best_peptide, interactive_row.best_peptide)
+        self.assertAlmostEqual(full_row.predicted_score, interactive_row.predicted_score)
+        self.assertIn("## Sumário da configuração", report)
+        self.assertIn("## Candidatos priorizados (sem duplicatas)", report)
+        self.assertFalse(candidates.duplicated(["config", "model", "descriptors", "peptide"]).any())
+
     def test_mlp_convergence_warning_is_recorded_not_emitted(self):
         class WarningRegressor:
             def fit(self, X, y):
@@ -101,6 +182,19 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertFalse(model.sagapep_converged)
         self.assertIn("maximum iterations reached", model.sagapep_convergence_warning)
         self.assertFalse(any(issubclass(item.category, ConvergenceWarning) for item in captured))
+
+    def test_cross_validation_reports_fold_progress(self):
+        progress: list[tuple[int, int]] = []
+        repeated_cv(
+            np.arange(8, dtype=float).reshape(4, 2),
+            np.array([-1.0, -2.0, -3.0, -4.0]),
+            SurrogateConfig("BR_AAC", "BR", ("AAC",)),
+            n_splits=2,
+            n_repeats=1,
+            progress=lambda completed, total: progress.append((completed, total)),
+            verbose=False,
+        )
+        self.assertEqual(progress, [(1, 2), (2, 2)])
 
 
 if __name__ == "__main__":

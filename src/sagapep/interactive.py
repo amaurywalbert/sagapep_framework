@@ -22,12 +22,14 @@ from .experiment import (
     _domain_distances,
     _feature_set_label,
     audit_data,
+    deduplicate_candidates,
     load_data,
+    unique_peptide_ranking,
     validate_stored_descriptors,
 )
 from .descriptors import transform_sequences
 from .ga import GAConfig, GeneticAlgorithm
-from .surrogates import SurrogateConfig, fit_surrogate, repeated_cv
+from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repeated_cv
 
 # O texto do menu usa SVR, o nome usual do estimador; a dissertação o chama de
 # SVM. ``build_model`` aceita os dois nomes para preservar compatibilidade.
@@ -105,44 +107,98 @@ def _write_report(
     metadata: dict[str, object],
 ) -> Path:
     """Grava um relatório legível, mantendo o CSV como fonte auditável."""
-    best_candidates = candidates.sort_values("predicted_score", kind="stable").head(10)
+    best_candidates = unique_peptide_ranking(candidates).head(10)
+    ga_config = pd.DataFrame([
+        ("População", metadata["ga_population_size"]),
+        ("Torneio", metadata["ga_tournament_size"]),
+        ("Gerações", metadata["ga_generations"]),
+        ("Cruzamento", metadata["ga_crossover_rate"]),
+        ("Mutação", metadata["ga_mutation_rate"]),
+        ("Comprimento do peptídeo", f"{metadata['ga_min_peptide_size']}–{metadata['ga_max_peptide_size']}"),
+    ], columns=["Parâmetro", "Valor"])
+    execution_summary = pd.DataFrame([
+        ("Dados", metadata["data_path"]),
+        ("Modelos", metadata["models"]),
+        ("Representações", metadata["descriptor_sets"]),
+        ("Configurações avaliadas", metadata["configurations"]),
+        ("Semente base", metadata["seed"]),
+        ("Validação cruzada", f"{metadata['cv_repeats']} × {metadata['cv_splits']} ({int(metadata['cv_repeats']) * int(metadata['cv_splits'])} dobras/configuração)"),
+        ("Execuções do AG/configuração", metadata["ga_runs_per_configuration"]),
+    ], columns=["Item", "Valor"])
+    data_summary = pd.DataFrame([
+        ("Linhas / sequências únicas", f"{metadata['n_rows']} / {metadata['n_unique_sequences']}"),
+        ("Comprimento (mín–máx; média)", f"{metadata['min_length']}–{metadata['max_length']}; {float(metadata['mean_length']):.2f}"),
+        ("Melhor docking observado", f"{float(metadata['best_observed_docking_score']):.3f} kcal/mol"),
+        ("Duplicatas na entrada", metadata["duplicate_sequences"]),
+    ], columns=["Base", "Valor"])
+    cv_table = summary[["rank_rmse", "config", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]].copy()
+    cv_table["RMSE (média ± dp)"] = cv_table.apply(
+        lambda row: f"{row.rmse_mean:.3f} ± {row.rmse_std:.3f}", axis=1
+    )
+    cv_table = cv_table[["rank_rmse", "config", "RMSE (média ± dp)", "mae_mean", "r2_mean"]].rename(
+        columns={"rank_rmse": "#", "config": "Configuração", "mae_mean": "MAE médio", "r2_mean": "R² médio"}
+    )
+    ga_summary = runs.groupby(["config", "model", "descriptors"], as_index=False).agg(
+        melhor_score_previsto=("predicted_score", "min"),
+        score_medio_das_execucoes=("predicted_score", "mean"),
+        sequencias_vencedoras_distintas=("best_peptide", "nunique"),
+    ).sort_values("melhor_score_previsto", kind="stable")
+    candidate_summary = pd.DataFrame([
+        ("Candidatos únicos por configuração", len(candidates)),
+        ("Sequências únicas no ranking global", candidates.peptide.nunique()),
+        ("Candidatos já presentes no treino", int(candidates.seen_in_training.sum())),
+        ("Candidatos exigindo docking externo", int(candidates.requires_external_docking.sum())),
+    ], columns=["Indicador", "Valor"])
     lines = [
         "# Relatório de experimento SAGAPEP",
         "",
-        "## Configuração",
+        "## Sumário da configuração",
         "",
-        pd.DataFrame([metadata]).to_markdown(index=False),
+        execution_summary.to_markdown(index=False),
         "",
-        "## Surrogates ordenados por RMSE",
+        "### Algoritmo genético",
         "",
-        summary.to_markdown(index=False),
+        ga_config.to_markdown(index=False),
         "",
-        "## Melhor resultado por configuração do AG",
+        "### Base de treinamento",
         "",
-        runs.sort_values("predicted_score", kind="stable").to_markdown(index=False),
+        data_summary.to_markdown(index=False),
         "",
-        "## Dez candidatos com melhor score previsto",
+        "A semente de cada modelo e de cada execução do AG é derivada da semente base e da assinatura da configuração. Assim, uma mesma configuração com os mesmos parâmetros produz a mesma trajetória tanto no modo interativo quanto na reprodução completa.",
+        "",
+        "## Qualidade preditiva (validação cruzada)",
+        "",
+        cv_table.round({"MAE médio": 3, "R² médio": 3}).to_markdown(index=False),
+        "",
+        "RMSE e MAE menores indicam menor erro médio; R² mais alto indica maior proporção de variação explicada. Essas métricas são calculadas fora da dobra e não validam os candidatos gerados pelo AG.",
+        "",
+        "## Resultado do algoritmo genético",
+        "",
+        ga_summary.round(3).to_markdown(index=False),
+        "",
+        "## Candidatos priorizados (sem duplicatas)",
+        "",
+        candidate_summary.to_markdown(index=False),
         "",
         best_candidates[
             [
                 "config",
-                "run",
                 "peptide",
                 "length",
                 "predicted_score",
                 "seen_in_training",
-                "nearest_feature_distance",
                 "distance_percentile_vs_training",
+                "runs_found_total",
             ]
         ].round(4).to_markdown(index=False),
         "",
-        "RMSE é a raiz do erro quadrático médio das previsões fora da dobra; valores menores são melhores. "
-        "Os scores dos candidatos são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica.",
+        "Cada sequência aparece uma única vez nesta tabela, escolhida pela menor previsão entre as configurações. `runs_found_total` indica em quantas execuções essa sequência reapareceu; não representa validação experimental.",
+        "Os scores são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica. Distâncias altas no espaço de descritores sinalizam extrapolação, não uma incerteza calibrada.",
         "Para o MLP, `mlp_max_iter_reached_folds` informa em quantas dobras o otimizador atingiu "
         "as 300 épocas prescritas na monografia antes do critério interno de convergência. Isso é "
         "registrado como aviso de auditoria, não como erro nem como descarte das previsões.",
         "",
-        "Arquivos CSV: configuration_manifest.csv, surrogate_cv_summary.csv, surrogate_cv_folds.csv, "
+        "Arquivos CSV: configuration_manifest.csv, configuration_details.csv, surrogate_cv_summary.csv, surrogate_cv_folds.csv, "
         "surrogate_cv_predictions.csv, ga_runs.csv, ga_history.csv, ga_candidates.csv e experiment_ranking.csv.",
     ]
     report = output_dir / "experiment_report.md"
@@ -236,6 +292,17 @@ def run_selected_experiments(
         **audit,
     }
     pd.DataFrame([metadata]).to_csv(output_dir / "configuration_manifest.csv", index=False)
+    configuration_details = pd.DataFrame([
+        {
+            "config": config.name,
+            "model": config.model,
+            "descriptors": _feature_set_label(config.descriptors),
+            "model_training_seed": configuration_seed(seed, config, purpose="model"),
+            "ga_run_1_seed": configuration_seed(seed, config, purpose="ga", run=1),
+        }
+        for config in configurations
+    ])
+    configuration_details.to_csv(output_dir / "configuration_details.csv", index=False)
     validate_stored_descriptors(data, data_path.parent / "processed").to_csv(
         output_dir / "descriptor_validation.csv", index=False
     )
@@ -256,6 +323,14 @@ def run_selected_experiments(
             n_splits=n_splits,
             n_repeats=n_repeats,
             verbose=False,
+            progress=lambda completed, total, number=number, config=config: (
+                status(
+                    f"[{number}/{len(configurations)}] CV: {config.name} — "
+                    f"{completed}/{total} ({completed * 100 // total}%)"
+                )
+                if completed == 1 or completed == total or completed % max(1, total // 20) == 0
+                else None
+            ),
         )
         labels = {
             "config": config.name,
@@ -294,18 +369,31 @@ def run_selected_experiments(
     run_frames: list[pd.DataFrame] = []
     history_frames: list[pd.DataFrame] = []
     candidate_frames: list[pd.DataFrame] = []
+    total_ga_runs = len(configurations) * runs
     for config_index, config in enumerate(configurations):
         status(f"AG: {config.name} ({runs} execução(ões))")
         X = feature_cache[config.descriptors]
-        surrogate = fit_surrogate(X, y, config, random_state=seed + config_index)
+        surrogate = fit_surrogate(
+            X, y, config, random_state=configuration_seed(seed, config, purpose="model")
+        )
 
         def predict_many(sequences: list[str], *, surrogate=surrogate, descriptors=config.descriptors) -> np.ndarray:
             return surrogate.predict(transform_sequences(sequences, descriptors))
 
         for run in range(1, runs + 1):
-            run_seed = seed + config_index * 10_000 + run
+            run_seed = configuration_seed(seed, config, purpose="ga", run=run)
             ga = GeneticAlgorithm(ga_config, predict_many, seed=run_seed)
-            final, history = ga.run()
+            overall_run = config_index * runs + run
+            final, history = ga.run(
+                progress=lambda completed, total, overall_run=overall_run, config=config, run=run: (
+                    status(
+                        f"AG [{overall_run}/{total_ga_runs}] {config.name}, execução {run}/{runs} — "
+                        f"geração {completed}/{total} ({completed * 100 // total}%)"
+                    )
+                    if completed == 0 or completed == total or completed % max(1, total // 10) == 0
+                    else None
+                ),
+            )
             best = final.iloc[0]
             run_frames.append(pd.DataFrame([{
                 "config": config.name,
@@ -319,10 +407,15 @@ def run_selected_experiments(
                 **ga.metadata(),
             }]))
             history_frames.append(history.assign(config=config.name, run=run, model=config.model))
-            candidate_frames.append(final.head(10).assign(config=config.name, run=run, model=config.model))
+            candidate_frames.append(final.head(10).assign(
+                config=config.name,
+                run=run,
+                model=config.model,
+                descriptors=_feature_set_label(config.descriptors),
+            ))
 
     runs_frame = _empty_or_concat(run_frames)
-    candidates = _empty_or_concat(candidate_frames)
+    candidates = deduplicate_candidates(_empty_or_concat(candidate_frames))
     for config in configurations:
         mask = candidates.config.eq(config.name)
         X_train = feature_cache[config.descriptors]
@@ -395,7 +488,7 @@ def _select_models() -> tuple[str, ...]:
 
 
 def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
-    print("\nDescritores: 1=uma representação, 2=combinação manual (até dois), 3=todas as combinações da monografia")
+    print("\nDescritores: 1=representações individuais, 2=combinações manuais em pares, 3=todas as combinações da monografia")
     while True:
         choice = _ask("Modo de descritores", default="3")
         if choice == "3":
@@ -406,15 +499,24 @@ def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
         print("Opções disponíveis:")
         for index, descriptor in enumerate(DESCRIPTOR_OPTIONS, start=1):
             print(f"  {index:>2} = {descriptor}")
-        raw = _ask("Número(s) separado(s) por vírgula")
+        if choice == "1":
+            raw = _ask("Número(s) separado(s) por vírgula; cada número vira uma configuração individual")
+        else:
+            raw = _ask("Par(es) separados por ponto e vírgula (ex.: 1,2; 7,8)")
         try:
-            selected = tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[int(item) - 1] for item in raw.split(",")))
-            expected_size = 1 if choice == "1" else None
-            if selected and len(selected) <= 2 and (expected_size is None or len(selected) == expected_size):
-                return (selected,)
+            if choice == "1":
+                selected = tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[int(item.strip()) - 1] for item in raw.split(",")))
+                if selected:
+                    return tuple((descriptor,) for descriptor in selected)
+            selected_sets = tuple(
+                tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[int(item.strip()) - 1] for item in pair.split(",")))
+                for pair in raw.split(";")
+            )
+            if selected_sets and all(1 <= len(pair) <= 2 for pair in selected_sets):
+                return selected_sets
         except (IndexError, ValueError):
             pass
-        print("Seleção inválida para o modo escolhido.")
+        print("Seleção inválida. Use números de 1 a 12; no modo de pares, use no máximo dois números por grupo.")
 
 
 def _select_ga_config() -> GAConfig:
