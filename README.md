@@ -122,6 +122,11 @@ que tenha sido selecionada sozinha no modo interativo. Isso torna os
 
 ## Resultados e auditoria
 
+As saídas de execução em `results/` são locais e estão no `.gitignore`: incluem
+previsões, históricos e relatórios derivados que podem ser recriados pelos
+comandos acima. A base e os descritores de referência em `data/` permanecem
+versionados, pois são entradas necessárias para reproduzir o protocolo.
+
 | Arquivo | Conteúdo |
 | --- | --- |
 | `configuration_manifest.csv` | Dados de entrada, semente, CV, configuração do AG e carimbo de execução. |

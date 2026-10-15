@@ -1,9 +1,0 @@
-descriptor,source,status,max_abs_difference
-AAC,data\processed\base_uesb_AAC.csv,ok,9.71445146547012e-17
-AAL,data\processed\base_uesb_AAL.csv,ok,0.0
-CKSAAGP_k1,data\processed\base_uesb_CKSAAGP_k1.csv,ok,9.71445146547012e-17
-CKSNAP_k1,data\processed\base_uesb_CKSNAP_k1.csv,ok,1.1102230246251565e-16
-CKSNAP_k2,data\processed\base_uesb_CKSNAP_k2.csv,ok,1.6653345369377348e-16
-CKSNAP_k3,data\processed\base_uesb_CKSNAP_k3.csv,ok,1.6653345369377348e-16
-CKSNAP_k4,data\processed\base_uesb_CKSNAP_k4.csv,ok,1.6653345369377348e-16
-CKSNAP_k5,data\processed\base_uesb_CKSNAP_k5.csv,ok,1.6653345369377348e-16
