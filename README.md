@@ -75,6 +75,9 @@ A execução integral avalia a grade de surrogates por CV repetida e seleciona o
 quatro guias do AG a partir do RMSE observado nessa mesma execução. Ela pode
 demorar:
 
+A grade integral utiliza BR, RF, KNN e SVM. O MLP permanece disponível no modo
+interativo para experimentos selecionados.
+
 ```powershell
 python -m sagapep --data data/base_uesb.csv --output results/reproduction
 ```

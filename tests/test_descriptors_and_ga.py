@@ -14,6 +14,7 @@ from sklearn.svm import SVR
 from sagapep.descriptors import aac, aal, cksaagp, cksnap
 from sagapep.experiment import (
     DomainConstrainedPredictor,
+    MODELS,
     SURROGATE_EXPERIMENTS,
     deduplicate_candidates,
     deduplicate_descriptor_equivalents,
@@ -84,12 +85,18 @@ class DescriptorTests(unittest.TestCase):
 
 
 class ExperimentCoverageTests(unittest.TestCase):
-    def test_all_experiments_from_the_dissertation_are_enumerated(self):
-        self.assertEqual(len(SURROGATE_EXPERIMENTS["single_descriptors"]), 20)
-        self.assertEqual(len(SURROGATE_EXPERIMENTS["hybrid_descriptors"]), 30)
-        self.assertEqual(len(SURROGATE_EXPERIMENTS["cksnap_k_sweep"]), 25)
-        self.assertEqual(len(SURROGATE_EXPERIMENTS["cksaagp_k_sweep"]), 25)
-        self.assertEqual(sum(map(len, SURROGATE_EXPERIMENTS.values())), 100)
+    def test_experiment_grid_covers_each_enabled_model_and_feature_set(self):
+        for experiment, feature_count in (
+            ("single_descriptors", 4),
+            ("hybrid_descriptors", 6),
+            ("cksnap_k_sweep", 5),
+            ("cksaagp_k_sweep", 5),
+        ):
+            configurations = SURROGATE_EXPERIMENTS[experiment]
+            self.assertEqual(len(configurations), feature_count * len(MODELS))
+            self.assertEqual(len({config.name for config in configurations}), len(configurations))
+            for model in MODELS:
+                self.assertEqual(sum(config.model == model for config in configurations), feature_count)
 
     def test_mlp_uses_the_reported_hyperparameters(self):
         model = build_model("MLP", random_state=7)
@@ -167,15 +174,15 @@ class ExperimentCoverageTests(unittest.TestCase):
         summary = pd.DataFrame([
             {"experiment": "single_descriptors", "config": "BR_AAC", "rmse_mean": 3.0, "rmse_std": 1.0},
             {"experiment": "single_descriptors", "config": "RF_AAC", "rmse_mean": 1.0, "rmse_std": 2.0},
-            {"experiment": "single_descriptors", "config": "MLP_AAC", "rmse_mean": 2.0, "rmse_std": 1.0},
+            {"experiment": "single_descriptors", "config": "KNN_AAC", "rmse_mean": 2.0, "rmse_std": 1.0},
             {"experiment": "hybrid_descriptors", "config": "BR_AAC_AAL", "rmse_mean": 6.0, "rmse_std": 1.0},
             {"experiment": "hybrid_descriptors", "config": "RF_AAC_AAL", "rmse_mean": 4.0, "rmse_std": 1.0},
-            {"experiment": "hybrid_descriptors", "config": "MLP_AAC_AAL", "rmse_mean": 5.0, "rmse_std": 1.0},
+            {"experiment": "hybrid_descriptors", "config": "KNN_AAC_AAL", "rmse_mean": 5.0, "rmse_std": 1.0},
         ])
         configurations, selected = select_top_surrogates(summary)
         self.assertEqual(
             tuple(config.name for config in configurations),
-            ("RF_AAC", "MLP_AAC", "RF_AAC_AAL", "MLP_AAC_AAL"),
+            ("RF_AAC", "KNN_AAC", "RF_AAC_AAL", "KNN_AAC_AAL"),
         )
         self.assertEqual(selected.selection_group.tolist(), ["simples", "simples", "híbridos", "híbridos"])
 
