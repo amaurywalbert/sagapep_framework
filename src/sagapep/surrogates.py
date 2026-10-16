@@ -38,10 +38,8 @@ def configuration_seed(
 ) -> int:
     """Return a stable seed for a configuration, independent of its menu order.
 
-    The old runners derived seeds from the configuration index. Thus, selecting
-    only ``BR/AAL`` interactively used a different GA trajectory than BR/AAL in
-    the full reproduction, even with the same user seed. The configuration
-    signature is now the source of the seed in both execution modes.
+    The configuration signature, not its menu position, is the source of the
+    seed in both interactive and integral execution modes.
     """
     signature = "|".join((str(base_seed), purpose, config.model, *config.descriptors, str(run)))
     return int.from_bytes(blake2s(signature.encode("utf-8"), digest_size=4).digest(), "big")
@@ -50,11 +48,10 @@ def configuration_seed(
 class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
     """Replica o pré-processamento de ``normalize=True`` do scikit-learn legado.
 
-    A monografia registra ``normalize=True`` para a regressão bayesiana. Esse
-    argumento foi removido do scikit-learn moderno: antes do ajuste, as colunas
-    eram centralizadas e divididas pela respectiva norma L2. Não é equivalente a
-    ``StandardScaler``; mantê-lo explícito preserva o protocolo sem padronizar os
-    demais surrogates, para os quais a monografia não reporta escala de atributos.
+    Esse argumento foi removido do scikit-learn moderno: antes do ajuste, as
+    colunas eram centralizadas e divididas pela respectiva norma L2. Não é
+    equivalente a ``StandardScaler``; o transformador torna a escolha explícita
+    para BR sem alterar a escala dos demais surrogates.
     """
 
     def fit(self, X: np.ndarray, y: np.ndarray | None = None) -> "LegacyFeatureNormalizer":
@@ -69,12 +66,11 @@ class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
 
 
 def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
-    """Hiperparâmetros reportados na seção 4.1.2 da dissertação.
+    """Hiperparâmetros padrão dos surrogates.
 
     ``LegacyFeatureNormalizer`` substitui o antigo ``normalize=True`` do
     BayesianRidge, removido do scikit-learn, reproduzindo sua normalização L2
-    por atributo. Os demais modelos recebem os descritores originais, pois a
-    monografia não relata padronização para eles.
+    por atributo. Os demais modelos recebem os descritores originais.
     """
     if model == "BR":
         return Pipeline([("normalize", LegacyFeatureNormalizer()), ("model", BayesianRidge())])
@@ -95,14 +91,13 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
 
 
 def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, random_state: int = 42) -> RegressorMixin:
-    """Treina o surrogate e registra se o MLP esgotou seu orçamento publicado.
+    """Treina o surrogate e registra se o MLP esgotou seu orçamento de épocas.
 
-    A dissertação fixa o MLP em 300 épocas. O scikit-learn emite um
+    O limite padrão do MLP é 300 épocas. O scikit-learn emite um
     :class:`~sklearn.exceptions.ConvergenceWarning` se o otimizador ainda não
     atingiu seu critério interno nesse ponto. Isso não invalida a previsão, mas
     é informação relevante para auditoria; por isso o aviso é capturado e
-    exposto no resultado da validação cruzada, sem poluir o terminal a cada
-    dobra nem mudar o hiperparâmetro reproduzido.
+    exposto no resultado da validação cruzada, sem poluir o terminal a cada dobra.
     """
     model = build_model(config.model, random_state=random_state)
     with warnings.catch_warnings(record=True) as captured_warnings:

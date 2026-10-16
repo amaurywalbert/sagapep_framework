@@ -1,4 +1,4 @@
-"""Orquestra a reprodução, auditoria de atributos e relatório científico."""
+"""Orquestra os experimentos, auditoria e relatório técnico SAGAPEP."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from sklearn.preprocessing import StandardScaler
 from sagapep import experiment
 
 from .descriptors import descriptor_names, transform_sequences
+from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
 from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repeated_cv
 
@@ -55,13 +56,41 @@ SURROGATE_EXPERIMENTS = {
     "cksaagp_k_sweep": _experiment_configurations(CKSAAGP_K_FEATURE_SETS),
 }
 
-# As quatro configurações escolhidas na seção 4.2 para orientar o AG.
-PUBLISHED_CONFIGURATIONS = (
+# Configurações usadas apenas quando a CV é pulada em um smoke test. A execução
+# integral escolhe dinamicamente quatro configurações por RMSE.
+SMOKE_CONFIGURATIONS = (
     SurrogateConfig("BR_AAL", "BR", ("AAL",)),
     SurrogateConfig("RF_AAC", "RF", ("AAC",)),
     SurrogateConfig("BR_AAL_CKSAAGP_k1", "BR", ("AAL", "CKSAAGP:1")),
     SurrogateConfig("RF_AAC_AAL", "RF", ("AAC", "AAL")),
 )
+
+
+def select_top_surrogates(cv_summary: pd.DataFrame) -> tuple[tuple[SurrogateConfig, ...], pd.DataFrame]:
+    """Select the two lowest-RMSE simple and hybrid configurations.
+
+    Selection occurs only after the complete CV grid has been evaluated, so the
+    AG is guided by the observed predictive performance of this execution rather
+    than by a fixed, historical set of models.
+    """
+    source_groups = (("simples", "single_descriptors"), ("híbridos", "hybrid_descriptors"))
+    config_by_name = {
+        config.name: config
+        for experiment in ("single_descriptors", "hybrid_descriptors")
+        for config in SURROGATE_EXPERIMENTS[experiment]
+    }
+    selected_frames: list[pd.DataFrame] = []
+    for selection_group, experiment_name in source_groups:
+        ranked = cv_summary.loc[cv_summary.experiment.eq(experiment_name)].sort_values(
+            ["rmse_mean", "rmse_std", "config"], kind="stable"
+        ).head(2).copy()
+        if len(ranked) != 2:
+            raise ValueError(f"A CV não produziu duas configurações para atributos {selection_group}.")
+        ranked.insert(0, "selection_group", selection_group)
+        ranked.insert(1, "selection_rank", range(1, len(ranked) + 1))
+        selected_frames.append(ranked)
+    selected = pd.concat(selected_frames, ignore_index=True)
+    return tuple(config_by_name[name] for name in selected.config), selected
 
 
 def _descriptor_label(descriptor: str) -> str:
@@ -225,7 +254,7 @@ def _evaluate_surrogates(
         max_iter_reached = int(folds.fit_status.eq("maximum_iterations_reached").sum())
         if max_iter_reached:
             print(
-                f"Nota de auditoria: {config.name} atingiu o limite publicado de "
+                f"Nota de auditoria: {config.name} atingiu o limite de "
                 f"300 épocas do MLP em {max_iter_reached}/{len(folds)} dobra(s). "
                 "As previsões foram mantidas e o status foi salvo no CSV."
             )
@@ -247,7 +276,7 @@ def run_reproduction(
     include_cv: bool = True,
     ga_config: GAConfig = GAConfig(),
 ) -> dict[str, Path]:
-    """Executa as quatro configurações selecionadas na seção 4.2 da dissertação."""
+    """Avalia a grade e guia o AG pelos melhores surrogates desta execução."""
     output_dir.mkdir(parents=True, exist_ok=True)
     data = load_data(data_path)
     audit = audit_data(data)
@@ -262,6 +291,7 @@ def run_reproduction(
     cv_summary = pd.DataFrame()
     cv_folds = pd.DataFrame()
     cv_predictions = pd.DataFrame()
+    selected_surrogates = pd.DataFrame()
     start = perf_counter()
     if include_cv:
         summaries: list[pd.DataFrame] = []
@@ -273,9 +303,8 @@ def run_reproduction(
                 y,
                 configurations,
                 experiment=experiment,
-                # As mesmas 100 dobras são usadas em todas as configurações. Isso
-                # torna comparáveis as tabelas e faz k=5/k=1 coincidir nos
-                # experimentos principal e de apêndice, como na monografia.
+                # As mesmas dobras são usadas em todas as configurações para que
+                # seus RMSEs sejam diretamente comparáveis na seleção automática.
                 random_state=seed,
                 feature_cache=feature_cache,
             )
@@ -287,6 +316,23 @@ def run_reproduction(
         cv_summary = pd.concat(summaries, ignore_index=True)
         cv_folds = pd.concat(folds_by_experiment, ignore_index=True)
         cv_predictions = pd.concat(predictions_by_experiment, ignore_index=True)
+        selected_configurations, selected_surrogates = select_top_surrogates(cv_summary)
+    else:
+        # ``--skip-cv`` é reservado a checagem de integração; ele não é uma
+        # execução integral nem produz uma seleção baseada em desempenho.
+        selected_configurations = SMOKE_CONFIGURATIONS
+        selected_surrogates = pd.DataFrame([
+            {
+                "selection_group": "smoke",
+                "selection_rank": index,
+                "config": config.name,
+                "model": config.model,
+                "descriptors": _feature_set_label(config.descriptors),
+                "selection_method": "cv_skipped",
+            }
+            for index, config in enumerate(selected_configurations, start=1)
+        ])
+    selected_surrogates.to_csv(output_dir / "selected_surrogates.csv", index=False)
     configuration_details = pd.DataFrame([
         {
             "config": config.name,
@@ -295,10 +341,10 @@ def run_reproduction(
             "model_training_seed": configuration_seed(seed, config, purpose="model"),
             "ga_run_1_seed": configuration_seed(seed, config, purpose="ga", run=1),
         }
-        for config in PUBLISHED_CONFIGURATIONS
+        for config in selected_configurations
     ])
     configuration_details.to_csv(output_dir / "configuration_details.csv", index=False)
-    for config in PUBLISHED_CONFIGURATIONS:
+    for config in selected_configurations:
         if config.descriptors not in feature_cache:
             feature_cache[config.descriptors] = transform_sequences(data[SEQUENCE_COLUMN], config.descriptors)
         X = feature_cache[config.descriptors]
@@ -335,32 +381,49 @@ def run_reproduction(
                 descriptors=_feature_set_label(config.descriptors),
             ))
     runs_frame = pd.concat(all_runs, ignore_index=True)
-    candidates = deduplicate_candidates(pd.concat(all_candidates, ignore_index=True))
+    candidates_by_configuration = deduplicate_candidates(pd.concat(all_candidates, ignore_index=True))
     # OOD é sinalização, não uma estimativa de incerteza nem prova de afinidade.
-    for config in PUBLISHED_CONFIGURATIONS:
-        mask = candidates.config.eq(config.name)
+    for config in selected_configurations:
+        mask = candidates_by_configuration.config.eq(config.name)
         X_train = transform_sequences(data[SEQUENCE_COLUMN], config.descriptors)
-        X_candidate = transform_sequences(candidates.loc[mask, "peptide"], config.descriptors)
+        X_candidate = transform_sequences(candidates_by_configuration.loc[mask, "peptide"], config.descriptors)
         distances, reference = _domain_distances(X_train, X_candidate)
-        candidates.loc[mask, "nearest_feature_distance"] = distances
-        candidates.loc[mask, "distance_percentile_vs_training"] = [float((reference <= value).mean()) for value in distances]
+        candidates_by_configuration.loc[mask, "nearest_feature_distance"] = distances
+        candidates_by_configuration.loc[mask, "distance_percentile_vs_training"] = [float((reference <= value).mean()) for value in distances]
     seen = set(data[SEQUENCE_COLUMN])
-    candidates["seen_in_training"] = candidates.peptide.isin(seen)
-    candidates["improvement_vs_best_training_predicted"] = audit["best_observed_docking_score"] - candidates.predicted_score
-    candidates["requires_external_docking"] = True
+    candidates_by_configuration["seen_in_training"] = candidates_by_configuration.peptide.isin(seen)
+    candidates_by_configuration["improvement_vs_best_training_predicted"] = audit["best_observed_docking_score"] - candidates_by_configuration.predicted_score
+    candidates_by_configuration["requires_external_docking"] = True
+    candidates = unique_peptide_ranking(candidates_by_configuration)
     runs_frame.to_csv(output_dir / "ga_runs.csv", index=False)
     pd.concat(all_history, ignore_index=True).to_csv(output_dir / "ga_history.csv", index=False)
-    candidates.sort_values(["config", "run", "predicted_score"]).to_csv(output_dir / "ga_candidates.csv", index=False)
+    candidates.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_candidates.csv", index=False)
     if include_cv:
         cv_summary.to_csv(output_dir / "surrogate_cv_summary.csv", index=False)
         cv_folds.to_csv(output_dir / "surrogate_cv_folds.csv", index=False)
         cv_predictions.to_csv(output_dir / "surrogate_cv_predictions.csv", index=False)
-    _write_scientific_report(output_dir, audit, validation, runs_frame, candidates, cv_summary, perf_counter() - start, ga_config)
-    return {"output_dir": output_dir, "report": output_dir / "scientific_interpretation.md"}
+    figures = create_experiment_figures(
+        output_dir,
+        training_scores=data[TARGET_COLUMN],
+        training_lengths=data[SEQUENCE_COLUMN].str.len(),
+        selected=selected_surrogates,
+        history=pd.concat(all_history, ignore_index=True),
+        candidates_by_configuration=candidates_by_configuration,
+    )
+    _write_scientific_report(
+        output_dir, audit, validation, runs_frame, candidates, cv_summary,
+        selected_surrogates, perf_counter() - start, ga_config,
+    )
+    return {
+        "output_dir": output_dir,
+        "report": output_dir / "scientific_interpretation.md",
+        "selected_surrogates": output_dir / "selected_surrogates.csv",
+        "figures_dir": figures["figures_dir"],
+    }
 
 
 def _rmse_table(summary: pd.DataFrame, experiment: str, *, index: str, columns: str) -> str:
-    """Formata a média e o desvio de RMSE como nas tabelas da monografia."""
+    """Formata a média e o desvio de RMSE por família de descritores."""
     table = summary.loc[summary.experiment.eq(experiment), [index, columns, "rmse_mean", "rmse_std"]].copy()
     table["RMSE (média ± desvio)"] = table.apply(
         lambda row: f"{row.rmse_mean:.3f} ± {row.rmse_std:.3f}", axis=1
@@ -375,6 +438,7 @@ def _write_scientific_report(
     runs: pd.DataFrame,
     candidates: pd.DataFrame,
     cv_summary: pd.DataFrame,
+    selected_surrogates: pd.DataFrame,
     elapsed: float,
     ga_config: GAConfig,
 ) -> None:
@@ -384,13 +448,13 @@ def _write_scientific_report(
         best_predicted_score=("predicted_score", "min"),
         unique_best_sequences=("best_peptide", "nunique"),
     ).sort_values("mean_best_predicted_score")
-    top = unique_peptide_ranking(candidates).head(10)
+    top = candidates.sort_values("predicted_score", kind="stable").head(10)
     lines = [
-        "# Reprodução SAGAPEP: interpretação científica",
+        "# Relatório técnico SAGAPEP",
         "",
         "## Escopo e rastreabilidade",
         "",
-        "Esta execução reproduz o fluxo computacional da dissertação: descritores de sequência, surrogate supervisionado por scores de docking e busca por AG. Ela **não** reproduz HPEPDOCK/PEP-FOLD3 nem constitui validação biológica; candidatos novos exigem docking externo e ensaio experimental.",
+        "Esta execução usa descritores de sequência, surrogates supervisionados por scores de docking e busca por algoritmo genético. Os quatro modelos que guiam o AG são escolhidos nesta própria execução pelo menor RMSE da validação cruzada: dois com atributos simples e dois com atributos híbridos.",
         "",
         "- Base: {n_rows} linhas, {n_unique_sequences} sequências únicas, comprimento {min_length}-{max_length} (média {mean_length:.2f}).".format(**audit),
         "- Energia observada: média {mean_docking_score:.3f}; melhor score de docking da base {best_observed_docking_score:.3f} kcal/mol (valores mais negativos são melhores neste conjunto).".format(**audit),
@@ -407,26 +471,30 @@ def _write_scientific_report(
     ]
     if not cv_summary.empty:
         lines.extend([
-            "A reprodução executa todas as 100 configurações de validação cruzada repetida 10 x 10: Tabela 2 (20), Tabela 3 (30) e os apêndices de `k` para CKSNAP e CKSAAGP (25 cada). Os CSVs por experimento preservam as métricas por dobra e as previsões fora da dobra.",
+            "A grade de modelos foi avaliada por validação cruzada repetida. Os CSVs preservam métricas por dobra e previsões fora da dobra; os quatro surrogates abaixo são os únicos que orientaram o AG.",
             "",
-            "### Tabela 2 - descritores individuais",
+            "### Surrogates selecionados para o AG",
+            "",
+            selected_surrogates[["selection_group", "selection_rank", "config", "model", "descriptors", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]].round(4).to_markdown(index=False),
+            "",
+            "### Atributos simples",
             "",
             _rmse_table(cv_summary, "single_descriptors", index="model", columns="descriptors"),
             "",
-            "### Tabela 3 - descritores híbridos",
+            "### Atributos híbridos",
             "",
             _rmse_table(cv_summary, "hybrid_descriptors", index="descriptors", columns="model"),
             "",
-            "### Apêndice - CKSNAP por k",
+            "### Variações de CKSNAP",
             "",
             _rmse_table(cv_summary, "cksnap_k_sweep", index="model", columns="descriptors"),
             "",
-            "### Apêndice - CKSAAGP por k",
+            "### Variações de CKSAAGP",
             "",
             _rmse_table(cv_summary, "cksaagp_k_sweep", index="model", columns="descriptors"),
             "",
             "RMSE mede erro em kcal/mol sob validação cruzada. Um RMSE baixo melhora a triagem, mas não garante que extremos otimizados pelo AG sejam corretos: a busca tende a explorar erros sistemáticos do surrogate.",
-            "Para o MLP, `mlp_max_iter_reached_folds` registra as dobras em que o otimizador alcançou as 300 épocas definidas na monografia antes do critério interno de convergência. É uma nota de auditoria, não uma exceção: as previsões seguem disponíveis nos CSVs.",
+            "Para o MLP, `mlp_max_iter_reached_folds` registra as dobras em que o otimizador alcançou o limite de 300 épocas antes do critério interno de convergência. É uma nota de auditoria, não uma exceção: as previsões seguem disponíveis nos CSVs.",
             "",
         ])
     lines.extend([
@@ -434,13 +502,20 @@ def _write_scientific_report(
         "",
         summary.round(3).to_markdown(index=False),
         "",
-        "Os valores acima são previsões do modelo treinado em toda a base. Não devem ser comparados diretamente aos valores de referência da dissertação como se fossem uma replicação exata: sementes, versões de scikit-learn e a ausência das sequências confidenciais/publicadas mudam a trajetória do AG.",
+        "Os valores acima são previsões dos modelos treinados em toda a base. Eles servem para priorização computacional e não substituem docking externo ou validação experimental.",
         "",
         "### Dez candidatos com melhor score previsto (sem duplicatas)",
         "",
         top[["config", "peptide", "length", "predicted_score", "seen_in_training", "nearest_feature_distance", "distance_percentile_vs_training", "runs_found_total"]].round(3).to_markdown(index=False),
         "",
         "Cada sequência aparece uma única vez; `runs_found_total` registra em quantas execuções ela reapareceu.",
+        "",
+        "## Figuras da execução",
+        "",
+        "- `figures/figura_08_distribuicao_treinamento.png`: distribuição dos dados usados no treinamento.",
+        "- `figures/figura_15_convergencia_ag.png`: convergência do AG para os quatro surrogates selecionados.",
+        "- `figures/figura_16_scores_treino_e_candidatos.png`: distribuição dos scores de docking observados e das previsões dos candidatos.",
+        "- `figures/figura_17_ranking_treino_e_candidatos.png`: ranking dos melhores scores observados no treino e previstos pelo AG.",
         "",
         "## Leitura científica e limites",
         "",
@@ -454,8 +529,9 @@ def _write_scientific_report(
         "",
         "- `data_audit.csv`: consistência da base.",
         "- `descriptor_validation.csv`: equivalência com os descritores pré-processados.",
-        "- `single_descriptors_*`, `hybrid_descriptors_*`, `cksnap_k_sweep_*` e `cksaagp_k_sweep_*`: reprodução das Tabelas 2, 3, 8 e 9, com resumos e métricas por dobra.",
+        "- `single_descriptors_*`, `hybrid_descriptors_*`, `cksnap_k_sweep_*` e `cksaagp_k_sweep_*`: métricas por família de descritores.",
         "- `surrogate_cv_summary.csv`, `surrogate_cv_folds.csv` e `surrogate_cv_predictions.csv`: consolidação auditável da avaliação preditiva.",
-        "- `ga_runs.csv`, `ga_history.csv` e `ga_candidates.csv`: rastreabilidade completa das buscas e bandeiras de extrapolação.",
+        "- `selected_surrogates.csv`: ranking que determinou os quatro guias do AG.",
+        "- `ga_runs.csv`, `ga_history.csv` e `ga_candidates.csv`: rastreabilidade completa das buscas e candidatos globais sem repetição.",
     ])
     (output_dir / "scientific_interpretation.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
