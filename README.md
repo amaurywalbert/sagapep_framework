@@ -8,7 +8,7 @@ figuras para auditoria e reprodutibilidade.
 
 ## Capacidades
 
-- Base de 296 pares `sequência -> best_docking_score` em `data/base_uesb.csv`.
+- Base de pares `sequência -> best_docking_score` em `data/base_uesb.csv`.
 - Descritores AAC, AAL, CKSNAP (`k=1` a `5`) e CKSAAGP (`k=1` a `5`), incluindo
   pares híbridos.
 - Surrogates BR, RF, KNN, SVM/SVR e MLP.
