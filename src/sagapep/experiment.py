@@ -23,7 +23,8 @@ from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repe
 SEQUENCE_COLUMN = "peptide_fasta_sequence"
 TARGET_COLUMN = "best_docking_score"
 
-MODELS = ("BR", "RF", "KNN", "SVM", "MLP")
+#MODELS = ("BR", "RF", "KNN", "SVM", "MLP")
+MODELS = ("BR", "RF", "KNN", "SVM")
 
 SINGLE_FEATURE_SETS = (
     ("AAC", ("AAC",)),
