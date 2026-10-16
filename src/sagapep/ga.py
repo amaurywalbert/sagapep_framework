@@ -114,10 +114,12 @@ class GeneticAlgorithm:
             "mean_length": float(np.mean([len(sequence) for sequence in population])),
         }
 
-    def run(self) -> tuple[pd.DataFrame, pd.DataFrame]:
+    def run(self, *, progress: Callable[[int, int], None] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
         population = [self._random_peptide() for _ in range(self.config.population_size)]
         fitness = self._fitness(population)
         history = [self._record(0, population, fitness)]
+        if progress is not None:
+            progress(0, self.config.generations)
         for generation in range(1, self.config.generations + 1):
             parents = self._select_parents(population, fitness)
             children: list[str] = []
@@ -134,6 +136,8 @@ class GeneticAlgorithm:
             population = [sequence for sequence, _ in selected]
             fitness = np.array([score for _, score in selected], dtype=float)
             history.append(self._record(generation, population, fitness))
+            if progress is not None:
+                progress(generation, self.config.generations)
         final = pd.DataFrame({"peptide": population, "predicted_score": fitness})
         final["length"] = final.peptide.str.len()
         final = final.sort_values("predicted_score", kind="stable").reset_index(drop=True)

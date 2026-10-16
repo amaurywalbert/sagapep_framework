@@ -136,6 +136,10 @@ ENV/
 env.bak/
 venv.bak/
 
+# Saídas geradas por CV, algoritmo genético e relatórios de experimentos.
+# São reproduzíveis a partir da base versionada em data/.
+results/
+
 # Spyder project settings
 .spyderproject
 .spyproject

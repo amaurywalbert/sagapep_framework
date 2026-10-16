@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import blake2s
 from time import perf_counter
+from typing import Callable
 import warnings
 
 import numpy as np
@@ -25,6 +27,24 @@ class SurrogateConfig:
     name: str
     model: str
     descriptors: tuple[str, ...]
+
+
+def configuration_seed(
+    base_seed: int,
+    config: SurrogateConfig,
+    *,
+    purpose: str,
+    run: int = 0,
+) -> int:
+    """Return a stable seed for a configuration, independent of its menu order.
+
+    The old runners derived seeds from the configuration index. Thus, selecting
+    only ``BR/AAL`` interactively used a different GA trajectory than BR/AAL in
+    the full reproduction, even with the same user seed. The configuration
+    signature is now the source of the seed in both execution modes.
+    """
+    signature = "|".join((str(base_seed), purpose, config.model, *config.descriptors, str(run)))
+    return int.from_bytes(blake2s(signature.encode("utf-8"), digest_size=4).digest(), "big")
 
 
 class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
@@ -59,7 +79,7 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
     if model == "BR":
         return Pipeline([("normalize", LegacyFeatureNormalizer()), ("model", BayesianRidge())])
     if model == "RF":
-        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
+        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=1)
     if model == "KNN":
         return KNeighborsRegressor(n_neighbors=10)
     if model in {"SVM", "SVR"}:
@@ -110,11 +130,13 @@ def repeated_cv(
     n_splits: int = 10,
     n_repeats: int = 10,
     verbose: bool = True,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """CV repetida 10x10 e previsões fora da dobra para auditoria."""
     splitter = RepeatedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=random_state)
     rows: list[dict[str, float | int | str]] = []
     predictions: list[dict[str, float | int]] = []
+    total_folds = n_splits * n_repeats
     for fold, (train, test) in enumerate(splitter.split(X), start=1):
         if verbose:
             print(f"Iniciando treinamento do fold {fold}...")
@@ -137,4 +159,6 @@ def repeated_cv(
             {"fold": fold, "row": int(index), "observed": float(observed), "predicted": float(pred)}
             for index, observed, pred in zip(test, y[test], predicted)
         )
+        if progress is not None:
+            progress(fold, total_folds)
     return pd.DataFrame(rows), pd.DataFrame(predictions)

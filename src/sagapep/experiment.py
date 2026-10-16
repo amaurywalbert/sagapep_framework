@@ -16,7 +16,7 @@ from sagapep import experiment
 
 from .descriptors import descriptor_names, transform_sequences
 from .ga import GAConfig, GeneticAlgorithm
-from .surrogates import SurrogateConfig, fit_surrogate, repeated_cv
+from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repeated_cv
 
 SEQUENCE_COLUMN = "peptide_fasta_sequence"
 TARGET_COLUMN = "best_docking_score"
@@ -59,7 +59,7 @@ SURROGATE_EXPERIMENTS = {
 PUBLISHED_CONFIGURATIONS = (
     SurrogateConfig("BR_AAL", "BR", ("AAL",)),
     SurrogateConfig("RF_AAC", "RF", ("AAC",)),
-    SurrogateConfig("BR_AAL_CKSAAGP", "BR", ("AAL", "CKSAAGP:1")),
+    SurrogateConfig("BR_AAL_CKSAAGP_k1", "BR", ("AAL", "CKSAAGP:1")),
     SurrogateConfig("RF_AAC_AAL", "RF", ("AAC", "AAL")),
 )
 
@@ -102,6 +102,44 @@ def audit_data(data: pd.DataFrame) -> dict[str, float | int]:
         "best_observed_docking_score": float(scores.min()),
         "worst_observed_docking_score": float(scores.max()),
     }
+
+
+def deduplicate_candidates(candidates: pd.DataFrame) -> pd.DataFrame:
+    """Keep the best occurrence of each peptide within a model configuration.
+
+    GA populations can contain the same sequence many times, and the same best
+    sequence can recur across independent runs.  Those repetitions are useful
+    evidence of convergence, but they must not occupy multiple rows in a
+    candidate result table.  ``occurrences`` and ``runs_found`` preserve that
+    evidence without duplicating the candidate itself.
+    """
+    keys = ["config", "model", "descriptors", "peptide"]
+    if candidates.empty:
+        return candidates.copy()
+    missing = set(keys) - set(candidates.columns)
+    if missing:
+        raise ValueError(f"Colunas ausentes para deduplicar candidatos: {sorted(missing)}")
+    ordered = candidates.sort_values(["predicted_score", "run"], kind="stable")
+    counts = ordered.groupby(keys, as_index=False).agg(
+        occurrences=("peptide", "size"),
+        runs_found=("run", "nunique"),
+    )
+    best = ordered.drop_duplicates(keys, keep="first")
+    return best.merge(counts, on=keys, how="left", validate="one_to_one")
+
+
+def unique_peptide_ranking(candidates: pd.DataFrame) -> pd.DataFrame:
+    """Return one reportable row per sequence across all configurations."""
+    if candidates.empty:
+        return candidates.copy()
+    ordered = candidates.sort_values("predicted_score", kind="stable")
+    evidence = candidates.groupby("peptide", as_index=False).agg(
+        configurations_found=("config", "nunique"),
+        models_found=("model", "nunique"),
+        runs_found_total=("runs_found", "sum"),
+    )
+    best = ordered.drop_duplicates("peptide", keep="first")
+    return best.merge(evidence, on="peptide", how="left", validate="one_to_one")
 
 
 def validate_stored_descriptors(data: pd.DataFrame, processed_dir: Path) -> pd.DataFrame:
@@ -249,25 +287,39 @@ def run_reproduction(
         cv_summary = pd.concat(summaries, ignore_index=True)
         cv_folds = pd.concat(folds_by_experiment, ignore_index=True)
         cv_predictions = pd.concat(predictions_by_experiment, ignore_index=True)
-    for config_index, config in enumerate(PUBLISHED_CONFIGURATIONS):
+    configuration_details = pd.DataFrame([
+        {
+            "config": config.name,
+            "model": config.model,
+            "descriptors": _feature_set_label(config.descriptors),
+            "model_training_seed": configuration_seed(seed, config, purpose="model"),
+            "ga_run_1_seed": configuration_seed(seed, config, purpose="ga", run=1),
+        }
+        for config in PUBLISHED_CONFIGURATIONS
+    ])
+    configuration_details.to_csv(output_dir / "configuration_details.csv", index=False)
+    for config in PUBLISHED_CONFIGURATIONS:
         if config.descriptors not in feature_cache:
             feature_cache[config.descriptors] = transform_sequences(data[SEQUENCE_COLUMN], config.descriptors)
         X = feature_cache[config.descriptors]
-        model = fit_surrogate(X, y, config, random_state=seed + config_index)
+        model = fit_surrogate(
+            X, y, config, random_state=configuration_seed(seed, config, purpose="model")
+        )
 
         def predict_many(sequences: list[str], *, model=model, descriptors=config.descriptors) -> np.ndarray:
             return model.predict(transform_sequences(sequences, descriptors))
 
         for run in range(1, runs + 1):
-            ga = GeneticAlgorithm(ga_config, predict_many, seed=seed + config_index * 10_000 + run)
+            run_seed = configuration_seed(seed, config, purpose="ga", run=run)
+            ga = GeneticAlgorithm(ga_config, predict_many, seed=run_seed)
             final, history = ga.run()
             best = final.iloc[0]
             all_runs.append(pd.DataFrame([{
                 "config": config.name,
                 "model": config.model,
-                "descriptors": "+".join(config.descriptors),
+                "descriptors": _feature_set_label(config.descriptors),
                 "run": run,
-                "seed": seed + config_index * 10_000 + run,
+                "seed": run_seed,
                 "best_peptide": best.peptide,
                 "predicted_score": best.predicted_score,
                 "length": best.length,
@@ -276,9 +328,14 @@ def run_reproduction(
             history["config"] = config.name
             history["run"] = run
             all_history.append(history)
-            all_candidates.append(final.head(10).assign(config=config.name, run=run, surrogate=config.model))
+            all_candidates.append(final.head(10).assign(
+                config=config.name,
+                run=run,
+                model=config.model,
+                descriptors=_feature_set_label(config.descriptors),
+            ))
     runs_frame = pd.concat(all_runs, ignore_index=True)
-    candidates = pd.concat(all_candidates, ignore_index=True)
+    candidates = deduplicate_candidates(pd.concat(all_candidates, ignore_index=True))
     # OOD é sinalização, não uma estimativa de incerteza nem prova de afinidade.
     for config in PUBLISHED_CONFIGURATIONS:
         mask = candidates.config.eq(config.name)
@@ -327,7 +384,7 @@ def _write_scientific_report(
         best_predicted_score=("predicted_score", "min"),
         unique_best_sequences=("best_peptide", "nunique"),
     ).sort_values("mean_best_predicted_score")
-    top = candidates.sort_values("predicted_score").head(10)
+    top = unique_peptide_ranking(candidates).head(10)
     lines = [
         "# Reprodução SAGAPEP: interpretação científica",
         "",
@@ -379,9 +436,11 @@ def _write_scientific_report(
         "",
         "Os valores acima são previsões do modelo treinado em toda a base. Não devem ser comparados diretamente aos valores de referência da dissertação como se fossem uma replicação exata: sementes, versões de scikit-learn e a ausência das sequências confidenciais/publicadas mudam a trajetória do AG.",
         "",
-        "### Dez candidatos com melhor score previsto",
+        "### Dez candidatos com melhor score previsto (sem duplicatas)",
         "",
-        top[["config", "run", "peptide", "length", "predicted_score", "seen_in_training", "nearest_feature_distance", "distance_percentile_vs_training"]].round(3).to_markdown(index=False),
+        top[["config", "peptide", "length", "predicted_score", "seen_in_training", "nearest_feature_distance", "distance_percentile_vs_training", "runs_found_total"]].round(3).to_markdown(index=False),
+        "",
+        "Cada sequência aparece uma única vez; `runs_found_total` registra em quantas execuções ela reapareceu.",
         "",
         "## Leitura científica e limites",
         "",
