@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sagapep-reproduction"
+name = "sagapep-framework"
 version = "0.1.0"
-description = "Reprodução auditável do SAGAPEP para descoberta de peptídeos"
+description = "Framework auditável para descoberta de peptídeos assistida por surrogates"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
     "pandas>=2.1",
     "scikit-learn>=1.5",
     "tabulate>=0.9",
+    "matplotlib>=3.9",
 ]
 
 [tool.setuptools]

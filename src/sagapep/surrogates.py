@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import blake2s
 from time import perf_counter
+from typing import Callable
+import warnings
 
 import numpy as np
 import pandas as pd
-from sklearn.base import RegressorMixin
+from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import BayesianRidge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RepeatedKFold
 from sklearn.neural_network import MLPRegressor
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
 
@@ -26,20 +29,57 @@ class SurrogateConfig:
     descriptors: tuple[str, ...]
 
 
-def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
-    """Hiperparâmetros reportados na seção 4.1.2 da dissertação.
+def configuration_seed(
+    base_seed: int,
+    config: SurrogateConfig,
+    *,
+    purpose: str,
+    run: int = 0,
+) -> int:
+    """Return a stable seed for a configuration, independent of its menu order.
 
-    ``StandardScaler`` substitui o antigo ``normalize=True`` do BayesianRidge,
-    removido do scikit-learn sem mudar a intenção experimental.
+    The configuration signature, not its menu position, is the source of the
+    seed in both interactive and integral execution modes.
+    """
+    signature = "|".join((str(base_seed), purpose, config.model, *config.descriptors, str(run)))
+    return int.from_bytes(blake2s(signature.encode("utf-8"), digest_size=4).digest(), "big")
+
+
+class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
+    """Replica o pré-processamento de ``normalize=True`` do scikit-learn legado.
+
+    Esse argumento foi removido do scikit-learn moderno: antes do ajuste, as
+    colunas eram centralizadas e divididas pela respectiva norma L2. Não é
+    equivalente a ``StandardScaler``; o transformador torna a escolha explícita
+    para BR sem alterar a escala dos demais surrogates.
+    """
+
+    def fit(self, X: np.ndarray, y: np.ndarray | None = None) -> "LegacyFeatureNormalizer":
+        values = np.asarray(X, dtype=float)
+        self.offset_ = values.mean(axis=0)
+        self.scale_ = np.sqrt(np.square(values - self.offset_).sum(axis=0))
+        self.scale_[self.scale_ == 0.0] = 1.0
+        return self
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        return (np.asarray(X, dtype=float) - self.offset_) / self.scale_
+
+
+def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
+    """Hiperparâmetros padrão dos surrogates.
+
+    ``LegacyFeatureNormalizer`` substitui o antigo ``normalize=True`` do
+    BayesianRidge, removido do scikit-learn, reproduzindo sua normalização L2
+    por atributo. Os demais modelos recebem os descritores originais.
     """
     if model == "BR":
-        return Pipeline([("scale", StandardScaler()), ("model", BayesianRidge())])
+        return Pipeline([("normalize", LegacyFeatureNormalizer()), ("model", BayesianRidge())])
     if model == "RF":
-        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
+        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=1)
     if model == "KNN":
-        return Pipeline([("scale", StandardScaler()), ("model", KNeighborsRegressor(n_neighbors=10))])
-    if model == "SVM":
-        return Pipeline([("scale", StandardScaler()), ("model", SVR(kernel="poly", degree=3, C=1.0))])
+        return KNeighborsRegressor(n_neighbors=10)
+    if model in {"SVM", "SVR"}:
+        return SVR(kernel="poly", degree=3, C=1.0)
     if model == "MLP":
         return MLPRegressor(
             hidden_layer_sizes=(100, 300, 500),
@@ -47,12 +87,32 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
             max_iter=300,
             random_state=random_state,
         )
-    raise ValueError(f"Modelo não suportado: {model}. Use BR, RF, KNN, SVM ou MLP.")
+    raise ValueError(f"Modelo não suportado: {model}. Use BR, RF, KNN, SVM/SVR ou MLP.")
 
 
 def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, random_state: int = 42) -> RegressorMixin:
+    """Treina o surrogate e registra se o MLP esgotou seu orçamento de épocas.
+
+    O limite padrão do MLP é 300 épocas. O scikit-learn emite um
+    :class:`~sklearn.exceptions.ConvergenceWarning` se o otimizador ainda não
+    atingiu seu critério interno nesse ponto. Isso não invalida a previsão, mas
+    é informação relevante para auditoria; por isso o aviso é capturado e
+    exposto no resultado da validação cruzada, sem poluir o terminal a cada dobra.
+    """
     model = build_model(config.model, random_state=random_state)
-    model.fit(X, y)
+    with warnings.catch_warnings(record=True) as captured_warnings:
+        warnings.simplefilter("always", ConvergenceWarning)
+        model.fit(X, y)
+    convergence_messages = [
+        str(item.message)
+        for item in captured_warnings
+        if issubclass(item.category, ConvergenceWarning)
+    ]
+    # Os atributos são deliberadamente anexados ao estimador já treinado para
+    # não alterar a API pública de ``fit_surrogate`` nem a serialização padrão
+    # dos estimadores do scikit-learn.
+    model.sagapep_converged = not convergence_messages  # type: ignore[attr-defined]
+    model.sagapep_convergence_warning = " | ".join(convergence_messages) or None  # type: ignore[attr-defined]
     return model
 
 
@@ -64,16 +124,22 @@ def repeated_cv(
     random_state: int = 42,
     n_splits: int = 10,
     n_repeats: int = 10,
+    verbose: bool = True,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """CV repetida 10x10 e previsões fora da dobra para auditoria."""
     splitter = RepeatedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=random_state)
     rows: list[dict[str, float | int | str]] = []
     predictions: list[dict[str, float | int]] = []
+    total_folds = n_splits * n_repeats
     for fold, (train, test) in enumerate(splitter.split(X), start=1):
-        print(f"Iniciando treinamento do fold {fold}...")
+        if verbose:
+            print(f"Iniciando treinamento do fold {fold}...")
         started = perf_counter()
         model = fit_surrogate(X[train], y[train], config, random_state=random_state + fold)
         predicted = model.predict(X[test])
+        converged = bool(getattr(model, "sagapep_converged", True))
+        convergence_warning = getattr(model, "sagapep_convergence_warning", None)
         rows.append({
             "config": config.name,
             "fold": fold,
@@ -81,9 +147,13 @@ def repeated_cv(
             "mae": float(mean_absolute_error(y[test], predicted)),
             "r2": float(r2_score(y[test], predicted)),
             "seconds": perf_counter() - started,
+            "fit_status": "converged" if converged else "maximum_iterations_reached",
+            "convergence_warning": convergence_warning,
         })
         predictions.extend(
             {"fold": fold, "row": int(index), "observed": float(observed), "predicted": float(pred)}
             for index, observed, pred in zip(test, y[test], predicted)
         )
+        if progress is not None:
+            progress(fold, total_folds)
     return pd.DataFrame(rows), pd.DataFrame(predictions)

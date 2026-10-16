@@ -1,4 +1,4 @@
-"""Interface de linha de comando para a reprodução."""
+"""Interface de linha de comando do framework."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from .ga import GAConfig
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Reproduz o experimento SAGAPEP de forma auditável.")
+    parser = argparse.ArgumentParser(description="Executa o experimento SAGAPEP de forma auditável.")
     parser.add_argument("--data", type=Path, default=Path("data/base_uesb.csv"), help="CSV com sequência e score de docking.")
     parser.add_argument("--output", type=Path, default=Path("results/reproduction"), help="Diretório para resultados novos.")
     parser.add_argument("--runs", type=int, default=10, help="Execuções do AG por configuração (padrão: 10).")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--skip-cv", action="store_true", help="Pula a CV 10x10; útil apenas para teste rápido.")
+    parser.add_argument("--skip-cv", action="store_true", help="Pula a CV e a seleção por RMSE; útil apenas para teste rápido.")
     parser.add_argument("--generations", type=int, default=50)
     args = parser.parse_args()
     if args.runs < 1 or args.generations < 1:

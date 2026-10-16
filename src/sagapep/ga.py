@@ -28,6 +28,12 @@ class GeneticAlgorithm:
     def __init__(self, config: GAConfig, predict_many: Callable[[list[str]], np.ndarray], *, seed: int):
         if config.population_size < 2 or config.tournament_size < 2:
             raise ValueError("População e torneio devem ter pelo menos dois indivíduos.")
+        if config.tournament_size > config.population_size:
+            raise ValueError("O tamanho do torneio não pode exceder a população.")
+        if not 0.0 <= config.crossover_rate <= 1.0 or not 0.0 <= config.mutation_rate <= 1.0:
+            raise ValueError("As taxas de cruzamento e mutação devem estar entre 0 e 1.")
+        if config.min_peptide_size < 2 or config.max_peptide_size < config.min_peptide_size:
+            raise ValueError("Os tamanhos de peptídeo devem obedecer 2 <= mínimo <= máximo.")
         self.config = config
         self.predict_many = predict_many
         self.rng = np.random.default_rng(seed)
@@ -79,15 +85,20 @@ class GeneticAlgorithm:
         return "".join(values)
 
     def _mutate(self, children: list[str]) -> list[str]:
+        """Aplica os dois operadores de mutação independentes do SAGAPEP.
+
+        A Seção 3.3.5 define substituição e permutação como operadores
+        independentes.  Portanto, para cada um deles são realizados ``mut_rate``
+        eventos sobre os filhos, que podem inclusive atingir o mesmo indivíduo.
+        """
         children = children.copy()
         events = int(np.ceil(self.config.mutation_rate * len(children)))
         for _ in range(events):
             index = int(self.rng.integers(len(children)))
-            children[index] = (
-                self._mutate_substitution(children[index])
-                if self.rng.random() < 0.5
-                else self._mutate_permutation(children[index])
-            )
+            children[index] = self._mutate_substitution(children[index])
+        for _ in range(events):
+            index = int(self.rng.integers(len(children)))
+            children[index] = self._mutate_permutation(children[index])
         return children
 
     @staticmethod
@@ -103,10 +114,12 @@ class GeneticAlgorithm:
             "mean_length": float(np.mean([len(sequence) for sequence in population])),
         }
 
-    def run(self) -> tuple[pd.DataFrame, pd.DataFrame]:
+    def run(self, *, progress: Callable[[int, int], None] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
         population = [self._random_peptide() for _ in range(self.config.population_size)]
         fitness = self._fitness(population)
         history = [self._record(0, population, fitness)]
+        if progress is not None:
+            progress(0, self.config.generations)
         for generation in range(1, self.config.generations + 1):
             parents = self._select_parents(population, fitness)
             children: list[str] = []
@@ -123,6 +136,8 @@ class GeneticAlgorithm:
             population = [sequence for sequence, _ in selected]
             fitness = np.array([score for _, score in selected], dtype=float)
             history.append(self._record(generation, population, fitness))
+            if progress is not None:
+                progress(generation, self.config.generations)
         final = pd.DataFrame({"peptide": population, "predicted_score": fitness})
         final["length"] = final.peptide.str.len()
         final = final.sort_values("predicted_score", kind="stable").reset_index(drop=True)
