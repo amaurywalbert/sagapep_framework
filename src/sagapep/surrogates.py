@@ -79,7 +79,7 @@ def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
     if model == "BR":
         return Pipeline([("normalize", LegacyFeatureNormalizer()), ("model", BayesianRidge())])
     if model == "RF":
-        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=-1)
+        return RandomForestRegressor(n_estimators=200, random_state=random_state, n_jobs=1)
     if model == "KNN":
         return KNeighborsRegressor(n_neighbors=10)
     if model in {"SVM", "SVR"}:
