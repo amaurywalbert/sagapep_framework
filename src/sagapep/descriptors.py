@@ -1,8 +1,7 @@
-"""Descritores de sequência usados no SAGAPEP.
+"""Descritores de sequência usados no SAGAPEP Framework.
 
-As escolhas abaixo seguem as equações 8--12 da dissertação.  AAL é contagem
-bruta (não frequência); AAC e os descritores CK são normalizados por tamanho,
-como no material experimental fornecido.
+AAL é contagem bruta (não frequência); AAC e os descritores CK são normalizados
+por tamanho para manter escalas coerentes entre sequências.
 """
 
 from __future__ import annotations

@@ -16,6 +16,7 @@ from sagapep.experiment import (
     SURROGATE_EXPERIMENTS,
     deduplicate_candidates,
     run_reproduction,
+    select_top_surrogates,
     unique_peptide_ranking,
 )
 from sagapep.ga import GAConfig, GeneticAlgorithm
@@ -131,6 +132,22 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(br.runs_found, 2)
         self.assertEqual(len(unique_peptide_ranking(distinct)), 1)
 
+    def test_full_execution_selects_two_simple_and_two_hybrid_surrogates_by_rmse(self):
+        summary = pd.DataFrame([
+            {"experiment": "single_descriptors", "config": "BR_AAC", "rmse_mean": 3.0, "rmse_std": 1.0},
+            {"experiment": "single_descriptors", "config": "RF_AAC", "rmse_mean": 1.0, "rmse_std": 2.0},
+            {"experiment": "single_descriptors", "config": "MLP_AAC", "rmse_mean": 2.0, "rmse_std": 1.0},
+            {"experiment": "hybrid_descriptors", "config": "BR_AAC_AAL", "rmse_mean": 6.0, "rmse_std": 1.0},
+            {"experiment": "hybrid_descriptors", "config": "RF_AAC_AAL", "rmse_mean": 4.0, "rmse_std": 1.0},
+            {"experiment": "hybrid_descriptors", "config": "MLP_AAC_AAL", "rmse_mean": 5.0, "rmse_std": 1.0},
+        ])
+        configurations, selected = select_top_surrogates(summary)
+        self.assertEqual(
+            tuple(config.name for config in configurations),
+            ("RF_AAC", "MLP_AAC", "RF_AAC_AAL", "MLP_AAC_AAL"),
+        )
+        self.assertEqual(selected.selection_group.tolist(), ["simples", "simples", "híbridos", "híbridos"])
+
     def test_interactive_and_full_reproduction_share_the_same_br_trajectory(self):
         root = Path(__file__).resolve().parents[1]
         ga_config = GAConfig(population_size=8, tournament_size=2, generations=2, max_peptide_size=4)
@@ -162,12 +179,16 @@ class ExperimentCoverageTests(unittest.TestCase):
             interactive_row = pd.read_csv(interactive / "ga_runs.csv").iloc[0]
             report = (interactive / "experiment_report.md").read_text(encoding="utf-8")
             candidates = pd.read_csv(interactive / "ga_candidates.csv")
+            ranking = pd.read_csv(interactive / "experiment_ranking.csv")
+            figures = sorted((interactive / "figures").glob("figura_*.png"))
         self.assertEqual(full_row.seed, interactive_row.seed)
         self.assertEqual(full_row.best_peptide, interactive_row.best_peptide)
         self.assertAlmostEqual(full_row.predicted_score, interactive_row.predicted_score)
         self.assertIn("## Sumário da configuração", report)
         self.assertIn("## Candidatos priorizados (sem duplicatas)", report)
-        self.assertFalse(candidates.duplicated(["config", "model", "descriptors", "peptide"]).any())
+        self.assertFalse(candidates.peptide.duplicated().any())
+        self.assertNotIn("ga_best_peptide", ranking.columns)
+        self.assertEqual(len(figures), 4)
 
     def test_mlp_convergence_warning_is_recorded_not_emitted(self):
         class WarningRegressor:

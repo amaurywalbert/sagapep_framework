@@ -1,9 +1,4 @@
-"""Execução interativa e auditável de experimentos SAGAPEP.
-
-O módulo é intencionalmente separado da reprodução integral: ele permite escolher
-um subconjunto de modelos e descritores, mantendo os parâmetros publicados como
-predefinição e registrando cada decisão em CSV.
-"""
+"""Execução interativa e auditável de experimentos SAGAPEP."""
 
 from __future__ import annotations
 
@@ -28,11 +23,12 @@ from .experiment import (
     validate_stored_descriptors,
 )
 from .descriptors import transform_sequences
+from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
 from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repeated_cv
 
-# O texto do menu usa SVR, o nome usual do estimador; a dissertação o chama de
-# SVM. ``build_model`` aceita os dois nomes para preservar compatibilidade.
+# O texto do menu usa SVR, o nome usual do estimador. ``build_model`` aceita
+# SVM como alias para manter compatibilidade com configurações existentes.
 AVAILABLE_MODELS = ("BR", "RF", "SVR", "MLP")
 PRIMARY_DESCRIPTORS = ("AAC", "AAL", "CKSNAP:5", "CKSAAGP:1")
 DESCRIPTOR_OPTIONS = (
@@ -51,13 +47,13 @@ DESCRIPTOR_OPTIONS = (
 )
 
 GA_PRESETS: dict[str, GAConfig] = {
-    "monografia": GAConfig(),
+    "padrao": GAConfig(),
     "demonstracao": GAConfig(population_size=20, tournament_size=3, generations=10),
 }
 
 
 def descriptor_sets_for_all_combinations() -> tuple[tuple[str, ...], ...]:
-    """Retorna as quatro representações publicadas e seus seis híbridos."""
+    """Retorna quatro representações primárias e seus seis híbridos."""
     return tuple((descriptor,) for descriptor in PRIMARY_DESCRIPTORS) + tuple(
         tuple(pair) for pair in combinations(PRIMARY_DESCRIPTORS, 2)
     )
@@ -107,7 +103,7 @@ def _write_report(
     metadata: dict[str, object],
 ) -> Path:
     """Grava um relatório legível, mantendo o CSV como fonte auditável."""
-    best_candidates = unique_peptide_ranking(candidates).head(10)
+    best_candidates = candidates.sort_values("predicted_score", kind="stable").head(10)
     ga_config = pd.DataFrame([
         ("População", metadata["ga_population_size"]),
         ("Torneio", metadata["ga_tournament_size"]),
@@ -144,8 +140,7 @@ def _write_report(
         sequencias_vencedoras_distintas=("best_peptide", "nunique"),
     ).sort_values("melhor_score_previsto", kind="stable")
     candidate_summary = pd.DataFrame([
-        ("Candidatos únicos por configuração", len(candidates)),
-        ("Sequências únicas no ranking global", candidates.peptide.nunique()),
+        ("Sequências únicas no ranking global", len(candidates)),
         ("Candidatos já presentes no treino", int(candidates.seen_in_training.sum())),
         ("Candidatos exigindo docking externo", int(candidates.requires_external_docking.sum())),
     ], columns=["Indicador", "Valor"])
@@ -164,7 +159,7 @@ def _write_report(
         "",
         data_summary.to_markdown(index=False),
         "",
-        "A semente de cada modelo e de cada execução do AG é derivada da semente base e da assinatura da configuração. Assim, uma mesma configuração com os mesmos parâmetros produz a mesma trajetória tanto no modo interativo quanto na reprodução completa.",
+        "A semente de cada modelo e de cada execução do AG é derivada da semente base e da assinatura da configuração. Assim, uma mesma configuração com os mesmos parâmetros produz a mesma trajetória tanto no modo interativo quanto na execução integral.",
         "",
         "## Qualidade preditiva (validação cruzada)",
         "",
@@ -195,11 +190,15 @@ def _write_report(
         "Cada sequência aparece uma única vez nesta tabela, escolhida pela menor previsão entre as configurações. `runs_found_total` indica em quantas execuções essa sequência reapareceu; não representa validação experimental.",
         "Os scores são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica. Distâncias altas no espaço de descritores sinalizam extrapolação, não uma incerteza calibrada.",
         "Para o MLP, `mlp_max_iter_reached_folds` informa em quantas dobras o otimizador atingiu "
-        "as 300 épocas prescritas na monografia antes do critério interno de convergência. Isso é "
+        "o limite de 300 épocas antes do critério interno de convergência. Isso é "
         "registrado como aviso de auditoria, não como erro nem como descarte das previsões.",
         "",
+        "## Figuras da execução",
+        "",
+        "A pasta `figures/` contém as Figuras 08, 15, 16 e 17: distribuição do treino, convergência do AG, comparação entre treino e candidatos, e ranking dos melhores scores. As figuras 15–17 usam até quatro configurações de menor RMSE entre as selecionadas neste experimento.",
+        "",
         "Arquivos CSV: configuration_manifest.csv, configuration_details.csv, surrogate_cv_summary.csv, surrogate_cv_folds.csv, "
-        "surrogate_cv_predictions.csv, ga_runs.csv, ga_history.csv, ga_candidates.csv e experiment_ranking.csv.",
+        "surrogate_cv_predictions.csv, ga_runs.csv, ga_history.csv, ga_candidates.csv, experiment_ranking.csv e figures/figure_manifest.csv.",
     ]
     report = output_dir / "experiment_report.md"
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -207,21 +206,13 @@ def _write_report(
 
 
 def _write_csv_ranking(output_dir: Path, summary: pd.DataFrame, runs: pd.DataFrame) -> Path:
-    """Salva a visão final do relatório em CSV, também ordenada por RMSE."""
+    """Salva o ranking de configurações sem repetir sequências candidatas."""
     group_columns = ["config", "model", "descriptors"]
     ga_summary = runs.groupby(group_columns, as_index=False).agg(
         ga_best_predicted_score=("predicted_score", "min"),
         ga_mean_best_predicted_score=("predicted_score", "mean"),
     )
-    best_peptides = (
-        runs.sort_values("predicted_score", kind="stable")
-        .drop_duplicates(group_columns)
-        .loc[:, group_columns + ["best_peptide"]]
-        .rename(columns={"best_peptide": "ga_best_peptide"})
-    )
-    ranking = summary.merge(ga_summary, on=group_columns, how="left").merge(
-        best_peptides, on=group_columns, how="left"
-    )
+    ranking = summary.merge(ga_summary, on=group_columns, how="left")
     path = output_dir / "experiment_ranking.csv"
     ranking.to_csv(path, index=False)
     return path
@@ -240,9 +231,9 @@ def _print_console_report(summary: pd.DataFrame, runs: pd.DataFrame, output_dir:
     ]
     print("\n=== RELATÓRIO: surrogates ordenados por menor RMSE ===")
     print(summary[display_columns].to_string(index=False, float_format=lambda value: f"{value:.4f}"))
-    print("\n=== Melhores execuções do AG (score previsto menor é melhor) ===")
+    print("\n=== Melhores candidatos únicos do AG (score previsto menor é melhor) ===")
     print(
-        runs.sort_values("predicted_score", kind="stable")[
+        runs.sort_values("predicted_score", kind="stable").drop_duplicates("best_peptide")[
             ["config", "run", "best_peptide", "predicted_score", "length"]
         ].to_string(index=False, float_format=lambda value: f"{value:.4f}")
     )
@@ -354,7 +345,7 @@ def run_selected_experiments(
         max_iter_reached = int(folds.fit_status.eq("maximum_iterations_reached").sum())
         if max_iter_reached:
             status(
-                f"Nota de auditoria: {config.name} atingiu o limite publicado de 300 épocas "
+                f"Nota de auditoria: {config.name} atingiu o limite de 300 épocas "
                 f"em {max_iter_reached}/{len(folds)} dobra(s); o detalhe foi salvo no CSV."
             )
         folds_frames.append(folds.assign(**labels))
@@ -415,24 +406,38 @@ def run_selected_experiments(
             ))
 
     runs_frame = _empty_or_concat(run_frames)
-    candidates = deduplicate_candidates(_empty_or_concat(candidate_frames))
+    candidates_by_configuration = deduplicate_candidates(_empty_or_concat(candidate_frames))
     for config in configurations:
-        mask = candidates.config.eq(config.name)
+        mask = candidates_by_configuration.config.eq(config.name)
         X_train = feature_cache[config.descriptors]
-        X_candidates = transform_sequences(candidates.loc[mask, "peptide"], config.descriptors)
+        X_candidates = transform_sequences(candidates_by_configuration.loc[mask, "peptide"], config.descriptors)
         distances, reference = _domain_distances(X_train, X_candidates)
-        candidates.loc[mask, "nearest_feature_distance"] = distances
-        candidates.loc[mask, "distance_percentile_vs_training"] = [
+        candidates_by_configuration.loc[mask, "nearest_feature_distance"] = distances
+        candidates_by_configuration.loc[mask, "distance_percentile_vs_training"] = [
             float((reference <= distance).mean()) for distance in distances
         ]
-    candidates["seen_in_training"] = candidates.peptide.isin(set(data[SEQUENCE_COLUMN]))
-    candidates["requires_external_docking"] = True
-    candidates["improvement_vs_best_training_predicted"] = (
-        audit["best_observed_docking_score"] - candidates.predicted_score
+    candidates_by_configuration["seen_in_training"] = candidates_by_configuration.peptide.isin(set(data[SEQUENCE_COLUMN]))
+    candidates_by_configuration["requires_external_docking"] = True
+    candidates_by_configuration["improvement_vs_best_training_predicted"] = (
+        audit["best_observed_docking_score"] - candidates_by_configuration.predicted_score
     )
+    candidates = unique_peptide_ranking(candidates_by_configuration)
     runs_frame.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_runs.csv", index=False)
     _empty_or_concat(history_frames).to_csv(output_dir / "ga_history.csv", index=False)
     candidates.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_candidates.csv", index=False)
+    figure_selected = summary.sort_values("rmse_mean", kind="stable").head(4).copy()
+    figure_selected.insert(0, "selection_group", np.where(
+        figure_selected.descriptors.str.contains("\\+"), "híbridos", "simples"
+    ))
+    figure_selected.insert(1, "selection_rank", range(1, len(figure_selected) + 1))
+    create_experiment_figures(
+        output_dir,
+        training_scores=data[TARGET_COLUMN],
+        training_lengths=data[SEQUENCE_COLUMN].str.len(),
+        selected=figure_selected,
+        history=_empty_or_concat(history_frames),
+        candidates_by_configuration=candidates_by_configuration,
+    )
     report = _write_report(output_dir, summary, runs_frame, candidates, metadata)
     ranking = _write_csv_ranking(output_dir, summary, runs_frame)
     _print_console_report(summary, runs_frame, output_dir)
@@ -488,7 +493,7 @@ def _select_models() -> tuple[str, ...]:
 
 
 def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
-    print("\nDescritores: 1=representações individuais, 2=combinações manuais em pares, 3=todas as combinações da monografia")
+    print("\nDescritores: 1=representações individuais, 2=combinações manuais em pares, 3=grade principal de combinações")
     while True:
         choice = _ask("Modo de descritores", default="3")
         if choice == "3":
@@ -520,11 +525,11 @@ def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
 
 
 def _select_ga_config() -> GAConfig:
-    print("\nConfiguração do AG: 1=parâmetros da monografia, 2=demonstração rápida, 3=personalizada")
+    print("\nConfiguração do AG: 1=padrão, 2=demonstração rápida, 3=personalizada")
     while True:
         choice = _ask("Modo do AG", default="1")
         if choice == "1":
-            return GA_PRESETS["monografia"]
+            return GA_PRESETS["padrao"]
         if choice == "2":
             return GA_PRESETS["demonstracao"]
         if choice == "3":
@@ -552,7 +557,7 @@ def _select_ga_config() -> GAConfig:
 
 def main() -> None:
     print("SAGAPEP - executor interativo de experimentos")
-    print("A opção padrão preserva os parâmetros publicados; use a demonstração apenas para checagem rápida.")
+    print("Use a demonstração apenas para checagem rápida; a configuração padrão é indicada para experimentos.")
     models = _select_models()
     descriptor_sets = _select_descriptor_sets()
     ga_config = _select_ga_config()

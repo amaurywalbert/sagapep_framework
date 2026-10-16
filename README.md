@@ -1,24 +1,25 @@
-# SAGAPEP - reprodução computacional auditável
+# SAGAPEP Framework - descoberta de peptídeos assistida por surrogates
 
-Este repositório transforma os notebooks exploratórios em uma implementação Python
-reutilizável do método descrito em `sagapep_monografia.pdf`: **S**urrogate-**A**ssisted
-**G**enetic **A**lgorithm for **PEP**tide discovery. Ele reproduz o fluxo computacional
-e registra os parâmetros e resultados necessários para auditoria, sem extrapolar os
-limites científicos do estudo.
+O SAGAPEP Framework é um produto de triagem computacional para descoberta de
+peptídeos. Ele extrai atributos de sequência, avalia modelos surrogate com
+validação cruzada e usa os modelos de menor erro para orientar um algoritmo
+genético. Cada execução registra parâmetros, sementes, métricas, candidatos e
+figuras para auditoria e reprodutibilidade.
 
-## O que é reproduzido
+## Capacidades
 
 - Base de 296 pares `sequência -> best_docking_score` em `data/base_uesb.csv`.
 - Descritores AAC, AAL, CKSNAP (`k=1` a `5`) e CKSAAGP (`k=1` a `5`), incluindo
-  as seis combinações híbridas dois a dois da monografia.
-- Os cinco surrogates da avaliação publicada: BR, RF, KNN, SVM/SVR e MLP, com os
-  hiperparâmetros da Seção 4.1.2.
-- Validação cruzada repetida 10 x 10 das Tabelas 2 e 3 e do Apêndice A: 100
-  configurações no total.
-- As quatro buscas de descoberta publicadas: BR/AAL, RF/AAC, BR/(AAL+CKSAAGP) e
-  RF/(AAC+AAL), com dez execuções cada.
+  pares híbridos.
+- Surrogates BR, RF, KNN, SVM/SVR e MLP.
+- Validação cruzada repetida para medir RMSE, MAE e R² fora da dobra.
+- Na execução integral, seleção automática dos **dois melhores modelos com
+  atributos simples** e dos **dois melhores com atributos híbridos**, por menor
+  RMSE médio. Somente esses quatro modelos guiam o AG.
 - AG minimizador com população 50, torneio 3, cruzamento de dois pontos, os dois
   operadores independentes de mutação e reinserção ordenada.
+- Figuras por execução: distribuição da base, convergência do AG, comparação de
+  scores e ranking de candidatos.
 
 Os descritores recalculados também são comparados aos CSVs de `data/processed/`.
 Esses arquivos de entrada nunca são alterados pelo framework.
@@ -68,17 +69,18 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-## Executar a reprodução da monografia
+## Executar o experimento integral
 
-A execução integral avalia as 100 configurações de surrogate por CV repetida 10 x 10
-e executa o AG nas quatro configurações selecionadas no estudo. Ela pode demorar:
+A execução integral avalia a grade de surrogates por CV repetida e seleciona os
+quatro guias do AG a partir do RMSE observado nessa mesma execução. Ela pode
+demorar:
 
 ```powershell
 python -m sagapep --data data/base_uesb.csv --output results/reproduction
 ```
 
-Para verificar somente a integração do AG, sem métricas de CV e sem produzir ranking
-de RMSE, use uma execução curta em uma pasta separada:
+Para verificar somente a integração, sem CV nem seleção por RMSE, use uma execução
+curta em uma pasta separada. Este modo não representa o protocolo integral:
 
 ```powershell
 python -m sagapep --runs 1 --generations 5 --skip-cv --output results/smoke
@@ -96,14 +98,14 @@ O menu permite escolher:
 
 - os surrogates BR, RF, SVR (SVM polinomial) e MLP, individualmente ou todos;
 - uma representação, uma combinação manual de até dois descritores ou todas as
-  combinações publicadas;
-- a configuração do AG da monografia, uma demonstração curta ou uma configuração
+  combinações da grade principal;
+- a configuração padrão do AG, uma demonstração curta ou uma configuração
   personalizada (população, torneio, gerações, tamanho dos peptídeos e taxas);
 - número de execuções e semente aleatória.
 
 A opção **todas as combinações** usa AAC, AAL, CKSNAP `k=5` e CKSAAGP `k=1`, mais
-suas seis combinações em pares: dez conjuntos de atributos para cada surrogate
-selecionado. Valores alternativos de `k` continuam disponíveis na seleção manual.
+seus seis pares: dez conjuntos de atributos para cada surrogate selecionado.
+Valores alternativos de `k` continuam disponíveis na seleção manual.
 
 No modo **representações individuais**, você pode informar vários números, por
 exemplo `1,2,7,8`; isso cria quatro configurações individuais (AAC, AAL,
@@ -118,7 +120,7 @@ experimento, evitando sobrescrever uma auditoria anterior.
 Com a mesma base, parâmetros e semente base, uma configuração em comum entre os
 dois modos — por exemplo BR/AAL — recebe a mesma semente de ajuste e de AG, mesmo
 que tenha sido selecionada sozinha no modo interativo. Isso torna os
-`predicted_score` comparáveis entre o executor interativo e a reprodução completa.
+`predicted_score` comparáveis entre o executor interativo e a execução integral.
 
 ## Resultados e auditoria
 
@@ -135,23 +137,24 @@ versionados, pois são entradas necessárias para reproduzir o protocolo.
 | `surrogate_cv_summary.csv` | Métricas agregadas e ordenação por RMSE. |
 | `surrogate_cv_folds.csv` | Métricas por dobra, incluindo o status de ajuste do MLP. |
 | `surrogate_cv_predictions.csv` | Previsões fora da dobra para reanálise. |
-| `experiment_ranking.csv` | Ranking consolidado do executor interativo, com RMSE e melhor busca do AG. |
-| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução por geração, candidatos sem repetição por configuração e sinalização de extrapolação. |
+| `selected_surrogates.csv` | Os quatro modelos escolhidos pela menor média de RMSE na execução integral. |
+| `experiment_ranking.csv` | Ranking consolidado das configurações, com RMSE e agregados do AG. |
+| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução por geração e candidatos globais sem repetição de sequência. |
+| `figures/` | Figuras 08, 15, 16 e 17 e `figure_manifest.csv` de cada execução. |
 | `experiment_report.md` ou `scientific_interpretation.md` | Relatório legível da execução. |
 
-### Aviso do MLP
+### Limite do MLP
 
-A monografia fixa o MLP em 300 épocas. Por isso, `ConvergenceWarning: Maximum
+O framework limita o MLP a 300 épocas. Por isso, `ConvergenceWarning: Maximum
 iterations (300) reached` significa que o otimizador não atingiu seu critério interno
 antes desse teto; não é uma exceção nem invalida as previsões. O framework preserva o
-parâmetro publicado, não imprime o aviso bruto repetidamente e registra:
+parâmetro, não imprime o aviso bruto repetidamente e registra:
 
 - `fit_status` e `convergence_warning` em cada dobra;
 - `mlp_max_iter_reached_folds` nos resumos e no relatório final.
 
-Ao reproduzir a monografia, não aumente `max_iter`, pois isso modificaria o protocolo
-publicado. Para uma investigação metodológica separada, compare explicitamente uma
-nova configuração e reporte-a como variação, não como reprodução direta.
+Para investigar outro orçamento de treinamento, registre explicitamente a alteração
+de `max_iter` como uma nova configuração experimental.
 
 ## Interpretação científica
 
@@ -166,6 +169,5 @@ PEP-FOLD3, HPEPDOCK, a avaliação por especialistas nem a validação laborator
 de priorizar síntese, são necessários docking independente, filtros de toxicidade,
 hemólise, solubilidade, estabilidade, imunogenicidade e ensaios experimentais.
 
-O estudo de origem não divulga as sequências candidatas; portanto, o projeto reproduz
-o método sobre a base entregue, mas não reivindica reprodução dos peptídeos
-confidenciais nem de seus docks externos.
+As figuras e os candidatos do framework são resultados computacionais. Eles não
+substituem docking externo, filtros de segurança ou validação experimental.

@@ -1,4 +1,4 @@
-"""SAGAPEP: reprodução computacional auditável do método da dissertação."""
+"""SAGAPEP: framework auditável de descoberta de peptídeos."""
 
 from .descriptors import AMINO_ACIDS, descriptor_names, transform_sequences
 from .ga import GAConfig, GeneticAlgorithm
