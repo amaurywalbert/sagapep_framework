@@ -13,8 +13,11 @@ from sklearn.svm import SVR
 
 from sagapep.descriptors import aac, aal, cksaagp, cksnap
 from sagapep.experiment import (
+    DomainConstrainedPredictor,
     SURROGATE_EXPERIMENTS,
     deduplicate_candidates,
+    deduplicate_descriptor_equivalents,
+    load_data,
     run_reproduction,
     select_top_surrogates,
     unique_peptide_ranking,
@@ -131,6 +134,34 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(br.occurrences, 3)
         self.assertEqual(br.runs_found, 2)
         self.assertEqual(len(unique_peptide_ranking(distinct)), 1)
+
+    def test_candidate_table_condenses_sequences_with_identical_descriptor_vectors(self):
+        configurations = (SurrogateConfig("RF_AAC", "RF", ("AAC",)),)
+        candidates = pd.DataFrame([
+            {"config": "RF_AAC", "model": "RF", "descriptors": "AAC", "run": 1, "peptide": "AAG", "predicted_score": -10.0},
+            {"config": "RF_AAC", "model": "RF", "descriptors": "AAC", "run": 2, "peptide": "GAA", "predicted_score": -10.0},
+        ])
+        condensed = deduplicate_descriptor_equivalents(
+            deduplicate_candidates(candidates), configurations
+        )
+        self.assertEqual(len(condensed), 1)
+        self.assertEqual(condensed.descriptor_profile_sequences.iloc[0], 2)
+
+    def test_domain_guard_rejects_extreme_cksnap_extrapolation(self):
+        root = Path(__file__).resolve().parents[1]
+        data = load_data(root / "data" / "base_uesb.csv")
+        y = data.best_docking_score.to_numpy(float)
+        config = SurrogateConfig("BR_CKSNAP_k5", "BR", ("CKSNAP:5",))
+        from sagapep.descriptors import transform_sequences
+
+        X = transform_sequences(data.peptide_fasta_sequence, config.descriptors)
+        model = fit_surrogate(X, y, config, random_state=42)
+        predictor = DomainConstrainedPredictor(model, config.descriptors, X, y)
+        raw, _, _, accepted = predictor.assess(["WWWWCMF"])
+        guarded = predictor(["WWWWCMF"])
+        self.assertLess(raw[0], y.min())
+        self.assertFalse(accepted[0])
+        self.assertEqual(guarded[0], predictor.rejection_fitness)
 
     def test_full_execution_selects_two_simple_and_two_hybrid_surrogates_by_rmse(self):
         summary = pd.DataFrame([

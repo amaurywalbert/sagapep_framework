@@ -14,10 +14,11 @@ import pandas as pd
 from .experiment import (
     SEQUENCE_COLUMN,
     TARGET_COLUMN,
-    _domain_distances,
+    DomainConstrainedPredictor,
     _feature_set_label,
     audit_data,
     deduplicate_candidates,
+    deduplicate_descriptor_equivalents,
     load_data,
     unique_peptide_ranking,
     validate_stored_descriptors,
@@ -100,6 +101,7 @@ def _write_report(
     summary: pd.DataFrame,
     runs: pd.DataFrame,
     candidates: pd.DataFrame,
+    applicability_domain: pd.DataFrame,
     metadata: dict[str, object],
 ) -> Path:
     """Grava um relatório legível, mantendo o CSV como fonte auditável."""
@@ -171,6 +173,15 @@ def _write_report(
         "",
         ga_summary.round(3).to_markdown(index=False),
         "",
+        "### Domínio de aplicabilidade",
+        "",
+        applicability_domain[[
+            "config", "nearest_feature_distance_threshold", "evaluated_by_ga",
+            "accepted_by_domain", "rejected_by_domain", "acceptance_rate",
+        ]].round(3).to_markdown(index=False),
+        "",
+        "O AG usa a previsão como aptidão apenas quando o candidato está até o percentil 95 das distâncias entre vizinhos do treino no espaço de descritores normalizado. Fora desse domínio, a aptidão é penalizada e o candidato não é listado; isso evita otimizar extrapolações do surrogate.",
+        "",
         "## Candidatos priorizados (sem duplicatas)",
         "",
         candidate_summary.to_markdown(index=False),
@@ -183,12 +194,13 @@ def _write_report(
                 "predicted_score",
                 "seen_in_training",
                 "distance_percentile_vs_training",
+                "descriptor_profile_sequences",
                 "runs_found_total",
             ]
         ].round(4).to_markdown(index=False),
         "",
-        "Cada sequência aparece uma única vez nesta tabela, escolhida pela menor previsão entre as configurações. `runs_found_total` indica em quantas execuções essa sequência reapareceu; não representa validação experimental.",
-        "Os scores são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica. Distâncias altas no espaço de descritores sinalizam extrapolação, não uma incerteza calibrada.",
+        "Cada sequência aparece uma única vez nesta tabela, escolhida pela menor previsão entre as configurações. Sequências que produzem o mesmo vetor de atributos para um surrogate também são condensadas; `descriptor_profile_sequences` mostra o número de aliases condensados. `runs_found_total` indica em quantas execuções a sequência reapareceu; não representa validação experimental.",
+        "Os scores são previsões do surrogate e exigem docking externo antes de qualquer conclusão biológica. O ranking contém somente candidatos no domínio de aplicabilidade; a distância ainda não é uma incerteza calibrada.",
         "Para o MLP, `mlp_max_iter_reached_folds` informa em quantas dobras o otimizador atingiu "
         "o limite de 300 épocas antes do critério interno de convergência. Isso é "
         "registrado como aviso de auditoria, não como erro nem como descarte das previsões.",
@@ -360,6 +372,8 @@ def run_selected_experiments(
     run_frames: list[pd.DataFrame] = []
     history_frames: list[pd.DataFrame] = []
     candidate_frames: list[pd.DataFrame] = []
+    domain_rows: list[dict[str, float | int | str]] = []
+    predictors: dict[str, DomainConstrainedPredictor] = {}
     total_ga_runs = len(configurations) * runs
     for config_index, config in enumerate(configurations):
         status(f"AG: {config.name} ({runs} execução(ões))")
@@ -368,12 +382,12 @@ def run_selected_experiments(
             X, y, config, random_state=configuration_seed(seed, config, purpose="model")
         )
 
-        def predict_many(sequences: list[str], *, surrogate=surrogate, descriptors=config.descriptors) -> np.ndarray:
-            return surrogate.predict(transform_sequences(sequences, descriptors))
+        predictor = DomainConstrainedPredictor(surrogate, config.descriptors, X, y)
+        predictors[config.name] = predictor
 
         for run in range(1, runs + 1):
             run_seed = configuration_seed(seed, config, purpose="ga", run=run)
-            ga = GeneticAlgorithm(ga_config, predict_many, seed=run_seed)
+            ga = GeneticAlgorithm(ga_config, predictor, seed=run_seed)
             overall_run = config_index * runs + run
             final, history = ga.run(
                 progress=lambda completed, total, overall_run=overall_run, config=config, run=run: (
@@ -385,6 +399,15 @@ def run_selected_experiments(
                     else None
                 ),
             )
+            raw_scores, _, _, accepted = predictor.assess(final.peptide)
+            final = final.loc[accepted].copy()
+            if final.empty:
+                raise RuntimeError(
+                    f"O AG não encontrou candidato dentro do domínio de aplicabilidade para {config.name}. "
+                    "Aumente o tamanho da população ou reveja a representação."
+                )
+            final["predicted_score"] = raw_scores[accepted]
+            final = final.sort_values("predicted_score", kind="stable").reset_index(drop=True)
             best = final.iloc[0]
             run_frames.append(pd.DataFrame([{
                 "config": config.name,
@@ -404,18 +427,21 @@ def run_selected_experiments(
                 model=config.model,
                 descriptors=_feature_set_label(config.descriptors),
             ))
+        domain_rows.append(predictor.audit_row(config))
 
     runs_frame = _empty_or_concat(run_frames)
-    candidates_by_configuration = deduplicate_candidates(_empty_or_concat(candidate_frames))
+    candidates_by_configuration = deduplicate_descriptor_equivalents(
+        deduplicate_candidates(_empty_or_concat(candidate_frames)), configurations
+    )
     for config in configurations:
         mask = candidates_by_configuration.config.eq(config.name)
-        X_train = feature_cache[config.descriptors]
-        X_candidates = transform_sequences(candidates_by_configuration.loc[mask, "peptide"], config.descriptors)
-        distances, reference = _domain_distances(X_train, X_candidates)
+        predictor = predictors[config.name]
+        _, distances, percentiles, accepted = predictor.assess(
+            candidates_by_configuration.loc[mask, "peptide"]
+        )
         candidates_by_configuration.loc[mask, "nearest_feature_distance"] = distances
-        candidates_by_configuration.loc[mask, "distance_percentile_vs_training"] = [
-            float((reference <= distance).mean()) for distance in distances
-        ]
+        candidates_by_configuration.loc[mask, "distance_percentile_vs_training"] = percentiles
+        candidates_by_configuration.loc[mask, "within_applicability_domain"] = accepted
     candidates_by_configuration["seen_in_training"] = candidates_by_configuration.peptide.isin(set(data[SEQUENCE_COLUMN]))
     candidates_by_configuration["requires_external_docking"] = True
     candidates_by_configuration["improvement_vs_best_training_predicted"] = (
@@ -424,6 +450,7 @@ def run_selected_experiments(
     candidates = unique_peptide_ranking(candidates_by_configuration)
     runs_frame.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_runs.csv", index=False)
     _empty_or_concat(history_frames).to_csv(output_dir / "ga_history.csv", index=False)
+    pd.DataFrame(domain_rows).to_csv(output_dir / "applicability_domain.csv", index=False)
     candidates.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_candidates.csv", index=False)
     figure_selected = summary.sort_values("rmse_mean", kind="stable").head(4).copy()
     figure_selected.insert(0, "selection_group", np.where(
@@ -438,7 +465,7 @@ def run_selected_experiments(
         history=_empty_or_concat(history_frames),
         candidates_by_configuration=candidates_by_configuration,
     )
-    report = _write_report(output_dir, summary, runs_frame, candidates, metadata)
+    report = _write_report(output_dir, summary, runs_frame, candidates, pd.DataFrame(domain_rows), metadata)
     ranking = _write_csv_ranking(output_dir, summary, runs_frame)
     _print_console_report(summary, runs_frame, output_dir)
     return {

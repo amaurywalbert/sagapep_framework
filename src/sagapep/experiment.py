@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from hashlib import blake2b
 from itertools import combinations
 from pathlib import Path
 from time import perf_counter
@@ -157,6 +158,50 @@ def deduplicate_candidates(candidates: pd.DataFrame) -> pd.DataFrame:
     return best.merge(counts, on=keys, how="left", validate="one_to_one")
 
 
+def deduplicate_descriptor_equivalents(
+    candidates: pd.DataFrame,
+    configurations: tuple[SurrogateConfig, ...],
+) -> pd.DataFrame:
+    """Keep one candidate for each distinct surrogate input vector.
+
+    A sequence-level de-duplication is not enough for composition descriptors:
+    for example, ``AAC`` deliberately maps any permutation with the same amino
+    acid counts to the exact same vector.  A deterministic surrogate must then
+    return the same score.  Reporting all such aliases as independent
+    candidates would overstate the diversity of an AG result.
+    """
+    if candidates.empty:
+        return candidates.copy()
+    configuration_by_name = {config.name: config for config in configurations}
+    frames: list[pd.DataFrame] = []
+    for config_name, frame in candidates.groupby("config", sort=False):
+        config = configuration_by_name.get(config_name)
+        if config is None:
+            raise ValueError(f"Configuração de candidato desconhecida: {config_name}")
+        frame = frame.copy()
+        features = transform_sequences(frame.peptide, config.descriptors)
+        frame["_descriptor_profile"] = [
+            blake2b(
+                np.ascontiguousarray(np.round(vector, 12), dtype=np.float64).tobytes(),
+                digest_size=12,
+            ).hexdigest()
+            for vector in features
+        ]
+        keys = ["config", "model", "descriptors", "_descriptor_profile"]
+        ordered = frame.sort_values(["predicted_score", "run", "peptide"], kind="stable")
+        evidence = ordered.groupby(keys, as_index=False).agg(
+            descriptor_profile_sequences=("peptide", "nunique"),
+            descriptor_profile_occurrences=("occurrences", "sum"),
+        )
+        best = ordered.drop_duplicates(keys, keep="first")
+        frames.append(
+            best.merge(evidence, on=keys, how="left", validate="one_to_one").drop(
+                columns="_descriptor_profile"
+            )
+        )
+    return pd.concat(frames, ignore_index=True)
+
+
 def unique_peptide_ranking(candidates: pd.DataFrame) -> pd.DataFrame:
     """Return one reportable row per sequence across all configurations."""
     if candidates.empty:
@@ -199,12 +244,94 @@ def validate_stored_descriptors(data: pd.DataFrame, processed_dir: Path) -> pd.D
 
 
 def _domain_distances(X_train: np.ndarray, X_candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    scaled_train = StandardScaler().fit_transform(X_train)
-    scaled_candidates = StandardScaler().fit(X_train).transform(X_candidates)
-    neighbors = NearestNeighbors(n_neighbors=2).fit(scaled_train)
-    train_distances = neighbors.kneighbors(scaled_train)[0][:, 1]
-    candidate_distances = NearestNeighbors(n_neighbors=1).fit(scaled_train).kneighbors(scaled_candidates)[0][:, 0]
-    return candidate_distances, train_distances
+    domain = ApplicabilityDomain.fit(X_train)
+    return domain.distances(X_candidates), domain.training_distances
+
+
+@dataclass
+class ApplicabilityDomain:
+    """Nearest-neighbour applicability domain in standardized feature space."""
+
+    scaler: StandardScaler
+    neighbors: NearestNeighbors
+    training_distances: np.ndarray
+    threshold: float
+    threshold_percentile: float = 95.0
+
+    @classmethod
+    def fit(cls, X_train: np.ndarray, *, threshold_percentile: float = 95.0) -> "ApplicabilityDomain":
+        if not 0.0 < threshold_percentile <= 100.0:
+            raise ValueError("O percentil do domínio de aplicabilidade deve estar entre 0 e 100.")
+        scaler = StandardScaler().fit(X_train)
+        scaled_train = scaler.transform(X_train)
+        neighbors = NearestNeighbors(n_neighbors=2).fit(scaled_train)
+        training_distances = neighbors.kneighbors(scaled_train)[0][:, 1]
+        return cls(
+            scaler=scaler,
+            neighbors=NearestNeighbors(n_neighbors=1).fit(scaled_train),
+            training_distances=training_distances,
+            threshold=float(np.percentile(training_distances, threshold_percentile)),
+            threshold_percentile=threshold_percentile,
+        )
+
+    def distances(self, X_candidates: np.ndarray) -> np.ndarray:
+        return self.neighbors.kneighbors(self.scaler.transform(X_candidates))[0][:, 0]
+
+    def percentiles(self, distances: np.ndarray) -> np.ndarray:
+        reference = np.sort(self.training_distances)
+        return np.searchsorted(reference, distances, side="right") / len(reference)
+
+
+class DomainConstrainedPredictor:
+    """Use surrogate predictions only inside the observed descriptor domain.
+
+    Outside the domain, an intentionally poor fitness prevents the GA from
+    optimizing a numerical extrapolation.  The raw prediction is retained only
+    for candidates that pass the same domain test.
+    """
+
+    def __init__(
+        self,
+        model: object,
+        descriptors: tuple[str, ...],
+        X_train: np.ndarray,
+        y_train: np.ndarray,
+    ) -> None:
+        self.model = model
+        self.descriptors = descriptors
+        self.domain = ApplicabilityDomain.fit(X_train)
+        span = max(float(np.ptp(y_train)), 1.0)
+        self.rejection_fitness = float(np.max(y_train) + span)
+        self.evaluated = 0
+        self.accepted = 0
+
+    def assess(self, sequences: list[str] | pd.Series) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        features = transform_sequences(sequences, self.descriptors)
+        raw_scores = np.asarray(self.model.predict(features), dtype=float)
+        distances = self.domain.distances(features)
+        percentiles = self.domain.percentiles(distances)
+        accepted = distances <= self.domain.threshold
+        return raw_scores, distances, percentiles, accepted
+
+    def __call__(self, sequences: list[str]) -> np.ndarray:
+        raw_scores, _, _, accepted = self.assess(sequences)
+        self.evaluated += len(sequences)
+        self.accepted += int(accepted.sum())
+        return np.where(accepted, raw_scores, self.rejection_fitness)
+
+    def audit_row(self, config: SurrogateConfig) -> dict[str, float | int | str]:
+        return {
+            "config": config.name,
+            "model": config.model,
+            "descriptors": _feature_set_label(config.descriptors),
+            "threshold_percentile": self.domain.threshold_percentile,
+            "nearest_feature_distance_threshold": self.domain.threshold,
+            "evaluated_by_ga": self.evaluated,
+            "accepted_by_domain": self.accepted,
+            "rejected_by_domain": self.evaluated - self.accepted,
+            "acceptance_rate": self.accepted / self.evaluated if self.evaluated else np.nan,
+            "rejection_fitness": self.rejection_fitness,
+        }
 
 
 def _evaluate_surrogates(
@@ -287,6 +414,7 @@ def run_reproduction(
     all_runs: list[pd.DataFrame] = []
     all_history: list[pd.DataFrame] = []
     all_candidates: list[pd.DataFrame] = []
+    domain_rows: list[dict[str, float | int | str]] = []
     feature_cache: dict[tuple[str, ...], np.ndarray] = {}
     cv_summary = pd.DataFrame()
     cv_folds = pd.DataFrame()
@@ -352,13 +480,21 @@ def run_reproduction(
             X, y, config, random_state=configuration_seed(seed, config, purpose="model")
         )
 
-        def predict_many(sequences: list[str], *, model=model, descriptors=config.descriptors) -> np.ndarray:
-            return model.predict(transform_sequences(sequences, descriptors))
+        predictor = DomainConstrainedPredictor(model, config.descriptors, X, y)
 
         for run in range(1, runs + 1):
             run_seed = configuration_seed(seed, config, purpose="ga", run=run)
-            ga = GeneticAlgorithm(ga_config, predict_many, seed=run_seed)
+            ga = GeneticAlgorithm(ga_config, predictor, seed=run_seed)
             final, history = ga.run()
+            raw_scores, _, _, accepted = predictor.assess(final.peptide)
+            final = final.loc[accepted].copy()
+            if final.empty:
+                raise RuntimeError(
+                    f"O AG não encontrou candidato dentro do domínio de aplicabilidade para {config.name}. "
+                    "Aumente o tamanho da população ou reveja a representação."
+                )
+            final["predicted_score"] = raw_scores[accepted]
+            final = final.sort_values("predicted_score", kind="stable").reset_index(drop=True)
             best = final.iloc[0]
             all_runs.append(pd.DataFrame([{
                 "config": config.name,
@@ -380,9 +516,11 @@ def run_reproduction(
                 model=config.model,
                 descriptors=_feature_set_label(config.descriptors),
             ))
+        domain_rows.append(predictor.audit_row(config))
     runs_frame = pd.concat(all_runs, ignore_index=True)
-    candidates_by_configuration = deduplicate_candidates(pd.concat(all_candidates, ignore_index=True))
-    # OOD é sinalização, não uma estimativa de incerteza nem prova de afinidade.
+    candidates_by_configuration = deduplicate_descriptor_equivalents(
+        deduplicate_candidates(pd.concat(all_candidates, ignore_index=True)), selected_configurations
+    )
     for config in selected_configurations:
         mask = candidates_by_configuration.config.eq(config.name)
         X_train = transform_sequences(data[SEQUENCE_COLUMN], config.descriptors)
@@ -390,6 +528,7 @@ def run_reproduction(
         distances, reference = _domain_distances(X_train, X_candidate)
         candidates_by_configuration.loc[mask, "nearest_feature_distance"] = distances
         candidates_by_configuration.loc[mask, "distance_percentile_vs_training"] = [float((reference <= value).mean()) for value in distances]
+        candidates_by_configuration.loc[mask, "within_applicability_domain"] = distances <= np.percentile(reference, 95)
     seen = set(data[SEQUENCE_COLUMN])
     candidates_by_configuration["seen_in_training"] = candidates_by_configuration.peptide.isin(seen)
     candidates_by_configuration["improvement_vs_best_training_predicted"] = audit["best_observed_docking_score"] - candidates_by_configuration.predicted_score
@@ -397,6 +536,7 @@ def run_reproduction(
     candidates = unique_peptide_ranking(candidates_by_configuration)
     runs_frame.to_csv(output_dir / "ga_runs.csv", index=False)
     pd.concat(all_history, ignore_index=True).to_csv(output_dir / "ga_history.csv", index=False)
+    pd.DataFrame(domain_rows).to_csv(output_dir / "applicability_domain.csv", index=False)
     candidates.sort_values("predicted_score", kind="stable").to_csv(output_dir / "ga_candidates.csv", index=False)
     if include_cv:
         cv_summary.to_csv(output_dir / "surrogate_cv_summary.csv", index=False)
@@ -412,7 +552,7 @@ def run_reproduction(
     )
     _write_scientific_report(
         output_dir, audit, validation, runs_frame, candidates, cv_summary,
-        selected_surrogates, perf_counter() - start, ga_config,
+        selected_surrogates, pd.DataFrame(domain_rows), perf_counter() - start, ga_config,
     )
     return {
         "output_dir": output_dir,
@@ -439,6 +579,7 @@ def _write_scientific_report(
     candidates: pd.DataFrame,
     cv_summary: pd.DataFrame,
     selected_surrogates: pd.DataFrame,
+    applicability_domain: pd.DataFrame,
     elapsed: float,
     ga_config: GAConfig,
 ) -> None:
@@ -504,11 +645,20 @@ def _write_scientific_report(
         "",
         "Os valores acima são previsões dos modelos treinados em toda a base. Eles servem para priorização computacional e não substituem docking externo ou validação experimental.",
         "",
+        "### Domínio de aplicabilidade do AG",
+        "",
+        applicability_domain[[
+            "config", "nearest_feature_distance_threshold", "evaluated_by_ga",
+            "accepted_by_domain", "rejected_by_domain", "acceptance_rate",
+        ]].round(3).to_markdown(index=False),
+        "",
+        "O AG só aceita uma previsão como aptidão quando a distância ao vizinho mais próximo no espaço de descritores normalizado está no máximo no percentil 95 das distâncias vizinho-a-vizinho do treino. Candidatos fora desse domínio recebem uma aptidão propositalmente ruim e não aparecem no ranking. Isso impede que a busca premie extrapolações numéricas, em particular do BR com CKSNAP.",
+        "",
         "### Dez candidatos com melhor score previsto (sem duplicatas)",
         "",
-        top[["config", "peptide", "length", "predicted_score", "seen_in_training", "nearest_feature_distance", "distance_percentile_vs_training", "runs_found_total"]].round(3).to_markdown(index=False),
+        top[["config", "peptide", "length", "predicted_score", "seen_in_training", "nearest_feature_distance", "distance_percentile_vs_training", "descriptor_profile_sequences", "runs_found_total"]].round(3).to_markdown(index=False),
         "",
-        "Cada sequência aparece uma única vez; `runs_found_total` registra em quantas execuções ela reapareceu.",
+        "Cada sequência aparece uma única vez; candidatos que geram o mesmo vetor de descritores para o mesmo surrogate também são condensados. `descriptor_profile_sequences` mostra quantas sequências equivalentes foram condensadas e `runs_found_total` registra em quantas execuções a sequência representativa reapareceu.",
         "",
         "## Figuras da execução",
         "",
@@ -520,7 +670,7 @@ def _write_scientific_report(
         "## Leitura científica e limites",
         "",
         "1. A otimização minimiza o score previsto porque, no conjunto, valores mais negativos representam melhor energia de interação. Isso é um critério de triagem, não evidência de bloqueio de Spike ou eficácia antiviral.",
-        "2. `distance_percentile_vs_training` alto sinaliza que a representação do candidato está distante da vizinhança da base. É uma bandeira de extrapolação; não é uma incerteza calibrada.",
+        "2. `distance_percentile_vs_training` alto sinaliza que a representação do candidato está distante da vizinhança da base. O ranking contém apenas candidatos até o limiar de 95%; isto não transforma a distância em incerteza calibrada.",
         "3. AAC perde a ordem dos resíduos e AAL/CK capturam apenas relações locais. Logo, sequências diferentes podem ser indistinguíveis para um descritor, e diversidade de sequência não implica diversidade estrutural ou funcional.",
         "4. A base tem apenas {n_rows} exemplos e {duplicate_sequences} sequência repetida(s). Para uma avaliação mais conservadora, deduplique sequências antes da CV e reporte um split por grupos/por similaridade de sequência.".format(**audit),
         "5. Antes de priorizar síntese, filtre toxicidade, hemólise, solubilidade, estabilidade/proteases, imunogenicidade e similaridade com peptídeos humanos; em seguida gere conformações, faça docking no sítio ACE2--Spike e valide in vitro. O modelo aqui não avalia esses desfechos.",
@@ -532,6 +682,7 @@ def _write_scientific_report(
         "- `single_descriptors_*`, `hybrid_descriptors_*`, `cksnap_k_sweep_*` e `cksaagp_k_sweep_*`: métricas por família de descritores.",
         "- `surrogate_cv_summary.csv`, `surrogate_cv_folds.csv` e `surrogate_cv_predictions.csv`: consolidação auditável da avaliação preditiva.",
         "- `selected_surrogates.csv`: ranking que determinou os quatro guias do AG.",
-        "- `ga_runs.csv`, `ga_history.csv` e `ga_candidates.csv`: rastreabilidade completa das buscas e candidatos globais sem repetição.",
+        "- `applicability_domain.csv`: limiar de domínio, avaliações aceitas e rejeitadas por surrogate.",
+        "- `ga_runs.csv`, `ga_history.csv` e `ga_candidates.csv`: rastreabilidade completa das buscas e candidatos globais sem repetição de sequência ou perfil de descritores.",
     ])
     (output_dir / "scientific_interpretation.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -139,7 +139,8 @@ versionados, pois são entradas necessárias para reproduzir o protocolo.
 | `surrogate_cv_predictions.csv` | Previsões fora da dobra para reanálise. |
 | `selected_surrogates.csv` | Os quatro modelos escolhidos pela menor média de RMSE na execução integral. |
 | `experiment_ranking.csv` | Ranking consolidado das configurações, com RMSE e agregados do AG. |
-| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução por geração e candidatos globais sem repetição de sequência. |
+| `applicability_domain.csv` | Limiar de domínio por surrogate e quantidade de avaliações do AG aceitas/rejeitadas. |
+| `ga_runs.csv`, `ga_history.csv`, `ga_candidates.csv` | Sementes, evolução e candidatos sem repetição de sequência nem de vetor de descritores equivalente. |
 | `figures/` | Figuras 08, 15, 16 e 17 e `figure_manifest.csv` de cada execução. |
 | `experiment_report.md` ou `scientific_interpretation.md` | Relatório legível da execução. |
 
@@ -160,8 +161,23 @@ de `max_iter` como uma nova configuração experimental.
 
 Scores mais negativos são melhores apenas no sentido do docking que gerou a base. Um
 ganho previsto pelo surrogate não equivale a ligação física, bloqueio de Spike ou
-atividade antiviral. A busca pode explorar erro/extrapolação do modelo; por isso cada
-candidato recebe distância ao vizinho mais próximo no espaço de atributos.
+atividade antiviral. A busca pode explorar erro/extrapolação do modelo. Por isso, o AG
+só usa como aptidão uma previsão cujo vetor de atributos esteja até o percentil 95 das
+distâncias entre vizinhos do treinamento, depois de normalizado. As previsões fora desse
+domínio recebem uma aptidão ruim e não entram no ranking; o arquivo
+`applicability_domain.csv` registra essa filtragem.
+
+Essa proteção é importante porque a base contém peptídeos de 7 a 46 resíduos, enquanto
+o AG pode explorar peptídeos curtos. Em especial, uma regressão linear como BR pode
+transformar vetores CKSNAP muito distantes em scores artificialmente extremos. O limiar
+não é uma incerteza calibrada nem prova de validade biológica: docking independente e
+validação experimental continuam obrigatórios.
+
+AAC descreve apenas frequências de aminoácidos; sequências que são permutações com a
+mesma composição têm exatamente o mesmo vetor AAC e, portanto, a mesma previsão em
+um surrogate determinístico como RF. O ranking condensa esses aliases em um único
+candidato e informa o número de sequências equivalentes em
+`descriptor_profile_sequences`.
 
 `predicted_score` é sempre previsão do surrogate e
 `requires_external_docking=true` é deliberado: este repositório não reproduz
