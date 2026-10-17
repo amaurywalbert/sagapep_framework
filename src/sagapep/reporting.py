@@ -1,0 +1,108 @@
+"""Scientific reports and predictive diagnostics from recorded artifacts."""
+from dataclasses import asdict
+import json
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+
+
+def table(frame: pd.DataFrame, columns=None) -> str:
+    if frame.empty:
+        return "Nenhum candidato elegível; consulte a auditoria do domínio e as configurações."
+    return frame[columns].round(5).to_markdown(index=False) if columns else frame.round(5).to_markdown(index=False)
+
+
+def training_report(output, summary, predictions, dataset, config, elapsed) -> Path:
+    figures = output / "figures"
+    figures.mkdir(exist_ok=True)
+    ranked = summary.sort_values("rmse_mean", kind="stable")
+    if predictions.empty:
+        report = output / "training_report.md"
+        report.write_text("# Smoke test SAGAPEP\n\nCV omitida explicitamente. Modelos sem métricas de validação; inelegíveis para seleção automática padrão.\n\n" + table(summary) + "\n", encoding="utf-8")
+        return report
+    figure, axis = plt.subplots(figsize=(11, max(4, len(ranked) * .22)))
+    axis.barh(ranked.config, ranked.rmse_mean, xerr=ranked.rmse_std, color="#20639B")
+    axis.invert_yaxis()
+    axis.set(xlabel="RMSE de validação (média ± desvio padrão)")
+    figure.tight_layout()
+    figure.savefig(figures / "validation_rmse.png", dpi=140)
+    plt.close(figure)
+    figure, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+    best_id = ranked.iloc[0].model_id
+    best = predictions.loc[predictions.model_id.eq(best_id)]
+    axes[0].scatter(best.observed, best.predicted, alpha=.25, s=12)
+    limits = [min(best.observed.min(), best.predicted.min()), max(best.observed.max(), best.predicted.max())]
+    axes[0].plot(limits, limits, color="black", linewidth=1)
+    axes[0].set(xlabel="Alvo observado", ylabel="Previsão fora da dobra", title=ranked.iloc[0].config)
+    axes[1].scatter(best.predicted, best.observed - best.predicted, alpha=.25, s=12)
+    axes[1].axhline(0, color="black", linewidth=1)
+    axes[1].set(xlabel="Previsão fora da dobra", ylabel="Resíduo (observado - previsto)")
+    figure.tight_layout()
+    figure.savefig(figures / "validation_predictions_residuals.png", dpi=140)
+    plt.close(figure)
+    lines = ["# Scientific Report — treinamento SAGAPEP", "", "## Sumário da configuração", "",
+        f"Dataset: `{dataset.config.dataset_id}`; alvo: `{dataset.config.target_column}`; objetivo: `{dataset.config.objective}`.",
+        f"Fingerprint: `{dataset.fingerprint}`; observações válidas: {len(dataset.frame)}; duração: {elapsed:.2f} s.", "",
+        "```json", json.dumps(asdict(config), ensure_ascii=False, indent=2), "```", "",
+        "## Avaliação dos surrogates", "", table(summary), "",
+        "RMSE e MAE menores são melhores; R² maior é melhor. STD é o desvio padrão amostral entre dobras; não é intervalo de confiança.",
+        "A seleção usa exclusivamente a média de RMSE da validação. A normalização do BR é ajustada dentro de cada dobra.",
+        "Quando test_fraction > 0, o teste é separado antes da CV e avaliado por estimador treinado apenas no desenvolvimento. Métricas de teste não são utilizadas na seleção.",
+        "O modelo final persistido é um novo ajuste em toda a base; suas previsões no próprio treino não são apresentadas como avaliação experimental.",
+        "A CV também serve à seleção entre representações/algoritmos; seu melhor resultado pode ser otimista. Para estimar generalização após seleção, use teste reservado. Não há validação biológica dos candidatos.",
+        "As previsões repetidas de uma mesma observação são preservadas por dobra/repetição, não são observações independentes.", "",
+        "## Figuras", "", "![RMSE](figures/validation_rmse.png)", "",
+        "![Previsões e resíduos](figures/validation_predictions_residuals.png)", "",
+        "Métricas por dobra e previsões: surrogate_cv_folds.csv e surrogate_cv_predictions.csv. Avisos de convergência do MLP permanecem registrados nesses artefatos e nos metadados do catálogo."]
+    report = output / "training_report.md"
+    report.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    return report
+
+
+def optimization_report(output, metadata, selected, runs, ranking, top10, history, domain) -> Path:
+    metrics = ["model_id", "training_config", "descriptors", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]
+    candidate_columns = ["peptide", "predicted_score", "model_id", "length", "descriptor_profile_sequences", "seen_in_training"]
+    evolution = history.groupby(["config", "generation"], as_index=False).agg(
+        mean_best_fitness=("best_fitness", "mean"), std_best_fitness=("best_fitness", "std"),
+        mean_unique_sequences=("unique_sequences", "mean"), mean_length=("mean_length", "mean"))
+    evolution.to_csv(output / "evolution_statistics.csv", index=False)
+    diversity = history.groupby("config", as_index=False).agg(
+        initial_unique=("unique_sequences", "first"), final_unique=("unique_sequences", "last"),
+        mean_unique=("unique_sequences", "mean"), mean_length=("mean_length", "mean"))
+    per_run = history.groupby(["config", "run"], as_index=False).agg(
+        initial_unique=("unique_sequences", "first"), final_unique=("unique_sequences", "last"))
+    ends = per_run.groupby("config", as_index=False)[["initial_unique", "final_unique"]].mean()
+    diversity = diversity.drop(columns=["initial_unique", "final_unique"]).merge(ends, on="config")
+    lines = ["# Scientific Report — otimização SAGAPEP", "", "## Sumário da configuração", "",
+        "```json", json.dumps(metadata, indent=2, ensure_ascii=False), "```", "",
+        "## Surrogates utilizados (validação)", "", table(selected, metrics), "",
+        "RMSE, STD (rmse_std) e R² vêm da validação cruzada fora da dobra do treinamento identificado no catálogo. O AG carrega os modelos finais, sem retreiná-los.",
+        "O domínio de aplicabilidade é o percentil 95 das distâncias ao vizinho mais próximo do treinamento normalizado. A penalidade segue o sentido da otimização. A distância não é incerteza calibrada.", "",
+        "## Execuções e sementes", "", table(runs, ["config", "run", "seed", "best_peptide", "predicted_score", "eligible_candidates", "stop_reason"]), "",
+        "## Domínio de aplicabilidade", "", table(domain), "",
+        "## Evolução e diversidade", "", table(diversity), "",
+        "A evolução por geração e por execução inclui melhor fitness, média, desvio, sequências únicas e comprimento médio. Consulte ga_history.csv e evolution_statistics.csv.",
+        "Se toda a população for rejeitada, best_fitness é a penalidade do domínio, não uma previsão elegível. Zero candidatos é um resultado auditável, não autorização para extrapolar.", "",
+        "## Candidatos priorizados (sem duplicatas)", "", table(ranking.head(10), candidate_columns), "",
+        "O ranking geral preserva a lógica anterior: para cada sequência, retém a melhor previsão elegível entre os surrogates (mínimo ou máximo conforme o objetivo). Não calcula média nem consenso. Essa regra otimista favorece extremos e não comprova concordância entre modelos.",
+        "Em cada modelo, aliases são vetores de descritores idênticos após arredondamento a 12 casas. Retém-se uma sequência representante original; descriptor_profile_sequences conta as sequências equivalentes. ga_evaluations.csv preserva todas as sequências e previsões originais, inclusive rejeitadas.",
+        "Todos os scores dos candidatos são surrogate_prediction. Alvos observados da base e previsões aparecem identificados separadamente. Nenhum docking real novo é executado pelo framework.", "",
+        "## Top 10 por modelo", "",
+        "As tabelas consideram todos os candidatos avaliados em todas as gerações e execuções do respectivo modelo, após filtro de domínio e remoção de duplicatas e aliases. Há até dez perfis distintos por modelo; nunca se preenche a tabela com candidatos rejeitados."]
+    for _, row in selected.iterrows():
+        lines += ["", f"### {row.training_config} — {row.model_id}", "",
+                  table(top10.loc[top10.model_id.eq(row.model_id)], ["rank", *candidate_columns]), "",
+                  f"[CSV independente](top10_by_model/{row.model_id}.csv)"]
+    lines += ["", "## Figuras", ""]
+    for path in sorted((output / "figures").glob("figura_*.png")):
+        lines += [f"![{path.stem}](figures/{path.name})", ""]
+    lines += ["## Limites científicos", "",
+        "Melhor score previsto, diversidade e convergência descrevem uma busca computacional. Não demonstram afinidade real, atividade biológica ou eficácia. A avaliação externa dos candidatos é necessária para investigar os erros explorados pela otimização.",
+        "A pasta de treinamento referenciada em selected_surrogates.csv contém tabelas e diagnósticos de RMSE, MAE, R² e resíduos. Versões, configurações, hashes e duração estão registrados para comparação entre experimentos."]
+    report = output / "experiment_report.md"
+    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (output / "scientific_interpretation.md").write_text(report.read_text(encoding="utf-8"), encoding="utf-8")
+    return report

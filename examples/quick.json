@@ -1,0 +1,23 @@
+{
+  "data": {
+    "path": "data/base_uesb.csv",
+    "dataset_id": "base_uesb"
+  },
+  "training": {
+    "models": ["BR", "RF"],
+    "descriptor_sets": [["AAC"], ["AAL"], ["AAC", "AAL"], ["AAC", "CKSAAGP:1"]],
+    "hyperparameters": {"RF": {"n_estimators": 20}},
+    "n_splits": 2,
+    "n_repeats": 1,
+    "test_fraction": 0.2
+  },
+  "ga": {
+    "population_size": 12,
+    "tournament_size": 3,
+    "generations": 3
+  },
+  "runs": 1,
+  "seed": 42,
+  "output": "results/quick",
+  "default_selection": true
+}

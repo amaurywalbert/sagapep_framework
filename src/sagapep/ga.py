@@ -20,6 +20,11 @@ class GAConfig:
     generations: int = 50
     min_peptide_size: int = 2
     max_peptide_size: int = 10
+    objective: str = "minimize"
+    elitism: int | None = None
+    patience: int | None = None
+    min_delta: float = 0.0
+    target_fitness: float | None = None
 
 
 class GeneticAlgorithm:
@@ -34,10 +39,20 @@ class GeneticAlgorithm:
             raise ValueError("As taxas de cruzamento e mutação devem estar entre 0 e 1.")
         if config.min_peptide_size < 2 or config.max_peptide_size < config.min_peptide_size:
             raise ValueError("Os tamanhos de peptídeo devem obedecer 2 <= mínimo <= máximo.")
+        if config.objective not in {"minimize", "maximize"}:
+            raise ValueError("objective deve ser minimize ou maximize.")
+        if config.generations < 1 or (config.elitism is not None and not 0 <= config.elitism <= config.population_size):
+            raise ValueError("Gerações devem ser positivas e elitismo deve estar entre 0 e população.")
+        if (config.patience is not None and config.patience < 1) or not np.isfinite(config.min_delta) or config.min_delta < 0:
+            raise ValueError("patience deve ser positiva e min_delta finito e não negativo.")
+        if config.target_fitness is not None and not np.isfinite(config.target_fitness):
+            raise ValueError("target_fitness deve ser finito.")
         self.config = config
         self.predict_many = predict_many
         self.rng = np.random.default_rng(seed)
         self.cache: dict[str, float] = {}
+        self.sign = 1 if config.objective == "minimize" else -1
+        self.stop_reason = "max_generations"
 
     def _random_peptide(self) -> str:
         length = int(self.rng.integers(self.config.min_peptide_size, self.config.max_peptide_size + 1))
@@ -46,7 +61,9 @@ class GeneticAlgorithm:
     def _fitness(self, sequences: list[str]) -> np.ndarray:
         unseen = list(dict.fromkeys(sequence for sequence in sequences if sequence not in self.cache))
         if unseen:
-            scores = self.predict_many(unseen)
+            scores = np.asarray(self.predict_many(unseen), dtype=float)
+            if scores.shape != (len(unseen),) or not np.isfinite(scores).all():
+                raise ValueError("O avaliador deve retornar um score finito por sequência.")
             self.cache.update(zip(unseen, map(float, scores)))
         return np.array([self.cache[sequence] for sequence in sequences], dtype=float)
 
@@ -56,9 +73,12 @@ class GeneticAlgorithm:
         parents: list[str] = []
         while len(available) >= 2:
             contestants = self.rng.choice(available, size=min(self.config.tournament_size, len(available)), replace=False)
-            winner = int(contestants[np.argmin(fitness[contestants])])
+            winner = int(contestants[np.argmin(self.sign * fitness[contestants])])
             parents.append(population[winner])
             available.remove(winner)
+        if len(parents) == 1 and available:
+            # A two-member population still needs a distinct second parent.
+            parents.append(population[available[0]])
         return parents
 
     def _crossover(self, first: str, second: str) -> tuple[str, str]:
@@ -101,9 +121,8 @@ class GeneticAlgorithm:
             children[index] = self._mutate_permutation(children[index])
         return children
 
-    @staticmethod
-    def _record(generation: int, population: list[str], fitness: np.ndarray) -> dict[str, float | int | str]:
-        best = int(np.argmin(fitness))
+    def _record(self, generation: int, population: list[str], fitness: np.ndarray) -> dict[str, float | int | str]:
+        best = int(np.argmin(self.sign * fitness))
         return {
             "generation": generation,
             "best_fitness": float(fitness[best]),
@@ -118,9 +137,14 @@ class GeneticAlgorithm:
         population = [self._random_peptide() for _ in range(self.config.population_size)]
         fitness = self._fitness(population)
         history = [self._record(0, population, fitness)]
+        best_seen = self.sign * history[-1]["best_fitness"]
+        stagnant = 0
         if progress is not None:
             progress(0, self.config.generations)
         for generation in range(1, self.config.generations + 1):
+            if self.config.target_fitness is not None and self.sign * history[-1]["best_fitness"] <= self.sign * self.config.target_fitness:
+                self.stop_reason = "target_fitness"
+                break
             parents = self._select_parents(population, fitness)
             children: list[str] = []
             for first, second in zip(parents[::2], parents[1::2]):
@@ -131,17 +155,37 @@ class GeneticAlgorithm:
             children = self._mutate(children)
             child_fitness = self._fitness(children)
             # Reinserção ordenada: melhores entre pais e filhos (minimização) sobrevivem.
-            joined = sorted(zip(population + children, np.r_[fitness, child_fitness]), key=lambda pair: pair[1])
-            selected = joined[: self.config.population_size]
+            joined = sorted(zip(population + children, np.r_[fitness, child_fitness]), key=lambda pair: self.sign * pair[1])
+            if self.config.elitism is None:
+                selected = joined[: self.config.population_size]
+            else:
+                # Keep exactly the requested parents; prefer the best offspring next.
+                parent_order = sorted(range(len(population)), key=lambda i: self.sign * fitness[i])
+                elites = parent_order[:self.config.elitism]
+                selected = [(population[i], fitness[i]) for i in elites]
+                offspring = sorted(zip(children, child_fitness), key=lambda pair: self.sign * pair[1])
+                selected += offspring[:self.config.population_size - len(selected)]
+                selected += [(population[i], fitness[i]) for i in parent_order[self.config.elitism:]][:self.config.population_size - len(selected)]
             population = [sequence for sequence, _ in selected]
             fitness = np.array([score for _, score in selected], dtype=float)
             history.append(self._record(generation, population, fitness))
             if progress is not None:
                 progress(generation, self.config.generations)
+            current = self.sign * history[-1]["best_fitness"]
+            if current < best_seen - self.config.min_delta:
+                best_seen, stagnant = current, 0
+            else:
+                stagnant += 1
+            if self.config.target_fitness is not None and self.sign * history[-1]["best_fitness"] <= self.sign * self.config.target_fitness:
+                self.stop_reason = "target_fitness"
+                break
+            if self.config.patience is not None and stagnant >= self.config.patience:
+                self.stop_reason = "patience"
+                break
         final = pd.DataFrame({"peptide": population, "predicted_score": fitness})
         final["length"] = final.peptide.str.len()
-        final = final.sort_values("predicted_score", kind="stable").reset_index(drop=True)
+        final = final.sort_values("predicted_score", ascending=self.sign == 1, kind="stable").reset_index(drop=True)
         return final, pd.DataFrame(history)
 
     def metadata(self) -> dict[str, int | float]:
-        return asdict(self.config) | {"cached_evaluations": len(self.cache)}
+        return asdict(self.config) | {"cached_evaluations": len(self.cache), "stop_reason": self.stop_reason}
