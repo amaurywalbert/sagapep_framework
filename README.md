@@ -1,7 +1,8 @@
 # SAGAPEP Static Baseline — framework modular para avaliação e descoberta de peptídeos
 
-Versão **0.3.0** — baseline estática de referência. A branch `main` contém a versão
-principal; a tag `v0.3.0` preserva esta entrega. Cada entrega posterior recebe uma
+Versão **0.4.0** — suporte nativo a pacotes HPEPDOCK, mantendo a baseline científica
+estática. A branch `main` contém a versão principal; a tag `v0.3.0` preserva a
+baseline original. Cada entrega posterior recebe uma
 nova versão, sem substituir tags ou releases já publicadas. Consulte o
 [histórico de versões](CHANGELOG.md) e as [regras de contribuição](CONTRIBUTING.md).
 
@@ -295,6 +296,25 @@ O comando independente importa docking já realizado e compara com as previsões
 registradas, sem retreinar, prever novamente, executar docking ou alterar a execução
 original. Um CSV mínimo contém `peptide,docking_score` (uma pose de rank 1 por
 sequência); para várias poses use `peptide,rank,docking_score`.
+
+Pacotes HPEPDOCK podem ser importados diretamente, sem converter nem descompactar.
+O `.out` nativo contém cinco campos sem cabeçalho: ID do peptídeo, rank, nome do
+ligante, ITScore e sequência. A sequência explícita é associada exatamente às
+avaliações do AG; o nome do pacote não seleciona um surrogate. `hpepdock_all.out`
+tem prioridade, `.out` equivalentes são comparados e não duplicados, e arquivos
+estruturais ficam registrados como proveniência, sem gerar novos scores.
+
+```powershell
+python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "examples/hpepdock/BR_AAL.tar.gz" --expected-poses 100
+# Para habilitar as mesmas métricas, acrescente um protocolo cuja compatibilidade foi verificada:
+python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "examples/hpepdock/BR_AAL.tar.gz" --expected-poses 100 --protocol protocolo_verificado.json
+```
+
+O [pacote de referência](examples/hpepdock/README.md) contém 10 sequências e 1.000
+poses. A observação principal permanece o score de rank 1, mesmo com inversões
+numéricas entre ranks; médias/desvios das outras poses são estatísticas complementares.
+Identificar ITScore/HPEPDOCK não comprova equivalência com `best_docking_score`:
+o protocolo documentado continua obrigatório para habilitar as métricas comparativas.
 
 ```powershell
 python -m sagapep validate-external --experiment results/modular/optimization_ID --files docking.csv --output results/external_validations

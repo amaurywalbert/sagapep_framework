@@ -250,7 +250,8 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
     write_json(output / "external_validation.json", {"created_at": now(), "versions": versions(),
         "experiment": str(experiment), "experiment_id": metadata["experiment_id"], "protocol": protocol,
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
-        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths], "warnings": warnings})
+        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
+        "import_audit": poses.attrs.get("import_audit", []), "warnings": warnings})
     figures = _figures(output, peptides)
     report = _report(output, metadata, metrics, peptides, protocol, warnings, figures)
     status(f"Validação externa: {report}")
