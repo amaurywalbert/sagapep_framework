@@ -2,6 +2,27 @@
 
 Cada versão publicada corresponde a uma tag Git imutável e uma release no GitHub.
 
+## 0.4.0 — 2026-10-20
+
+Suporte nativo aos pacotes de resultados do HPEPDOCK, mantendo os cálculos e
+contratos científicos da Static Baseline v0.3.0.
+
+- Reconhece `.out` de cinco colunas sem cabeçalho, com múltiplos peptídeos/poses e
+  sequências explícitas; importa `.tar.gz` e nomes de download `.tar(1).gz` diretamente.
+- Prioriza `hpepdock_all.out`, compara cópias redundantes e rejeita divergências;
+  PDBs e FASTA ficam identificados na proveniência sem duplicar avaliações.
+- Valida IDs, ligantes, sequências, ranks, contagem de poses e conflitos entre jobs;
+  mantém limites de leitura e proteção contra pacotes inseguros/malformados.
+- Registra `HPEPDOCK`/`ITScore`, jobs e auditoria de importação no manifesto. A
+  comparabilidade com o treinamento continua exigindo protocolo documentado.
+- Inclui o pacote de referência fornecido e fixtures sintéticas para regressão,
+  equivalência com CSV auditado e produção das mesmas métricas/figuras.
+- 51 testes aprovados, incluindo os 41 anteriores. Pacote real: 10 sequências,
+  1.000 poses, ranks 1–100 e scores de referência confirmados; métricas idênticas
+  às da conversão auditada, com previsões congeladas de teste.
+- Não modifica treinamento, surrogates, descritores, AG, domínio, previsões ou
+  fórmulas das métricas. A tag `v0.3.0` permanece preservada.
+
 ## 0.3.0 — 2026-10-20
 
 SAGAPEP Static Baseline: consolidação da arquitetura modular e infraestrutura de

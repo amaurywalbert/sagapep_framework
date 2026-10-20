@@ -49,10 +49,82 @@ job_002,GAA
 
 ## Saídas originais e mapeamento
 
-Sem amostras reais de HPEPDOCK2 no repositório, o importador aceita apenas
-estruturas explicitamente interpretáveis. Outros formatos exigem exportação
-auditada para o CSV acima; números arbitrários de um arquivo não são tratados
-automaticamente como scores.
+### Pacote nativo HPEPDOCK — desde v0.4.0
+
+O arquivo real de referência é `examples/hpepdock/BR_AAL.tar.gz`. Não é necessário
+extrair, converter para CSV ou informar mapeamento quando a sequência está explícita:
+
+```text
+6ad6b2794b3d6/
+  hpepdock_all.out
+  hpepdock_6ad6b2794b3d6.out
+  hpepdock_all.fasta
+  hpepdock_all.pdb
+  rec_6ad6b2794b3d6.pdb
+  model_1.pdb ... model_100.pdb
+```
+
+O `.out` é reconhecido automaticamente pelas cinco colunas sem cabeçalho, separadas
+por espaços/tabulações:
+
+```text
+1  1  peptide_1.pdb  -242.056  PYRYFRYFPF
+1  2  peptide_1.pdb  -239.555  PYRYFRYFPF
+1  3  peptide_1.pdb  -237.054  PYRYFRYFPF
+```
+
+| Coluna | Destino e significado |
+| --- | --- |
+| 1 | `hpepdock_peptide_id`: ID numérico positivo dentro do job. |
+| 2 | `rank`: posição da pose daquele peptídeo, de 1 a 100. |
+| 3 | `ligand_file`: nome original do ligante. Quando `peptide_N.pdb`, N deve coincidir com o ID. |
+| 4 | `docking_score`: ITScore observado neste formato HPEPDOCK. |
+| 5 | `peptide`: sequência canônica explícita, comparada exatamente aos registros do AG. |
+
+São preservados `job_id` (pasta do job), fonte do `.out`, `method=HPEPDOCK` e
+`scoring_function=ITScore`. Não são inferidos receptor, preparação, versão do
+servidor, parâmetros experimentais, `model_id` nem identidade a partir de `BR_AAL`.
+No `.out` avulso, a pasta de origem é registrada como contexto do job.
+
+`hpepdock_all.out` tem prioridade dentro de cada pasta/job. Outros `.out` nativos
+na mesma pasta devem conter os mesmos IDs, sequências, ligantes, ranks e scores;
+espaçamento e ordem das linhas podem variar. Divergência relevante, inclusive
+truncamento de uma das cópias, gera erro; não se escolhe silenciosamente uma delas.
+Uma única tabela por job entra no processamento. Sem `hpepdock_all.out`, outra
+tabela nativa válida é suficiente.
+
+Arquivos PDB/FASTA e demais membros não usados nos scores ficam identificados em
+`external_validation.json`, na lista `import_audit`, junto com arquivos redundantes,
+fontes usadas e contagens de jobs/peptídeos/poses. Os PDBs de poses não identificam
+dez novos peptídeos nem geram avaliações extras. A estrutura não é avaliada.
+
+```powershell
+python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "examples/hpepdock/BR_AAL.tar.gz" --expected-poses 100
+python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "jobA.tar.gz" "jobB.tar.gz" --expected-poses 100 --protocol protocolo_verificado.json
+```
+
+Também se aceita o nome de download `BR_AAL.tar(1).gz`. A leitura ocorre em memória,
+sem extração arbitrária. Limites continuam em 20 MiB por arquivo, 100 MiB de conteúdo
+e 5.000 membros por pacote; links, caminhos inseguros, membros duplicados, arquivos
+esparsos, gzip inválido/truncado e limites excedidos são rejeitados.
+
+IDs, ligantes e sequências devem ser consistentes dentro de cada job, inclusive
+entre pacotes que declaram a mesma pasta/job. Ranks devem ser únicos e contíguos
+desde 1. `--expected-poses 100` exige 100 por sequência. Não se exige monotonicidade
+dos scores: o score de rank 1 permanece a referência mesmo se outro rank for menor.
+
+Vários pacotes de jobs com sequências distintas são aceitos. Se dois jobs/arquivos
+repetirem a mesma sequência/rank, a validação é recusada mesmo com scores iguais;
+campanhas sobrepostas devem ser validadas separadamente. Essa política conserva o
+contrato de uma observação de docking por sequência, sem médias entre campanhas,
+sem escolher arbitrariamente um job e sem alterar métricas ou contar réplicas como
+observações independentes. Correspondências ausentes com o AG continuam gerando erro.
+
+### Formatos anteriores preservados
+
+Os formatos da v0.3.0 continuam disponíveis; tabelas sem identidade explícita
+exigem mapeamento. Formatos desconhecidos exigem exportação auditada para CSV;
+números arbitrários de um arquivo não são tratados automaticamente como scores.
 
 - `.out`: cabeçalho explícito `rank score` ou `rank docking_score`, seguido de
   duas colunas rank/score, separadas por espaços ou vírgulas. Comentários `#`
@@ -60,13 +132,11 @@ automaticamente como scores.
 - `.pdb`: uma linha `REMARK DOCKING SCORE -180.2` e uma linha `REMARK RANK 1`.
   O rank também pode vir do mapeamento se ausente. Arquivos de coordenadas sem
   score explícito não fornecem score inferido nem identidade por nome/cadeia.
-- `.tar.gz`: membros nos formatos anteriores ou CSV. Leitura em memória, sem
-  extração; links e caminhos inseguros são rejeitados. Limites: 20 MiB por arquivo,
-  100 MiB de conteúdo no pacote e 5.000 membros. Membros não suportados são ignorados.
-  Pacotes que repetem a mesma pose no `.out` e no `.pdb` devem ser separados antes
-  da importação, pois duplicatas são rejeitadas.
+- `.tar.gz` sem tabela nativa: mantém os formatos anteriores e CSV, inclusive
+  mapeamento para OUT/PDB. Se não houver fonte interpretável nem identidade/score
+  explícitos, é produzido erro explicativo. Não se inferem scores das coordenadas.
 
-Arquivos brutos exigem mapeamento `source,peptide`, com caminho absoluto exato.
+Arquivos brutos sem sequência explícita exigem mapeamento `source,peptide`, com caminho absoluto exato.
 Membros de pacote usam `CAMINHO_ABSOLUTO_DO_PACOTE!caminho/interno.out`:
 
 ```csv
@@ -91,8 +161,8 @@ com JSON cuja declaração foi verificada por quem produziu o docking:
 
 ```json
 {
-  "method": "HPEPDOCK2",
-  "scoring_function": "NOME_CONFIRMADO_NA_EXECUCAO",
+  "method": "HPEPDOCK",
+  "scoring_function": "ITScore",
   "target_column": "best_docking_score",
   "objective": "minimize",
   "reference_definition": "rank1",
@@ -101,10 +171,13 @@ com JSON cuja declaração foi verificada por quem produziu o docking:
 }
 ```
 
-Os placeholders devem ser substituídos por informações reais. É permitido
+O campo de evidência deve ser substituído por informações reais verificadas.
+O exemplo de método/função corresponde ao formato nativo suportado; para outros
+formatos, informe os valores confirmados na execução. É permitido
 acrescentar campos como receptor, job ID, data e versão. O JSON completo e seus
 hashes ficam preservados no manifesto. Não se atribui automaticamente uma função
-de pontuação a todas as versões do HPEPDOCK. Sem os campos explícitos e compatíveis
+de pontuação a formatos desconhecidos do HPEPDOCK. Reconhecer o ITScore do formato
+nativo não declara equivalência com o alvo do treinamento. Sem os campos explícitos e compatíveis
 com o modelo, os scores são importados, mas as métricas dependentes de
 comparabilidade ficam NaN. Divergências entre método/função no CSV e no protocolo
 geram erro. A declaração documentada não substitui auditoria metodológica humana.
@@ -179,8 +252,33 @@ Cada chamada cria `external_validation_<UTC>_<ID>/` com:
 - `external_validation_metrics.csv`: métricas e condições de indefinição por modelo.
 - `external_validation_report.md`: análise, limites, tabelas e links de figuras.
 - `external_validation.json`: parâmetros, protocolo, avisos e hashes das fontes/modelos.
+- O manifesto também contém `import_audit`: fontes interpretadas, redundâncias,
+  membros ignorados e contagens de peptídeos/poses, sem mudar o cálculo de métricas.
 - `figures/`: previsão/docking, resíduos, ranks e erro/distância, quando suficientes.
 
 Saídas dentro das pastas originais de experimento, modelos, treino ou dataset são
 recusadas. As fontes não são alteradas. Use uma pasta separada, como
 `results/external_validations`, para preservar comparações futuras.
+
+## Validação do suporte nativo — v0.4.0
+
+Comando: `python -m unittest discover -s tests -v` — **51 testes aprovados**,
+incluindo os 41 testes da baseline. O pacote real foi validado em
+`tests/test_hpepdock_import.py`: 10 sequências, 1.000 poses, ranks de 1 a 100 e
+scores de rank 1 `PYRYFRYFPF=-242.056` e `PYRYFRYFGF=-251.078`.
+
+A conversão para CSV foi feita independentemente do parser nativo; scores,
+estatísticas e métricas coincidiram exatamente. A integração gera os três CSVs,
+manifesto, relatório e quatro figuras, bloqueando ajuste de modelos/domínio e
+novo cálculo de previsão. Os hashes das fontes permanecem iguais. As previsões
+dessa integração são fixtures sintéticas: o teste não estima a qualidade real de
+um surrogate nem comprova comparabilidade entre o pacote e o treino original.
+
+Fixtures pequenas cobrem inversões de score, cópias redundantes, ausência do
+`hpepdock_all.out`, múltiplos jobs, IDs/ligantes/sequências divergentes, ranks
+ausentes/duplicados, scores inválidos, truncamento e pacotes malformados/inseguros.
+Os formatos CSV, OUT com cabeçalho e PDB mapeado da v0.3.0 continuam testados.
+
+Treinamento, surrogates, descritores, AG, domínio e implementação das métricas
+permanecem iguais aos de `v0.3.0`. A integração só acrescenta `import_audit` ao
+manifesto já existente; as três versões declaradas passam conjuntamente a 0.4.0.
