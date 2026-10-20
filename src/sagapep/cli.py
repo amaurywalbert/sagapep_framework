@@ -79,6 +79,7 @@ def main(argv: list[str] | None = None) -> None:
                 catalog=ModelCatalog(args.catalog) if args.catalog else None,
                 mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
                 k=args.k, relevance_threshold=args.relevance_threshold)
+            print(f"Pasta de resultados: {result['output_dir']}")
             print(f"Relatório: {result['report']}")
             return
         config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()

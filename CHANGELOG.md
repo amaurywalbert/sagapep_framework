@@ -2,6 +2,28 @@
 
 Cada versão publicada corresponde a uma tag Git imutável e uma release no GitHub.
 
+## Unreleased
+
+Desenvolvimento em `codex/interactive-validation`, a partir da main v0.4.0.
+Esta etapa mantém a versão 0.4.0; consolidação, merge, tag e release dependem de
+solicitação posterior explícita.
+
+- Acrescenta `6 — Validação externa (HPEPDOCK / CSV)` ao menu interativo, mantendo
+  as cinco opções anteriores e encaminhando argumentos à CLI existente.
+- Solicita experimento já realizado, um arquivo por vez, protocolo opcional,
+  mapeamento, catálogo, poses esperadas, K, relevância e saída. Preserva espaços
+  nos caminhos e os defaults da CLI, sem presumir 100 poses ou comparabilidade.
+- Apresenta resumo e confirmação; permite cancelar sem executar e corrigir
+  caminhos/parâmetros. Falhas da CLI permanecem visíveis e permitem editar a
+  configuração sem repetir os campos que não precisam de correção.
+- Exibe pasta de resultados e relatório ao concluir a validação pela CLI/menu.
+- Testes de interação cobrem encaminhamento, cancelamento, erros, defaults e
+  preservação das opções anteriores; integração verifica igualdade exata de CSVs
+  e figuras com a CLI, sem treinamento, novas previsões ou execução do AG/docking.
+- Preserva importador, validação científica, métricas, modelos e artefatos anteriores.
+- Validação local: `python -m unittest discover -s tests -v` — 60 testes aprovados
+  (51 anteriores e 9 novos); equivalência exata entre CSVs/figuras da CLI e do menu.
+
 ## 0.4.0 — 2026-10-20
 
 Suporte nativo aos pacotes de resultados do HPEPDOCK, mantendo os cálculos e

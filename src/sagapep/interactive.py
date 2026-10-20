@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 from itertools import combinations
+import json
+import math
 from pathlib import Path
 from typing import Callable
 
@@ -174,12 +176,165 @@ def _select_ga_config() -> GAConfig:
         print("Escolha 1, 2 ou 3.")
 
 
+def _ask_yes_no(prompt: str, *, default: str = "n") -> bool:
+    while True:
+        answer = _ask(prompt + " (s/n)", default=default).lower()
+        if answer in {"s", "sim", "n", "nao", "não"}:
+            return answer in {"s", "sim"}
+        print("Informe s para sim ou n para não.")
+
+
+def _input_path(value: str) -> Path:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return Path(value).expanduser()
+
+
+def _external_path(prompt: str, *, kind: str = "file", optional: bool = False) -> Path | None:
+    while True:
+        value = _ask(prompt + (" (opcional; vazio = padrão da CLI)" if optional else ""))
+        if not value:
+            if optional:
+                return None
+            print("Informe um caminho.")
+            continue
+        path = _input_path(value)
+        try:
+            if kind == "output":
+                if path.exists() and not path.is_dir():
+                    raise ValueError("O caminho de saída existe e não é uma pasta.")
+            elif kind == "catalog":
+                if not path.is_dir():
+                    raise ValueError("Catálogo de modelos não localizado; informe uma pasta existente.")
+            elif kind == "experiment":
+                if not path.is_dir():
+                    raise ValueError("Pasta de experimento inexistente.")
+                required = ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv",
+                            "ga_history.csv", "applicability_domain.csv")
+                missing = [name for name in required if not (path / name).is_file()]
+                if missing:
+                    raise ValueError("Pasta de experimento incompatível; arquivos ausentes: " + ", ".join(missing))
+            elif not path.is_file():
+                raise ValueError("Arquivo não encontrado.")
+            if kind in {"protocol", "experiment"}:
+                source = path / "experiment.json" if kind == "experiment" else path
+                if not isinstance(json.loads(source.read_text(encoding="utf-8")), dict):
+                    raise ValueError("O JSON deve conter um objeto.")
+            return path
+        except (OSError, ValueError) as error:
+            print(f"{prompt}: {error} Informe o caminho novamente.")
+
+
+def _external_files() -> list[Path]:
+    print("Informe um arquivo de docking por vez (.tar.gz, .out, .pdb ou .csv); espaços são preservados.")
+    files = []
+    while True:
+        path = _external_path("Arquivo de docking")
+        if path.resolve() in {item.resolve() for item in files}:
+            print("Arquivo já adicionado. Informe outro caminho.")
+            continue
+        files.append(path)
+        if not _ask_yes_no("Adicionar outro arquivo"):
+            return files
+
+
+def _external_protocol() -> Path | None:
+    protocol = _external_path("JSON de protocolo de comparabilidade", kind="protocol", optional=True)
+    if protocol is None:
+        print("O docking será importado e auditado, mas métricas dependentes da comprovação de comparabilidade com o treinamento permanecerão indefinidas.")
+    return protocol
+
+
+def _external_number(prompt: str, *, integer: bool = False, maximum: int | None = None):
+    while True:
+        value = _ask(prompt)
+        if not value:
+            return None
+        try:
+            number = int(value) if integer else float(value.replace(",", "."))
+            if (integer and (number < 1 or (maximum is not None and number > maximum))) or not math.isfinite(number):
+                raise ValueError
+            return number
+        except (ValueError, OverflowError):
+            constraint = f"inteiro entre 1 e {maximum}" if maximum is not None else "inteiro positivo" if integer else "número finito"
+            print(f"{prompt}: informe um {constraint}, ou deixe vazio.")
+
+
+def _external_options() -> dict:
+    return {
+        "mapping": _external_path("Mapeamento externo de sequências (CSV)", optional=True),
+        "catalog": _external_path("Catálogo de modelos", kind="catalog", optional=True),
+        "expected-poses": _external_number("Quantidade esperada de poses (vazio = não especificada)", integer=True, maximum=100),
+        "k": _external_number("K para Precision@K (vazio = 10)", integer=True),
+        "relevance-threshold": _external_number("Limiar de relevância (vazio = não especificado)"),
+        "output": _external_path("Diretório de saída (padrão: results/external_validations)", kind="output", optional=True),
+    }
+
+
+def _interactive_external_validation() -> None:
+    from .cli import main as cli_main
+    experiment = _external_path("Pasta do experimento AG/pipeline", kind="experiment")
+    files = _external_files()
+    protocol = _external_protocol()
+    options = _external_options()
+    while True:
+        print("\nResumo da validação externa")
+        print(f"Experimento: {experiment}")
+        for path in files:
+            print(f"Arquivo de docking: {path}")
+        print(f"Protocolo: {protocol if protocol is not None else 'não informado; métricas comparativas indefinidas'}")
+        labels = {"mapping": "Mapeamento", "catalog": "Catálogo", "expected-poses": "Poses esperadas",
+                  "k": "K", "relevance-threshold": "Limiar de relevância", "output": "Diretório de saída"}
+        defaults = {"mapping": "não informado", "catalog": "pasta models ao lado do experimento (padrão da CLI)",
+                    "expected-poses": "não especificadas", "k": 10, "relevance-threshold": "não especificado",
+                    "output": "results/external_validations"}
+        for key, label in labels.items():
+            print(f"{label}: {options[key] if options[key] is not None else defaults[key]}")
+        if not _ask_yes_no("Confirmar execução"):
+            print("Validação externa cancelada.")
+            return
+        argv = ["validate-external", "--experiment", str(experiment), "--files", *map(str, files)]
+        if protocol is not None:
+            argv += ["--protocol", str(protocol)]
+        for key, value in options.items():
+            if value is not None:
+                argv += ["--" + key, str(value)]
+        try:
+            cli_main(argv)
+            return
+        except SystemExit as error:
+            if error.code in (None, 0):
+                return
+            print("Validação externa não concluída. A CLI apresentou a causa; corrija os dados ou a configuração antes de tentar novamente.")
+        while True:
+            print("Corrigir: 1=Experimento, 2=Arquivos de docking, 3=Protocolo, 4=Parâmetros opcionais, 0=Encerrar")
+            choice = _ask("Item a corrigir", default="0")
+            if choice == "0":
+                return
+            if choice == "1":
+                experiment = _external_path("Pasta do experimento AG/pipeline", kind="experiment")
+            elif choice == "2":
+                files = _external_files()
+            elif choice == "3":
+                protocol = _external_protocol()
+            elif choice == "4":
+                options = _external_options()
+            else:
+                print("Escolha um item de 0 a 4.")
+                continue
+            break
+
+
 def main() -> None:
     print("SAGAPEP - executor interativo de experimentos")
     print("1=Pipeline personalizado, 2=Preparar CSV, 3=Treinar, 4=AG com catálogo, 5=Experimento padrão")
+    print("6 — Validação externa (HPEPDOCK / CSV)")
     module = _ask("Módulo", default="1")
-    if module not in {"1", "2", "3", "4", "5"}:
-        raise ValueError("Escolha um módulo de 1 a 5.")
+    if module not in {"1", "2", "3", "4", "5", "6"}:
+        raise ValueError("Escolha um módulo de 1 a 6.")
+    if module == "6":
+        _interactive_external_validation()
+        return
     data_path = Path(_ask("CSV de entrada", default="data/base_uesb.csv"))
     sequence_column = _ask("Coluna de sequência", default="peptide_fasta_sequence")
     target_column = _ask("Coluna-alvo", default="best_docking_score")

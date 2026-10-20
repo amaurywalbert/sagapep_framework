@@ -7,6 +7,67 @@ Não ajusta modelos/domínio, não recalcula previsões e não executa docking.
 O catálogo padrão é `PASTA_PAI_DO_EXPERIMENTO/models`; use `--catalog` para outro local.
 Joblib exige modelos locais confiáveis e a versão de scikit-learn do treinamento.
 
+## Menu interativo — desenvolvimento Unreleased
+
+Esta integração pertence à branch `codex/interactive-validation`. A versão do
+projeto permanece 0.4.0; main, tags e releases não são alteradas nesta etapa.
+
+```powershell
+python -m sagapep interactive
+# Escolher: 6 — Validação externa (HPEPDOCK / CSV)
+```
+
+O menu monta uma lista de argumentos e chama a mesma entrada `cli.main` do comando
+`validate-external`; não executa comandos por shell nem duplica importação,
+associação, comparabilidade, domínio, métricas, relatórios ou figuras.
+
+1. **Experimento:** informe manualmente a pasta de um AG/pipeline já realizado.
+   O menu confere a pasta, `experiment.json` como objeto JSON e os cinco arquivos
+   exigidos: `experiment.json`, `selected_surrogates.csv`, `ga_evaluations.csv`,
+   `ga_history.csv` e `applicability_domain.csv`. Nenhum experimento é escolhido
+   automaticamente. Os contratos científicos são verificados pela CLI original.
+2. **Docking:** informe um caminho por vez e responda se deseja adicionar outro.
+   Espaços internos são preservados, com ou sem aspas externas. A importação nativa
+   do pacote HPEPDOCK funciona diretamente; CSV/OUT/PDB seguem os contratos abaixo.
+3. **Protocolo:** informe opcionalmente um JSON existente. Sintaxe inválida ou
+   conteúdo que não seja objeto permitem corrigir o campo. A validação científica
+   da comparabilidade continua no módulo original. Sem protocolo é apresentado:
+   “O docking será importado e auditado, mas métricas dependentes da comprovação
+   de comparabilidade com o treinamento permanecerão indefinidas.” É permitido
+   continuar; o menu não cria declarações de comparabilidade.
+4. **Opcionais:** mapeamento CSV, catálogo, poses esperadas (1–100 quando informado),
+   K positivo, relevância finita e diretório de saída. Vazio omite a opção da lista
+   de argumentos, respeitando a CLI: catálogo ao lado do experimento, poses e
+   relevância não especificadas, K=10 e saída `results/external_validations`.
+   Não se presume que todos os pacotes tenham 100 poses. Para valores decimais
+   de relevância, o menu aceita ponto ou vírgula.
+5. **Confirmação:** revise experimento, arquivos e parâmetros. `s` executa e `n`
+   cancela; a opção padrão é cancelar. Antes da confirmação, o menu apenas lê e
+   confere caminhos/JSON, sem criar pastas nem alterar artefatos.
+
+Erros de caminho/número repetem somente a pergunta correspondente. Se a CLI
+interromper por erro, sua mensagem original permanece visível. O menu permite
+corrigir experimento, arquivos, protocolo ou opcionais, mantendo os demais campos,
+e exige nova confirmação. É possível encerrar sem mascarar inconsistências nem
+forçar resultados. Mapeamento inválido, sequências sem correspondência e falhas
+de pacote seguem as mesmas validações e mensagens da execução direta.
+
+Ao concluir, CLI e menu mostram a pasta de resultados e o caminho do relatório.
+Os mesmos dados/parâmetros produzem os mesmos CSVs e figuras; identificadores de
+validação e timestamps podem variar entre execuções. As opções 1–5 não foram
+reordenadas ou modificadas.
+
+Validação local desta integração: `python -m unittest discover -s tests -v` —
+**60 testes aprovados**, em 54,021 s (Windows, `.venv` do projeto, 20/10/2026).
+Os 51 testes anteriores foram mantidos; os 9 novos testes em
+`tests/test_interactive_validation.py` cobrem menu, rotas 1–5, caminhos com espaços,
+múltiplos arquivos, defaults, ausência de protocolo, cancelamento, correção de
+entradas e mensagens da CLI. A integração usa o pacote HPEPDOCK de referência
+com previsões congeladas sintéticas e verifica igualdade exata dos três CSVs e
+dos quatro PNGs entre menu e CLI. Ajustes de modelos/domínio, novas previsões,
+pipeline, AG e preparação são bloqueados nesse teste; hashes das fontes permanecem
+inalterados. O teste não avalia a qualidade científica de um surrogate real.
+
 ## Entrada estruturada
 
 Uma linha por pose; `sequence` também é aceito no lugar de `peptide`:

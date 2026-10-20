@@ -292,6 +292,39 @@ A referência inicial e os resultados determinísticos desta consolidação est�
 
 ## Validação externa após o AG
 
+### Acesso pelo menu interativo — Unreleased
+
+Na branch de desenvolvimento `codex/interactive-validation`, execute:
+
+```powershell
+python -m sagapep interactive
+```
+
+Selecione **6 — Validação externa (HPEPDOCK / CSV)**. As opções 1 a 5 mantêm
+numeração e comportamento. Na opção 6, informe a pasta de um experimento AG ou
+pipeline já concluído e um caminho de docking por vez. Caminhos com espaços são
+preservados; aspas externas copiadas do Windows são aceitas. Para vários arquivos,
+responda `s` à pergunta de adicionar outro arquivo. O pacote
+`examples/hpepdock/BR_AAL.tar.gz` funciona diretamente, sem conversão ou extração.
+
+O protocolo JSON é opcional. Sem ele, o menu avisa que o docking será importado e
+auditado, mas métricas dependentes de comparabilidade continuarão indefinidas;
+é permitido prosseguir. Nenhuma evidência científica é preenchida automaticamente.
+
+Mapeamento e catálogo são opcionais. Poses esperadas ficam não especificadas quando
+o campo é deixado vazio; K mantém 10, relevância fica não especificada e a saída
+padrão é `results/external_validations`. Revise o resumo e confirme com `s`, ou
+cancele sem executar. Entradas inválidas permitem correção; falhas científicas da
+CLI continuam visíveis e permitem editar os campos ou encerrar. Ao concluir, são
+mostrados a pasta criada e `external_validation_report.md`.
+
+O fluxo usa a mesma CLI e implementação científica, sem solicitar dados de treino,
+descritores, regressores ou configuração do AG. A versão do projeto permanece
+**0.4.0** nesta branch; essa integração ainda não constitui uma nova release e
+não modifica a `main`. Consulte [os detalhes](docs/external_validation.md).
+
+### Execução direta pela CLI
+
 O comando independente importa docking já realizado e compara com as previsões
 registradas, sem retreinar, prever novamente, executar docking ou alterar a execução
 original. Um CSV mínimo contém `peptide,docking_score` (uma pose de rank 1 por
