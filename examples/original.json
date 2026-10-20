@@ -1,0 +1,37 @@
+{
+  "data": {
+    "path": "data/base_uesb.csv",
+    "dataset_id": "base_uesb",
+    "sequence_column": "peptide_fasta_sequence",
+    "target_column": "best_docking_score",
+    "objective": "minimize",
+    "invalid_policy": "drop",
+    "conflict_policy": "error"
+  },
+  "training": {
+    "models": ["BR", "RF", "KNN", "SVM"],
+    "seed": 42,
+    "n_splits": 10,
+    "n_repeats": 10,
+    "test_fraction": 0.0,
+    "hyperparameters": {}
+  },
+  "ga": {
+    "population_size": 50,
+    "tournament_size": 3,
+    "generations": 50,
+    "crossover_rate": 1.0,
+    "mutation_rate": 0.3,
+    "min_peptide_size": 2,
+    "max_peptide_size": 10,
+    "elitism": null,
+    "patience": null,
+    "min_delta": 0.0,
+    "target_fitness": null
+  },
+  "runs": 10,
+  "seed": 42,
+  "output": "results/modular",
+  "default_selection": true,
+  "model_ids": []
+}

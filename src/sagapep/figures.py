@@ -42,6 +42,8 @@ def create_experiment_figures(
     selected: pd.DataFrame,
     history: pd.DataFrame,
     candidates_by_configuration: pd.DataFrame,
+    objective: str = "minimize",
+    target_label: str = "best_docking_score",
 ) -> dict[str, Path]:
     """Create the four standard, data-derived figures for an execution.
 
@@ -60,7 +62,7 @@ def create_experiment_figures(
     # Figura 08: distribuição da base que deu origem ao treinamento.
     figure, axes = plt.subplots(1, 2, figsize=(12, 4.5))
     axes[0].hist(training_scores, bins="auto", color=TRAINING_COLOR, edgecolor="white")
-    axes[0].set(title="Score de docking observado", xlabel="Score (kcal/mol)", ylabel="Número de peptídeos")
+    axes[0].set(title="Variável-alvo observada", xlabel=target_label, ylabel="Número de peptídeos")
     axes[1].hist(training_lengths, bins="auto", color="#20639B", edgecolor="white")
     axes[1].set(title="Comprimento das sequências", xlabel="Resíduos", ylabel="Número de peptídeos")
     figure.suptitle("Figura 08 - Distribuição da base de treinamento", fontsize=14, fontweight="bold")
@@ -107,19 +109,20 @@ def create_experiment_figures(
         for patch, color in zip(boxplot["boxes"], (TRAINING_COLOR, CANDIDATE_COLOR)):
             patch.set_facecolor(color)
             patch.set_alpha(0.75)
-        axis.set(title=f"{selection.selection_group}: {selection.config}", ylabel="Score (kcal/mol)")
+        axis.set(title=f"{selection.selection_group}: {selection.config}", ylabel=target_label)
         axis.grid(axis="y", alpha=0.25)
     figure.suptitle("Figura 16 - Scores do treino e dos candidatos", fontsize=14, fontweight="bold")
     _save(figure, paths["figura_16"])
 
     # Figura 17: melhor parte da base contra candidatos únicos priorizados.
     figure, axes = _axes_for_selected(selected)
-    best_training = np.sort(training_scores.to_numpy(float))[:20]
+    best_training = np.sort(training_scores.to_numpy(float))
+    best_training = (best_training if objective == "minimize" else best_training[::-1])[:20]
     for index, (_, selection) in enumerate(selected.reset_index(drop=True).iterrows()):
         axis = axes[index]
         config_candidates = candidates_by_configuration.loc[
             candidates_by_configuration.config.eq(selection.config)
-        ].nsmallest(10, "predicted_score")
+        ].sort_values("predicted_score", ascending=objective == "minimize", kind="stable").head(10)
         values = np.r_[best_training, config_candidates.predicted_score.to_numpy(float)]
         labels = [f"treino {rank}" for rank in range(1, len(best_training) + 1)] + [
             f"AG {rank}" for rank in range(1, len(config_candidates) + 1)
@@ -129,14 +132,14 @@ def create_experiment_figures(
         axis.barh(positions, values, color=colors)
         axis.set_yticks(positions, labels, fontsize=7)
         axis.invert_yaxis()
-        axis.set(title=f"{selection.selection_group}: {selection.config}", xlabel="Score (kcal/mol)")
+        axis.set(title=f"{selection.selection_group}: {selection.config}", xlabel=target_label)
         axis.grid(axis="x", alpha=0.25)
-        axis.text(0.01, 0.01, "Verde: docking observado | Vermelho: previsão do surrogate", transform=axis.transAxes, fontsize=7)
+        axis.text(0.01, 0.01, "Verde: alvo observado | Vermelho: previsão do surrogate", transform=axis.transAxes, fontsize=7)
     figure.suptitle("Figura 17 - Ranking do treino e candidatos priorizados", fontsize=14, fontweight="bold")
     _save(figure, paths["figura_17"])
 
     manifest = pd.DataFrame([
-        ("08", paths["figura_08"].name, "Distribuição do score de docking e do comprimento no treino."),
+        ("08", paths["figura_08"].name, "Distribuição do alvo observado e do comprimento no treino."),
         ("15", paths["figura_15"].name, "Convergência média do AG por surrogate selecionado."),
         ("16", paths["figura_16"].name, "Distribuição observada no treino e prevista para candidatos."),
         ("17", paths["figura_17"].name, "Ranking de scores observados no treino e previstos pelo AG."),

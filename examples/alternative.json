@@ -1,0 +1,36 @@
+{
+  "data": {
+    "path": "examples/alternative_peptides.csv",
+    "dataset_id": "synthetic_activity_demo",
+    "sequence_column": "sequence",
+    "target_column": "activity",
+    "objective": "maximize",
+    "invalid_policy": "drop",
+    "conflict_policy": "error"
+  },
+  "training": {
+    "models": ["BR", "RF", "KNN", "SVR", "MLP"],
+    "descriptor_sets": [["AAC"], ["AAL", "CKSAAGP:2"]],
+    "hyperparameters": {
+      "RF": {"n_estimators": 20},
+      "KNN": {"n_neighbors": 3},
+      "MLP": {"hidden_layer_sizes": [8], "max_iter": 30}
+    },
+    "n_splits": 2,
+    "n_repeats": 1,
+    "test_fraction": 0.2
+  },
+  "ga": {
+    "population_size": 12,
+    "tournament_size": 2,
+    "generations": 4,
+    "min_peptide_size": 3,
+    "max_peptide_size": 6,
+    "elitism": 2,
+    "patience": 3
+  },
+  "runs": 1,
+  "seed": 7,
+  "default_selection": false,
+  "output": "results/alternative"
+}

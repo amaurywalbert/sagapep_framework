@@ -1,0 +1,161 @@
+"""Command-line interfaces for each module and the complete pipeline."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import replace
+import json
+from pathlib import Path
+import sys
+
+from .artifacts import identifier
+from .config import ALL_DESCRIPTORS, FrameworkConfig
+from .data import PreparedDataset, prepare_data
+from .descriptors import canonical_descriptors
+from .optimization import optimize
+from .registry import ModelCatalog
+from .training import train_models
+from .workflow import run_pipeline
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0].startswith("--") and argv[0] not in {"--help", "--version"}:
+        legacy_main(argv)
+        return
+    parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.3.0")
+    commands = parser.add_subparsers(dest="module")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
+    common.add_argument("--output", type=Path, help="Raiz de artefatos; experimentos recebem pastas únicas.")
+    common.add_argument("--data", type=Path)
+    common.add_argument("--dataset-id")
+    common.add_argument("--sequence-column")
+    common.add_argument("--target-column")
+    common.add_argument("--objective", choices=("minimize", "maximize"))
+    common.add_argument("--invalid-policy", choices=("drop", "error"))
+    common.add_argument("--conflict-policy", choices=("drop", "error"))
+    common.add_argument("--seed", type=int)
+    common.add_argument("--prepared", type=Path, help="Pasta dataset produzida por prepare.")
+    common.add_argument("--catalog", type=Path, help="Padrão: OUTPUT/models.")
+    for module in ("prepare", "train", "models", "ga", "pipeline"):
+        command = commands.add_parser(module, parents=[common])
+        if module in {"prepare", "train", "pipeline"}:
+            command.add_argument("--representations", help='Representações: "AAC;AAL+CKSAAGP:1;CKSNAP:5".')
+        if module in {"train", "pipeline"}:
+            command.add_argument("--algorithms", help="BR,RF,KNN,SVM,MLP separados por vírgula.")
+            command.add_argument("--hyperparameters", help='JSON por algoritmo, ex.: {"RF":{"n_estimators":50}}')
+            command.add_argument("--cv-splits", type=int)
+            command.add_argument("--cv-repeats", type=int)
+            command.add_argument("--test-fraction", type=float)
+        if module in {"ga", "pipeline"}:
+            command.add_argument("--model-ids", help="IDs persistidos separados por vírgula.")
+            command.add_argument("--all-trained", action="store_true", help="Executa todos do treinamento; desativa seleção padrão 2+2.")
+            command.add_argument("--runs", type=int)
+            for field in ("population_size", "tournament_size", "generations", "min_peptide_size", "max_peptide_size", "elitism", "patience"):
+                command.add_argument("--" + field.replace("_", "-"), type=int)
+            for field in ("crossover_rate", "mutation_rate", "min_delta", "target_fitness"):
+                command.add_argument("--" + field.replace("_", "-"), type=float)
+    commands.add_parser("interactive", help="Menu de terminal com acesso aos módulos.")
+    external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
+    external.add_argument("--experiment", required=True, type=Path)
+    external.add_argument("--files", required=True, type=Path, nargs="+")
+    external.add_argument("--mapping", type=Path)
+    external.add_argument("--protocol", type=Path, help="JSON com proveniência e declaração de comparabilidade.")
+    external.add_argument("--catalog", type=Path)
+    external.add_argument("--output", type=Path, default=Path("results/external_validations"))
+    external.add_argument("--expected-poses", type=int)
+    external.add_argument("--k", type=int, default=10)
+    external.add_argument("--relevance-threshold", type=float)
+    args = parser.parse_args(argv or ["pipeline"])
+    if args.module == "interactive":
+        from .interactive import main as interactive_main
+        interactive_main()
+        return
+    try:
+        if args.module == "validate-external":
+            from .external_validation import validate_external
+            result = validate_external(args.experiment, args.files, args.output,
+                catalog=ModelCatalog(args.catalog) if args.catalog else None,
+                mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
+                k=args.k, relevance_threshold=args.relevance_threshold)
+            print(f"Relatório: {result['report']}")
+            return
+        config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()
+        root = args.output or Path(config.output)
+        data_updates = {field: getattr(args, field) for field in ("dataset_id", "sequence_column", "target_column", "objective", "invalid_policy", "conflict_policy") if getattr(args, field) is not None}
+        if args.data:
+            data_updates["path"] = str(args.data)
+            if args.dataset_id is None:
+                data_updates["dataset_id"] = args.data.stem
+        training_updates = {}
+        if getattr(args, "representations", None):
+            training_updates["descriptor_sets"] = tuple(canonical_descriptors(part.split("+")) for part in args.representations.split(";"))
+        if getattr(args, "algorithms", None):
+            training_updates["models"] = tuple(a.strip().upper() for a in args.algorithms.split(","))
+            training_updates["hyperparameters"] = {k: v for k, v in config.training.hyperparameters.items()
+                                                    if k in training_updates["models"]}
+        if getattr(args, "hyperparameters", None):
+            training_updates["hyperparameters"] = json.loads(args.hyperparameters)
+        for flag, field in (("cv_splits", "n_splits"), ("cv_repeats", "n_repeats"), ("test_fraction", "test_fraction")):
+            if getattr(args, flag, None) is not None:
+                training_updates[field] = getattr(args, flag)
+        if args.seed is not None:
+            training_updates["seed"] = args.seed
+        config = replace(config, output=str(root), data=replace(config.data, **data_updates), training=replace(config.training, **training_updates),
+                         seed=args.seed if args.seed is not None else config.seed)
+        catalog = ModelCatalog(args.catalog or root / "models")
+        if args.module == "models":
+            frame = catalog.table()
+            print(frame.to_string(index=False) if len(frame) else "Nenhum modelo persistido neste catálogo.")
+            return
+        if args.module in {"ga", "pipeline"}:
+            ga_updates = {field: getattr(args, field) for field in config.ga.__dataclass_fields__
+                          if field != "objective" and getattr(args, field, None) is not None}
+            config = replace(config, ga=replace(config.ga, **ga_updates), runs=args.runs if args.runs is not None else config.runs,
+                model_ids=tuple(args.model_ids.split(",")) if args.model_ids else config.model_ids,
+                default_selection=False if args.all_trained else config.default_selection)
+        if args.module == "pipeline":
+            if args.prepared or args.catalog:
+                parser.error("pipeline usa OUTPUT/models e prepara a entrada; --prepared/--catalog são para módulos independentes.")
+            result = run_pipeline(config)
+        else:
+            sets = (tuple((d,) for d in ALL_DESCRIPTORS)
+                    if args.module == "prepare" and not args.representations and not args.config else config.training.descriptor_sets)
+            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, root / "datasets", sets if args.module != "ga" else ())
+            if args.prepared:
+                for field, value in data_updates.items():
+                    if field != "path" and getattr(dataset.config, field) != value:
+                        raise ValueError(f"--prepared diverge de {field}; prepare outra base para alterar esta configuração.")
+            if args.module == "prepare":
+                for descriptors in sets:
+                    dataset.features(descriptors)
+                print(f"Dados preparados (cache reutilizável): {dataset.directory}")
+                return
+            if args.module == "train":
+                result = train_models(dataset, config.training, catalog, root)
+            else:
+                result = optimize(dataset, catalog, root, model_ids=config.model_ids, default_selection=config.default_selection,
+                                  ga_config=config.ga, runs=config.runs, seed=config.seed)
+        print(f"Relatório: {result['report']}")
+    except (ValueError, FileNotFoundError, FileExistsError, TypeError, KeyError) as error:
+        parser.exit(2, f"SAGAPEP: {error}\n")
+
+
+def legacy_main(argv: list[str]) -> None:
+    """Keep previous flags while protecting existing result directories."""
+    from .experiment import run_reproduction
+    from .ga import GAConfig
+    parser = argparse.ArgumentParser(description="Compatibilidade SAGAPEP; veja também python -m sagapep --help")
+    parser.add_argument("--data", type=Path, default=Path("data/base_uesb.csv"))
+    parser.add_argument("--output", type=Path, default=Path("results/reproduction"))
+    parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--skip-cv", action="store_true")
+    parser.add_argument("--generations", type=int, default=50)
+    args = parser.parse_args(argv)
+    if args.runs < 1 or args.generations < 1:
+        parser.error("--runs e --generations devem ser positivos.")
+    result = run_reproduction(args.data, args.output / identifier("reproduction"), runs=args.runs, seed=args.seed,
+                              include_cv=not args.skip_cv, ga_config=GAConfig(generations=args.generations))
+    print(f"Relatório: {result['report']}")

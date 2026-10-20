@@ -13,6 +13,7 @@ import numpy as np
 
 AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
 AA_INDEX = {residue: index for index, residue in enumerate(AMINO_ACIDS)}
+DESCRIPTOR_VERSION = "sagapep-equations-8-12-v1"
 GROUPS = ("G1", "G2", "G3", "G4", "G5")
 GROUP_RESIDUES = {
     "G1": "GAVLMI",
@@ -90,6 +91,7 @@ def cksaagp(sequence: str, *, k: int = 1) -> np.ndarray:
 
 def descriptor_names(descriptor: str) -> list[str]:
     """Nomes de colunas na mesma ordem dos vetores retornados."""
+    descriptor = canonical_descriptors((descriptor,))[0]
     name, _, suffix = descriptor.partition(":")
     k = int(suffix) if suffix else (5 if name == "CKSNAP" else 1)
     if name == "AAC":
@@ -105,6 +107,7 @@ def descriptor_names(descriptor: str) -> list[str]:
 
 def transform_sequences(sequences: Iterable[str], descriptors: tuple[str, ...]) -> np.ndarray:
     """Transforma uma coleção de sequências, concatenando descritores em lote."""
+    descriptors = canonical_descriptors(descriptors)
     functions = []
     for descriptor in descriptors:
         name, _, suffix = descriptor.partition(":")
@@ -119,4 +122,31 @@ def transform_sequences(sequences: Iterable[str], descriptors: tuple[str, ...]) 
             functions.append(lambda sequence, k=k: cksaagp(sequence, k=k))
         else:
             raise ValueError(f"Descritor desconhecido: {descriptor}")
-    return np.vstack([np.concatenate([function(sequence) for function in functions]) for sequence in sequences])
+    rows = [np.concatenate([function(sequence) for function in functions]) for sequence in sequences]
+    return np.vstack(rows) if rows else np.empty((0, len(feature_names(descriptors))))
+
+
+def canonical_descriptors(descriptors: Iterable[str]) -> tuple[str, ...]:
+    """Validate an ordered representation without changing its feature order."""
+    result = []
+    for descriptor in descriptors:
+        name, separator, suffix = descriptor.strip().upper().partition(":")
+        if name in {"AAC", "AAL"} and not separator:
+            value = name
+        elif name in {"CKSNAP", "CKSAAGP"}:
+            k = int(suffix) if separator else (5 if name == "CKSNAP" else 1)
+            if not 1 <= k <= 5:
+                raise ValueError("k deve estar entre 1 e 5.")
+            value = f"{name}:{k}"
+        else:
+            raise ValueError(f"Descritor inválido: {descriptor}")
+        if value in result:
+            raise ValueError(f"Descritor repetido na representação: {value}")
+        result.append(value)
+    if not result:
+        raise ValueError("Selecione pelo menos um descritor.")
+    return tuple(result)
+
+
+def feature_names(descriptors: Iterable[str]) -> list[str]:
+    return [name for descriptor in canonical_descriptors(descriptors) for name in descriptor_names(descriptor)]

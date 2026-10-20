@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import blake2s
 from time import perf_counter
 from typing import Callable
@@ -27,6 +27,7 @@ class SurrogateConfig:
     name: str
     model: str
     descriptors: tuple[str, ...]
+    hyperparameters: dict = field(default_factory=dict)
 
 
 def configuration_seed(
@@ -56,6 +57,7 @@ class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
 
     def fit(self, X: np.ndarray, y: np.ndarray | None = None) -> "LegacyFeatureNormalizer":
         values = np.asarray(X, dtype=float)
+        self.n_features_in_ = values.shape[1]
         self.offset_ = values.mean(axis=0)
         self.scale_ = np.sqrt(np.square(values - self.offset_).sum(axis=0))
         self.scale_[self.scale_ == 0.0] = 1.0
@@ -65,13 +67,20 @@ class LegacyFeatureNormalizer(BaseEstimator, TransformerMixin):
         return (np.asarray(X, dtype=float) - self.offset_) / self.scale_
 
 
-def build_model(model: str, *, random_state: int = 42) -> RegressorMixin:
+def build_model(model: str, *, random_state: int = 42, hyperparameters: dict | None = None) -> RegressorMixin:
     """Hiperparâmetros padrão dos surrogates.
 
     ``LegacyFeatureNormalizer`` substitui o antigo ``normalize=True`` do
     BayesianRidge, removido do scikit-learn, reproduzindo sua normalização L2
     por atributo. Os demais modelos recebem os descritores originais.
     """
+    if hyperparameters:
+        estimator = build_model(model, random_state=random_state)
+        params = {(f"model__{key}" if model == "BR" and "__" not in key else key): value
+                  for key, value in hyperparameters.items()}
+        if any(key.endswith("random_state") for key in params):
+            raise ValueError("Configure a seed pelo experimento, não por hiperparâmetros.")
+        return estimator.set_params(**params)
     if model == "BR":
         return Pipeline([("normalize", LegacyFeatureNormalizer()), ("model", BayesianRidge())])
     if model == "RF":
@@ -99,7 +108,8 @@ def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, rand
     é informação relevante para auditoria; por isso o aviso é capturado e
     exposto no resultado da validação cruzada, sem poluir o terminal a cada dobra.
     """
-    model = build_model(config.model, random_state=random_state)
+    kwargs = {"hyperparameters": config.hyperparameters} if config.hyperparameters else {}
+    model = build_model(config.model, random_state=random_state, **kwargs)
     with warnings.catch_warnings(record=True) as captured_warnings:
         warnings.simplefilter("always", ConvergenceWarning)
         model.fit(X, y)
@@ -132,6 +142,8 @@ def repeated_cv(
     rows: list[dict[str, float | int | str]] = []
     predictions: list[dict[str, float | int]] = []
     total_folds = n_splits * n_repeats
+    if n_splits < 2 or n_repeats < 1 or len(y) < 2 * n_splits:
+        raise ValueError("A CV exige ao menos duas observações por dobra para calcular R².")
     for fold, (train, test) in enumerate(splitter.split(X), start=1):
         if verbose:
             print(f"Iniciando treinamento do fold {fold}...")
