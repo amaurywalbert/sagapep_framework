@@ -15,6 +15,11 @@ from .descriptors import feature_names, transform_sequences
 from .domain import ApplicabilityDomain
 from .surrogates import SurrogateConfig
 
+MODEL_TABLE_COLUMNS = (
+    "model_id", "dataset_id", "target_column", "objective", "algorithm",
+    "representation", "category", "rmse_mean", "rmse_std", "mae_mean", "r2_mean", "created_at",
+)
+
 
 @dataclass
 class ModelBundle:
@@ -55,11 +60,13 @@ class ModelCatalog:
     def entries(self) -> list[dict]:
         return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.root.glob("*/metadata.json"))]
 
-    def table(self) -> pd.DataFrame:
-        rows = [{key: m[key] for key in ("model_id", "dataset_id", "target_column", "objective", "algorithm",
-                "representation", "category", "rmse_mean", "rmse_std", "mae_mean", "r2_mean", "created_at")}
-                for m in self.entries()]
-        return pd.DataFrame(rows)
+    def table(self, model_ids=None) -> pd.DataFrame:
+        """Project persisted metadata; explicit IDs retain execution order."""
+        entries = self.entries() if model_ids is None else [
+            json.loads((self.root / model_id / "metadata.json").read_text(encoding="utf-8"))
+            for model_id in model_ids]
+        return pd.DataFrame([{key: m[key] for key in MODEL_TABLE_COLUMNS} for m in entries],
+                            columns=MODEL_TABLE_COLUMNS)
 
     def load(self, model_id: str) -> ModelBundle:
         if Path(model_id).name != model_id or model_id in {".", ".."} or "/" in model_id or "\\" in model_id:

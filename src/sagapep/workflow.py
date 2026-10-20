@@ -31,7 +31,12 @@ def run_pipeline(config: FrameworkConfig, *, output_dir: Path | None = None,
         validate_stored_descriptors(legacy_frame, Path(config.data.path).parent / "processed").to_csv(output / "descriptor_validation.csv", index=False)
     catalog = ModelCatalog(root / "models")
     training_started = perf_counter()
-    trained = train_models(dataset, config.training, catalog, root, output_dir=output / "training", status=status, evaluate=evaluate)
+    try:
+        trained = train_models(dataset, config.training, catalog, root, output_dir=output / "training", status=status, evaluate=evaluate)
+    finally:
+        history_path = output / "training" / "trained_models.csv"
+        if history_path.exists():
+            shutil.copyfile(history_path, output / history_path.name)
     training_seconds = perf_counter() - training_started
     model_ids = config.model_ids
     if not model_ids:

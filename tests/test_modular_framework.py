@@ -170,7 +170,7 @@ class OptimizationModuleTests(unittest.TestCase):
                 pd.testing.assert_frame_equal(pd.read_csv(first["output_dir"] / artifact), pd.read_csv(second["output_dir"] / artifact))
             self.assertNotEqual(first["output_dir"], second["output_dir"])
 
-    def test_maximization_top10_uses_all_evaluations_and_condenses_aliases(self):
+    def test_maximization_top10_uses_all_evaluations_and_preserves_distinct_sequences(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             dataset = prepare_data(DataConfig(path=str(SOURCE), dataset_id="max_target", objective="maximize"), root / "datasets", ())
@@ -196,8 +196,9 @@ class OptimizationModuleTests(unittest.TestCase):
             self.assertTrue(top.predicted_score.is_monotonic_decreasing)
             self.assertEqual(top.peptide.iloc[0], "YYY")
             all_candidates = pd.read_csv(result["output_dir"] / "ga_candidates_by_model.csv")
-            self.assertEqual(len(all_candidates), 20)
-            self.assertEqual(all_candidates.loc[all_candidates.peptide.isin(["AAG", "GAA"]), "descriptor_profile_sequences"].iloc[0], 2)
+            self.assertEqual(len(all_candidates), 21)
+            self.assertEqual(len(all_candidates.loc[all_candidates.peptide.isin(["AAG", "GAA"])]), 2)
+            self.assertFalse(all_candidates.peptide.duplicated().any())
             self.assertTrue(top.score_origin.eq("surrogate_prediction").all())
             self.assertIn("Top 10 por modelo", result["report"].read_text(encoding="utf-8"))
             self.assertEqual(len(list((result["output_dir"] / "figures").glob("figura_*.png"))), 4)

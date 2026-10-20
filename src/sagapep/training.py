@@ -38,6 +38,11 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
         "created_at": now(), "evaluation_enabled": evaluate, "development_rows": development.tolist(), "test_rows": test.tolist()})
     y = dataset.frame.target.to_numpy(float)
     summaries, folds_all, predictions_all, ids = [], [], [], []
+    def checkpoint_models():
+        temporary = output / "trained_models.csv.tmp"
+        catalog.table(ids).to_csv(temporary, index=False)
+        temporary.replace(output / "trained_models.csv")
+    checkpoint_models()
     for descriptors in dict.fromkeys(canonical_descriptors(s) for s in config.descriptor_sets):
         X = dataset.features(descriptors)
         for algorithm in config.models:
@@ -85,9 +90,15 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
                 **metrics}
             # JSON round-trip ensures catalog and bundle have identical serialization semantics.
             metadata = json.loads(json.dumps(metadata))
-            catalog.save(ModelBundle(final_model, surrogate, metadata, ApplicabilityDomain.fit(X),
-                                     tuple(dataset.frame.sequence), y))
-            ids.append(model_id)
+            try:
+                catalog.save(ModelBundle(final_model, surrogate, metadata, ApplicabilityDomain.fit(X),
+                                         tuple(dataset.frame.sequence), y))
+            finally:
+                # Also recover a completed save when interruption occurs just before return.
+                directory = catalog.root / model_id
+                if (directory / "metadata.json").exists() and (directory / "model.joblib").exists():
+                    ids.append(model_id)
+                    checkpoint_models()
             summary = {"model_id": model_id, "config": surrogate.name, "model": algorithm,
                        "descriptors": label(descriptors), "category": metadata["category"],
                        "experiments": ";".join(experiment_families(descriptors)),

@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.2.0")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.3.0")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -57,12 +57,30 @@ def main(argv: list[str] | None = None) -> None:
             for field in ("crossover_rate", "mutation_rate", "min_delta", "target_fitness"):
                 command.add_argument("--" + field.replace("_", "-"), type=float)
     commands.add_parser("interactive", help="Menu de terminal com acesso aos módulos.")
+    external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
+    external.add_argument("--experiment", required=True, type=Path)
+    external.add_argument("--files", required=True, type=Path, nargs="+")
+    external.add_argument("--mapping", type=Path)
+    external.add_argument("--protocol", type=Path, help="JSON com proveniência e declaração de comparabilidade.")
+    external.add_argument("--catalog", type=Path)
+    external.add_argument("--output", type=Path, default=Path("results/external_validations"))
+    external.add_argument("--expected-poses", type=int)
+    external.add_argument("--k", type=int, default=10)
+    external.add_argument("--relevance-threshold", type=float)
     args = parser.parse_args(argv or ["pipeline"])
     if args.module == "interactive":
         from .interactive import main as interactive_main
         interactive_main()
         return
     try:
+        if args.module == "validate-external":
+            from .external_validation import validate_external
+            result = validate_external(args.experiment, args.files, args.output,
+                catalog=ModelCatalog(args.catalog) if args.catalog else None,
+                mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
+                k=args.k, relevance_threshold=args.relevance_threshold)
+            print(f"Relatório: {result['report']}")
+            return
         config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()
         root = args.output or Path(config.output)
         data_updates = {field: getattr(args, field) for field in ("dataset_id", "sequence_column", "target_column", "objective", "invalid_policy", "conflict_policy") if getattr(args, field) is not None}

@@ -28,7 +28,7 @@ novos dos contratos modulares. A suíte cobre:
 | Preservação do AG | Guard e sementes originais mantêm vencedor WWS e score próximo de −180.76551568 na configuração BR/AAL de referência. |
 | Reprodutibilidade | Duas execuções do mesmo modelo/configuração/seed têm históricos, candidatos, avaliações e Top 10 iguais. |
 | Histórico completo | População final de teste omite propositalmente o melhor candidato; ele continua no Top 10 por ter sido avaliado anteriormente. |
-| Aliases | AAG/GAA em AAC ocupam um perfil, com contagem de duas sequências equivalentes. |
+| Sequências distintas | Regra histórica desta execução: AAG/GAA ocupavam um perfil. A Static Baseline de 20/10/2026 substitui essa regra por uma linha para cada sequência exata; veja static_baseline.md. |
 | Maximização/parada | Ordenação decrescente, evolução, patience e target_fitness reproduzíveis. |
 | Rankings vazios | Rejeição de todos os candidatos produz CSVs vazios válidos, figuras e explicação no relatório. |
 | População mínima | Dois indivíduos ainda fornecem dois pais distintos; o caso antes não produzia cruzamento. |
@@ -109,3 +109,10 @@ Os resultados originais e os CSVs de referência não foram alterados.
 
 Os logs e artefatos volumosos permanecem sob `results/`, como antes, ignorados pelo
 Git. O workflow de CI executa a suíte automatizada em Python 3.11 em cada push/PR.
+
+
+## Consolidação de 20/10/2026
+
+O registro acima documenta a validação histórica. A regra de aliases foi substituída
+na [Static Baseline](static_baseline.md), que registra a nova suíte, os checkpoints
+e a comparação determinística antes/depois. Os resultados históricos não foram alterados.

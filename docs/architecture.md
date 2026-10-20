@@ -27,8 +27,8 @@ Componentes preservados:
 - Sementes derivadas por assinatura de configuração, separadas para ajuste e AG.
 - Domínio de aplicabilidade previamente adotado pelo repositório: vizinhança
   no espaço padronizado e limiar no percentil 95.
-- Regras de aliases por vetor de descritores arredondado a 12 casas e ranking
-  global pela melhor ocorrência prevista de cada sequência.
+- Ranking global pela melhor previsão elegível por sequência. Na Static Baseline,
+  sequências distintas permanecem distintas mesmo com descritores ou scores iguais.
 
 Acoplamentos removidos: colunas fixas na entrada principal, treinamento obrigatório
 antes de cada AG, reconstrução do domínio na inferência, duplicação da orquestração
@@ -117,8 +117,8 @@ ordenada antiga; um número inteiro reserva explicitamente os melhores pais.
 A mudança deliberada dos rankings resolve a limitação anterior de guardar apenas
 dez indivíduos da população final. Agora `ga_evaluations.csv` guarda todas as
 sequências avaliadas por modelo/execução, com score bruto, aptidão usada e domínio.
-A filtragem do domínio ocorre antes da condensação de sequências e aliases.
-`ga_candidates_by_model.csv` conserva todos os perfis elegíveis; o Top 10 é recortado
+A filtragem do domínio ocorre antes da remoção de sequências literalmente repetidas por modelo.
+`ga_candidates_by_model.csv` conserva todas as sequências elegíveis distintas por modelo; o Top 10 é recortado
 depois dessa operação. `ga_final_populations.csv` conserva a saída populacional.
 
 O ranking geral mantém a previsão mais favorável por sequência, sem ensemble ou
@@ -134,3 +134,19 @@ o arquivo efetivamente disponível e não acrescenta uma observação artificial
 Interfaces persistidas e configurações deixam pontos de extensão para futuros
 algoritmos e protocolos de avaliação. Aprendizagem ativa, meta-aprendizado e
 atualização online permanecem fora do escopo.
+
+
+## Extensão independente: validação externa
+
+`external_import.py` faz leitura conservadora e auditada de scores/poses externos;
+`external_validation.py` associa sequências exatas a avaliações congeladas e modelos
+persistidos, calcula métricas e produz artefatos em uma nova pasta. A CLI
+`validate-external` não passa por preparação, treinamento ou otimização.
+O contrato completo está em [external_validation.md](external_validation.md).
+SciPy, já requerida pelo scikit-learn, passa a ser declarada diretamente para as
+correlações de Pearson, Spearman e Kendall. Não há nova biblioteca de docking.
+
+`ModelCatalog.table(model_ids)` projeta os mesmos metadados em ordem explícita.
+O treinamento usa essa projeção para checkpoints atômicos de `trained_models.csv`;
+o resumo de CV e a seleção de modelos preservam seus critérios anteriores.
+A identificação desta baseline e a limpeza estão em [static_baseline.md](static_baseline.md).

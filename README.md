@@ -1,4 +1,9 @@
-# SAGAPEP — framework modular para avaliação e descoberta de peptídeos
+# SAGAPEP Static Baseline — framework modular para avaliação e descoberta de peptídeos
+
+Versão **0.3.0** — baseline estática de referência. A branch `main` contém a versão
+principal; a tag `v0.3.0` preserva esta entrega. Cada entrega posterior recebe uma
+nova versão, sem substituir tags ou releases já publicadas. Consulte o
+[histórico de versões](CHANGELOG.md) e as [regras de contribuição](CONTRIBUTING.md).
 
 O SAGAPEP transforma sequências e valores-alvo de um CSV em modelos de regressão e
 usa modelos persistidos para orientar a busca de novas sequências por algoritmo
@@ -14,6 +19,8 @@ flowchart LR
     CAT --> M3[3. AG assistido por surrogate]
     M3 --> R[Rankings, figuras e Scientific Report]
     M1 -. mesmos descritores na inferência .-> M3
+    R --> M4[Validação externa independente]
+    D[Scores de docking externo já obtidos] --> M4
 ```
 
 A refatoração conserva os descritores, hiperparâmetros padrão e operadores do
@@ -192,7 +199,7 @@ results/modular/
   models/<model_id>/
     metadata.json, model.joblib
   training_<id>/                         # treinamento independente
-    training_configuration.json, training_report.md
+    training_configuration.json, training_report.md, trained_models.csv
     surrogate_cv_summary.csv, surrogate_cv_folds.csv, surrogate_cv_predictions.csv
     <familia>_summary.csv, <familia>_folds.csv, <config>_test_predictions.csv
     figures/validation_rmse.png, validation_predictions_residuals.png
@@ -220,10 +227,12 @@ registrada no treinamento.
 
 O **Top 10 por modelo** considera todos os candidatos avaliados em todas as gerações
 e execuções desse modelo, não somente a população final. Exclui candidatos fora do
-domínio e condensa repetições e aliases: o mesmo vetor de descritores, arredondado
-a 12 casas, ocupa uma linha. A sequência original permanece no campo `peptide`;
-`descriptor_profile_sequences` conta os aliases. Há até dez perfis elegíveis, sem
-preenchimento artificial quando faltam candidatos.
+domínio e remove somente repetições literais da mesma sequência dentro do modelo.
+Sequências distintas, inclusive AAG/GAA em AAC, ocupam linhas próprias mesmo com
+atributos ou scores idênticos. `occurrences` e `runs_found` registram recorrências
+nos registros avaliados e nas execuções; não contam indivíduos repetidos da população.
+Há até dez sequências elegíveis por modelo, com desempate estável por sequência,
+sem preenchimento artificial quando faltam candidatos.
 
 O **ranking geral** mantém a regra histórica: retém a melhor previsão elegível por
 sequência entre modelos (mínimo ou máximo), sem média ou consenso. Esse critério
@@ -256,8 +265,50 @@ entre previsão e melhor alvo observado, não um ganho confirmado.
 Os testes verificam os oito CSVs de referência disponíveis (AAC, AAL, CKSAAGP:1,
 CKSNAP:1–5), os cinco algoritmos, persistência/previsões, separação teste/CV,
 transformações por dobra, carregamento sem treino, minimização/maximização,
-seleção 2+2, rankings de todo o histórico, aliases, figuras e repetibilidade.
+seleção 2+2, rankings de todo o histórico, preservação de sequências distintas, figuras e repetibilidade.
 Não há matrizes históricas CKSAAGP:2–5 para comparação externa; sua extração usa a
 mesma Eq. 12. Consulte [a documentação de arquitetura](docs/architecture.md) e
 [o registro de validação](docs/validation.md) para detalhes e limites das execuções.
 Aprendizagem ativa, meta-aprendizado e atualização online não são implementados.
+
+
+## Histórico de treinamento e baseline estática
+
+Cada modelo concluído atualiza `trained_models.csv` a partir do `metadata.json`
+persistido, na ordem real de treinamento, inclusive em caso de interrupção Python.
+O pipeline mantém o arquivo em `training/` e também na raiz da execução, inclusive
+quando interrompido. A tabela contém exatamente os 12 campos explicitamente
+solicitados, sem arredondar métricas:
+
+```text
+model_id,dataset_id,target_column,objective,algorithm,representation,category,rmse_mean,rmse_std,mae_mean,r2_mean,created_at
+```
+
+`surrogate_cv_summary.csv` continua ordenado por RMSE para comparação/seleção;
+`trained_models.csv` é a projeção cronológica do catálogo, sem um segundo catálogo.
+A referência inicial e os resultados determinísticos desta consolidação estão em
+[Static Baseline](docs/static_baseline.md).
+
+## Validação externa após o AG
+
+O comando independente importa docking já realizado e compara com as previsões
+registradas, sem retreinar, prever novamente, executar docking ou alterar a execução
+original. Um CSV mínimo contém `peptide,docking_score` (uma pose de rank 1 por
+sequência); para várias poses use `peptide,rank,docking_score`.
+
+```powershell
+python -m sagapep validate-external --experiment results/modular/optimization_ID --files docking.csv --output results/external_validations
+python -m sagapep validate-external --experiment results/modular/optimization_ID --catalog results/modular/models --files docking_poses.csv --protocol protocolo_verificado.json --expected-poses 100 --k 10 --relevance-threshold -180
+```
+
+A primeira forma importa e audita os dados; métricas que exigem comparabilidade
+ficam indefinidas até haver declaração documentada do protocolo. O limiar −180 é
+apenas um exemplo de definição de relevância, não uma recomendação científica.
+Cada validação cria pasta única com CSVs de peptídeos, poses e métricas, relatório,
+manifesto com hashes e figuras quando há pelo menos dois pares elegíveis por modelo.
+Scores rejeitados pelo domínio ficam identificados no CSV e fora das métricas principais.
+
+Consulte [o contrato de validação externa](docs/external_validation.md) para formatos
+seguros de `.out`, `.pdb` e `.tar.gz`, mapeamento, protocolo e definições de métricas.
+A referência é rank 1 quando compatível com o alvo original. Scores de docking não
+são energia livre experimental; nenhum desses valores comprova atividade biológica.

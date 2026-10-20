@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from hashlib import blake2b
 from itertools import combinations
 from pathlib import Path
 
@@ -127,7 +126,7 @@ def deduplicate_candidates(candidates: pd.DataFrame, *, objective: str = "minimi
     candidate result table.  ``occurrences`` and ``runs_found`` preserve that
     evidence without duplicating the candidate itself.
     """
-    keys = ["config", "model", "descriptors", "peptide"]
+    keys = ["model_id", "peptide"] if "model_id" in candidates else ["config", "model", "descriptors", "peptide"]
     if candidates.empty:
         return candidates.copy()
     missing = set(keys) - set(candidates.columns)
@@ -142,56 +141,11 @@ def deduplicate_candidates(candidates: pd.DataFrame, *, objective: str = "minimi
     return best.merge(counts, on=keys, how="left", validate="one_to_one")
 
 
-def deduplicate_descriptor_equivalents(
-    candidates: pd.DataFrame,
-    configurations: tuple[SurrogateConfig, ...],
-    *, objective: str = "minimize",
-) -> pd.DataFrame:
-    """Keep one candidate for each distinct surrogate input vector.
-
-    A sequence-level de-duplication is not enough for composition descriptors:
-    for example, ``AAC`` deliberately maps any permutation with the same amino
-    acid counts to the exact same vector.  A deterministic surrogate must then
-    return the same score.  Reporting all such aliases as independent
-    candidates would overstate the diversity of an AG result.
-    """
-    if candidates.empty:
-        return candidates.copy()
-    configuration_by_name = {config.name: config for config in configurations}
-    frames: list[pd.DataFrame] = []
-    for config_name, frame in candidates.groupby("config", sort=False):
-        config = configuration_by_name.get(config_name)
-        if config is None:
-            raise ValueError(f"Configuração de candidato desconhecida: {config_name}")
-        frame = frame.copy()
-        features = transform_sequences(frame.peptide, config.descriptors)
-        frame["_descriptor_profile"] = [
-            blake2b(
-                np.ascontiguousarray(np.round(vector, 12), dtype=np.float64).tobytes(),
-                digest_size=12,
-            ).hexdigest()
-            for vector in features
-        ]
-        keys = ["config", "model", "descriptors", "_descriptor_profile"]
-        ordered = frame.sort_values(["predicted_score", "run", "peptide"], ascending=[objective == "minimize", True, True], kind="stable")
-        evidence = ordered.groupby(keys, as_index=False).agg(
-            descriptor_profile_sequences=("peptide", "nunique"),
-            descriptor_profile_occurrences=("occurrences", "sum"),
-        )
-        best = ordered.drop_duplicates(keys, keep="first")
-        frames.append(
-            best.merge(evidence, on=keys, how="left", validate="one_to_one").drop(
-                columns="_descriptor_profile"
-            )
-        )
-    return pd.concat(frames, ignore_index=True)
-
-
 def unique_peptide_ranking(candidates: pd.DataFrame, *, objective: str = "minimize") -> pd.DataFrame:
     """Return one reportable row per sequence across all configurations."""
     if candidates.empty:
         return candidates.copy()
-    ordered = candidates.sort_values("predicted_score", ascending=objective == "minimize", kind="stable")
+    ordered = candidates.sort_values(["predicted_score", "peptide"], ascending=[objective == "minimize", True], kind="stable")
     evidence = candidates.groupby("peptide", as_index=False).agg(
         configurations_found=("config", "nunique"),
         models_found=("model", "nunique"),

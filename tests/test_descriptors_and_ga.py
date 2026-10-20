@@ -17,7 +17,6 @@ from sagapep.experiment import (
     MODELS,
     SURROGATE_EXPERIMENTS,
     deduplicate_candidates,
-    deduplicate_descriptor_equivalents,
     load_data,
     run_reproduction,
     select_top_surrogates,
@@ -142,17 +141,14 @@ class ExperimentCoverageTests(unittest.TestCase):
         self.assertEqual(br.runs_found, 2)
         self.assertEqual(len(unique_peptide_ranking(distinct)), 1)
 
-    def test_candidate_table_condenses_sequences_with_identical_descriptor_vectors(self):
-        configurations = (SurrogateConfig("RF_AAC", "RF", ("AAC",)),)
+    def test_candidate_table_preserves_sequences_with_identical_descriptor_vectors(self):
         candidates = pd.DataFrame([
             {"config": "RF_AAC", "model": "RF", "descriptors": "AAC", "run": 1, "peptide": "AAG", "predicted_score": -10.0},
             {"config": "RF_AAC", "model": "RF", "descriptors": "AAC", "run": 2, "peptide": "GAA", "predicted_score": -10.0},
         ])
-        condensed = deduplicate_descriptor_equivalents(
-            deduplicate_candidates(candidates), configurations
-        )
-        self.assertEqual(len(condensed), 1)
-        self.assertEqual(condensed.descriptor_profile_sequences.iloc[0], 2)
+        distinct = deduplicate_candidates(candidates)
+        self.assertEqual(distinct.peptide.tolist(), ["AAG", "GAA"])
+        self.assertEqual(len(unique_peptide_ranking(distinct)), 2)
 
     def test_domain_guard_rejects_extreme_cksnap_extrapolation(self):
         root = Path(__file__).resolve().parents[1]

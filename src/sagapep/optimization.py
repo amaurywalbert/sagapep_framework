@@ -11,7 +11,7 @@ import pandas as pd
 from .artifacts import identifier, new_experiment, now, versions, write_json
 from .data import PreparedDataset
 from .descriptors import transform_sequences
-from .experiment import deduplicate_candidates, deduplicate_descriptor_equivalents, unique_peptide_ranking
+from .experiment import deduplicate_candidates, unique_peptide_ranking
 from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
 from .registry import ModelBundle, ModelCatalog
@@ -114,13 +114,10 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     evaluated = pd.concat(candidates, ignore_index=True)
     evaluated.to_csv(output / "ga_evaluations.csv", index=False)
     eligible = evaluated.loc[evaluated.within_applicability_domain]
-    configurations = tuple(replace(b.config, name=name_by_id[b.metadata["model_id"]]) for b in bundles)
-    by_model = deduplicate_descriptor_equivalents(
-        deduplicate_candidates(eligible, objective=ga_config.objective), configurations, objective=ga_config.objective)
+    by_model = deduplicate_candidates(eligible, objective=ga_config.objective)
     if by_model.empty:
         # Keep a usable schema even when the domain rejects every candidate.
-        by_model = by_model.assign(occurrences=pd.Series(dtype=int), runs_found=pd.Series(dtype=int),
-            descriptor_profile_sequences=pd.Series(dtype=int), descriptor_profile_occurrences=pd.Series(dtype=int))
+        by_model = by_model.assign(occurrences=pd.Series(dtype=int), runs_found=pd.Series(dtype=int))
     by_model = by_model.sort_values(["predicted_score", "peptide"], ascending=[ga_config.objective == "minimize", True], kind="stable")
     by_model.to_csv(output / "ga_candidates_by_model.csv", index=False)
     ranking = unique_peptide_ranking(by_model, objective=ga_config.objective)

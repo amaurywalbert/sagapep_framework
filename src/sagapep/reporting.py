@@ -43,7 +43,7 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
     figure.tight_layout()
     figure.savefig(figures / "validation_predictions_residuals.png", dpi=140)
     plt.close(figure)
-    lines = ["# Scientific Report — treinamento SAGAPEP", "", "## Sumário da configuração", "",
+    lines = ["# Scientific Report — treinamento SAGAPEP Static Baseline", "", "## Sumário da configuração", "",
         f"Dataset: `{dataset.config.dataset_id}`; alvo: `{dataset.config.target_column}`; objetivo: `{dataset.config.objective}`.",
         f"Fingerprint: `{dataset.fingerprint}`; observações válidas: {len(dataset.frame)}; duração: {elapsed:.2f} s.", "",
         "```json", json.dumps(asdict(config), ensure_ascii=False, indent=2), "```", "",
@@ -56,7 +56,8 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
         "As previsões repetidas de uma mesma observação são preservadas por dobra/repetição, não são observações independentes.", "",
         "## Figuras", "", "![RMSE](figures/validation_rmse.png)", "",
         "![Previsões e resíduos](figures/validation_predictions_residuals.png)", "",
-        "Métricas por dobra e previsões: surrogate_cv_folds.csv e surrogate_cv_predictions.csv. Avisos de convergência do MLP permanecem registrados nesses artefatos e nos metadados do catálogo."]
+        "Métricas por dobra e previsões: surrogate_cv_folds.csv e surrogate_cv_predictions.csv. Avisos de convergência do MLP permanecem registrados nesses artefatos e nos metadados do catálogo.",
+        "trained_models.csv registra os metadados persistidos na ordem efetiva de treinamento; surrogate_cv_summary.csv mantém sua ordenação por RMSE."]
     report = output / "training_report.md"
     report.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
     return report
@@ -64,7 +65,7 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
 
 def optimization_report(output, metadata, selected, runs, ranking, top10, history, domain) -> Path:
     metrics = ["model_id", "training_config", "descriptors", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]
-    candidate_columns = ["peptide", "predicted_score", "model_id", "length", "descriptor_profile_sequences", "seen_in_training"]
+    candidate_columns = ["peptide", "predicted_score", "model_id", "length", "occurrences", "runs_found", "seen_in_training"]
     evolution = history.groupby(["config", "generation"], as_index=False).agg(
         mean_best_fitness=("best_fitness", "mean"), std_best_fitness=("best_fitness", "std"),
         mean_unique_sequences=("unique_sequences", "mean"), mean_length=("mean_length", "mean"))
@@ -76,7 +77,7 @@ def optimization_report(output, metadata, selected, runs, ranking, top10, histor
         initial_unique=("unique_sequences", "first"), final_unique=("unique_sequences", "last"))
     ends = per_run.groupby("config", as_index=False)[["initial_unique", "final_unique"]].mean()
     diversity = diversity.drop(columns=["initial_unique", "final_unique"]).merge(ends, on="config")
-    lines = ["# Scientific Report — otimização SAGAPEP", "", "## Sumário da configuração", "",
+    lines = ["# Scientific Report — otimização SAGAPEP Static Baseline", "", "## Sumário da configuração", "",
         "```json", json.dumps(metadata, indent=2, ensure_ascii=False), "```", "",
         "## Surrogates utilizados (validação)", "", table(selected, metrics), "",
         "RMSE, STD (rmse_std) e R² vêm da validação cruzada fora da dobra do treinamento identificado no catálogo. O AG carrega os modelos finais, sem retreiná-los.",
@@ -88,10 +89,10 @@ def optimization_report(output, metadata, selected, runs, ranking, top10, histor
         "Se toda a população for rejeitada, best_fitness é a penalidade do domínio, não uma previsão elegível. Zero candidatos é um resultado auditável, não autorização para extrapolar.", "",
         "## Candidatos priorizados (sem duplicatas)", "", table(ranking.head(10), candidate_columns), "",
         "O ranking geral preserva a lógica anterior: para cada sequência, retém a melhor previsão elegível entre os surrogates (mínimo ou máximo conforme o objetivo). Não calcula média nem consenso. Essa regra otimista favorece extremos e não comprova concordância entre modelos.",
-        "Em cada modelo, aliases são vetores de descritores idênticos após arredondamento a 12 casas. Retém-se uma sequência representante original; descriptor_profile_sequences conta as sequências equivalentes. ga_evaluations.csv preserva todas as sequências e previsões originais, inclusive rejeitadas.",
+        "Em cada modelo, somente repetições literais da mesma sequência são removidas. Sequências distintas com atributos ou scores idênticos permanecem em linhas próprias; occurrences e runs_found preservam a evidência de recorrência. ga_evaluations.csv preserva todas as sequências e previsões originais, inclusive rejeitadas.",
         "Todos os scores dos candidatos são surrogate_prediction. Alvos observados da base e previsões aparecem identificados separadamente. Nenhum docking real novo é executado pelo framework.", "",
         "## Top 10 por modelo", "",
-        "As tabelas consideram todos os candidatos avaliados em todas as gerações e execuções do respectivo modelo, após filtro de domínio e remoção de duplicatas e aliases. Há até dez perfis distintos por modelo; nunca se preenche a tabela com candidatos rejeitados."]
+        "As tabelas consideram todos os candidatos avaliados em todas as gerações e execuções do respectivo modelo, após filtro de domínio e remoção de sequências literalmente repetidas. Há até dez sequências distintas por modelo; nunca se preenche a tabela com candidatos rejeitados."]
     for _, row in selected.iterrows():
         lines += ["", f"### {row.training_config} — {row.model_id}", "",
                   table(top10.loc[top10.model_id.eq(row.model_id)], ["rank", *candidate_columns]), "",
