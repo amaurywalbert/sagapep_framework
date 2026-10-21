@@ -84,7 +84,7 @@ def select_top_surrogates(cv_summary: pd.DataFrame) -> tuple[tuple[SurrogateConf
 
 
 def load_data(path: Path) -> pd.DataFrame:
-    data = pd.read_csv(path)
+    data = pd.read_csv(path, keep_default_na=False)
     required = {SEQUENCE_COLUMN, TARGET_COLUMN}
     if missing := required - set(data):
         raise ValueError(f"Colunas ausentes em {path}: {sorted(missing)}")
@@ -171,7 +171,7 @@ def validate_stored_descriptors(data: pd.DataFrame, processed_dir: Path) -> pd.D
         if not path.exists():
             rows.append({"descriptor": label, "source": str(path), "status": "missing", "max_abs_difference": np.nan})
             continue
-        stored = pd.read_csv(path)
+        stored = pd.read_csv(path, keep_default_na=False)
         columns = descriptor_names(descriptor)
         if stored[SEQUENCE_COLUMN].tolist() != data[SEQUENCE_COLUMN].tolist():
             rows.append({"descriptor": label, "source": str(path), "status": "sequence_order_mismatch", "max_abs_difference": np.nan})

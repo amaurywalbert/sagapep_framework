@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.4.0")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.5.0")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -58,7 +58,8 @@ def main(argv: list[str] | None = None) -> None:
                 command.add_argument("--" + field.replace("_", "-"), type=float)
     commands.add_parser("interactive", help="Menu de terminal com acesso aos módulos.")
     external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
-    external.add_argument("--experiment", required=True, type=Path)
+    external.add_argument("--experiment", type=Path, help="Opcional: identificado por sequências exatas quando omitido.")
+    external.add_argument("--search-root", type=Path, default=Path("results"), help="Raiz da busca de experimentos (padrão: results).")
     external.add_argument("--files", required=True, type=Path, nargs="+")
     external.add_argument("--mapping", type=Path)
     external.add_argument("--protocol", type=Path, help="JSON com proveniência e declaração de comparabilidade.")
@@ -78,7 +79,8 @@ def main(argv: list[str] | None = None) -> None:
             result = validate_external(args.experiment, args.files, args.output,
                 catalog=ModelCatalog(args.catalog) if args.catalog else None,
                 mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
-                k=args.k, relevance_threshold=args.relevance_threshold)
+                k=args.k, relevance_threshold=args.relevance_threshold, search_root=args.search_root)
+            print(f"Pasta de resultados: {result['output_dir']}")
             print(f"Relatório: {result['report']}")
             return
         config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()

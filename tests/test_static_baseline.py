@@ -255,6 +255,12 @@ class ExternalIntegrationTests(unittest.TestCase):
         self.assertIn("não é possível concluir degradação", result['report'].read_text(encoding="utf-8"))
         top = pd.read_csv(self.experiment / "top10_by_model.csv")
         self.assertEqual(set(top.peptide), {"AAA", "AAG", "GAA"})
+        final = pd.read_csv(self.experiment / "ga_final_populations.csv")
+        self.assertTrue(final.predicted_score.eq(final.fitness_used).all())
+        outside = final.loc[final.peptide.eq("WWW")]
+        self.assertTrue(outside.surrogate_predicted_score.eq(3.).all())
+        self.assertTrue(outside.fitness_used.eq(1000.).all())
+        self.assertFalse(outside.within_applicability_domain.any())
 
     def test_no_comparability_disables_metrics_and_cli_is_independent(self):
         result = validate_external(self.experiment, [self.files], self.root / "external", status=QUIET)
@@ -285,6 +291,14 @@ class ExternalIntegrationTests(unittest.TestCase):
         frame.to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, "scoring_function"):
             validate_external(self.experiment, [path], self.root / "external", protocol_path=self.protocol, status=QUIET)
+
+    def test_nonobject_external_protocol_is_rejected_before_creating_output(self):
+        protocol = self.root / "invalid_protocol.json"
+        protocol.write_text("[]", encoding="utf-8")
+        output = self.root / "invalid_protocol_output"
+        with self.assertRaisesRegex(ValueError, "protocolo JSON deve conter um objeto"):
+            validate_external(self.experiment, [self.files], output, protocol_path=protocol, status=QUIET)
+        self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

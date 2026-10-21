@@ -41,7 +41,7 @@ class PreparedDataset:
         if file_digest(directory / "cleaned_data.csv") != manifest["cleaned_sha256"]:
             raise ValueError("Dados preparados foram alterados após a auditoria.")
         return cls(directory, DataConfig(**manifest["config"]), manifest["fingerprint"],
-                   pd.read_csv(directory / "cleaned_data.csv", float_precision="round_trip"))
+                   pd.read_csv(directory / "cleaned_data.csv", keep_default_na=False, float_precision="round_trip"))
 
     def features(self, descriptors: tuple[str, ...]) -> np.ndarray:
         descriptors = canonical_descriptors(descriptors)
@@ -53,7 +53,7 @@ class PreparedDataset:
         if path.exists() and metadata_path.exists():
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             if metadata["key"] == key and metadata["sha256"] == file_digest(path):
-                stored = pd.read_csv(path, float_precision="round_trip")
+                stored = pd.read_csv(path, keep_default_na=False, float_precision="round_trip")
                 if stored.columns.tolist() == ["sequence", "target", *names] and stored.sequence.tolist() == self.frame.sequence.tolist():
                     return stored[names].to_numpy(float)
             raise ValueError(f"Cache de atributos inconsistente: {path}")
@@ -68,18 +68,29 @@ def prepare_data(config: DataConfig, root: Path,
                  descriptor_sets: tuple[tuple[str, ...], ...] | None = None) -> PreparedDataset:
     """Normalize case/edge spaces, drop exact duplicates; never average conflicting labels."""
     source = Path(config.path).resolve()
+    raw = pd.read_csv(source)
+    missing = {config.sequence_column, config.target_column} - set(raw)
+    if missing:
+        raise ValueError(f"Colunas ausentes no CSV: {sorted(missing)}")
+    # Pandas interprets valid peptides such as NA/NaN as missing by default.
+    # Preserve literals only where this collides with the canonical alphabet.
+    # Revision 2 changes the cache identity only for affected sources, keeping
+    # existing fingerprints/catalog selection for the unchanged baseline data.
+    literal = pd.read_csv(source, usecols=[config.sequence_column],
+                          converters={config.sequence_column: str})[config.sequence_column]
+    canonical = literal.str.strip().str.upper().map(lambda s: len(s) >= 2 and not set(s) - set(AMINO_ACIDS))
+    collisions = raw[config.sequence_column].isna() & canonical
+    if collisions.any():
+        raw[config.sequence_column] = raw[config.sequence_column].astype(object)
+        raw.loc[collisions, config.sequence_column] = literal.loc[collisions]
     identity = {"source_sha256": file_digest(source), "config": asdict(config),
-                "extractor_signature": extractor_signature(), "cleaning_version": 1}
+                "extractor_signature": extractor_signature(), "cleaning_version": 2 if collisions.any() else 1}
     fingerprint = digest(identity)
     directory = Path(root) / f"{safe_name(config.dataset_id)}_{fingerprint[:20]}"
     if (directory / "dataset.json").exists():
         prepared = PreparedDataset.load(directory)
     else:
         directory.mkdir(parents=True, exist_ok=True)
-        raw = pd.read_csv(source)
-        missing = {config.sequence_column, config.target_column} - set(raw)
-        if missing:
-            raise ValueError(f"Colunas ausentes no CSV: {sorted(missing)}")
         if raw.empty:
             raise ValueError("O CSV não contém observações.")
         rows, audit = [], []

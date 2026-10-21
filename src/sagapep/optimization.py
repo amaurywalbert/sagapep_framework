@@ -88,7 +88,11 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
             ga = GeneticAlgorithm(ga_config, predictor, seed=run_seed)
             final, history = ga.run()
             histories.append(history.assign(**shared, run=run, seed=run_seed))
-            finals.append(final.assign(**shared, run=run))
+            # Retain GA's historical predicted_score column (actually fitness),
+            # while making raw prediction and rejection explicit for consumers.
+            finals.append(final.assign(**shared, run=run, fitness_used=final.predicted_score,
+                surrogate_predicted_score=final.peptide.map(lambda s: predictor.records[s]["predicted_score"]),
+                within_applicability_domain=final.peptide.map(lambda s: predictor.records[s]["within_applicability_domain"])))
             evaluated = pd.DataFrame([predictor.records[s] for s in ga.cache]).assign(**shared, run=run)
             evaluated["score_origin"] = "surrogate_prediction"
             evaluated["requires_external_docking"] = True

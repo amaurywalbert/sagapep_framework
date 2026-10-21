@@ -24,7 +24,11 @@ def digest(value: object) -> str:
 
 
 def file_digest(path: Path) -> str:
-    return sha256(path.read_bytes()).hexdigest()
+    checksum = sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(block)
+    return checksum.hexdigest()
 
 
 def write_json(path: Path, value: object) -> None:
@@ -33,7 +37,7 @@ def write_json(path: Path, value: object) -> None:
 
 def versions() -> dict[str, str]:
     return {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
-            "scikit-learn": sklearn.__version__, "sagapep": "0.4.0"}
+            "scikit-learn": sklearn.__version__, "sagapep": "0.5.0"}
 
 
 def new_experiment(root: Path, prefix: str) -> Path:

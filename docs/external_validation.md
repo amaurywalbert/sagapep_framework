@@ -1,15 +1,83 @@
-# Validação externa dos surrogates estáticos
+# Validação externa de modelos surrogate estáticos
 
-`validate-external` usa uma execução existente de `ga` ou `pipeline`. Lê
-`experiment.json`, `selected_surrogates.csv`, `ga_evaluations.csv`, `ga_history.csv`,
-`applicability_domain.csv` e bundles do catálogo, verificando integridade e contratos.
-Não ajusta modelos/domínio, não recalcula previsões e não executa docking.
-O catálogo padrão é `PASTA_PAI_DO_EXPERIMENTO/models`; use `--catalog` para outro local.
-Joblib exige modelos locais confiáveis e a versão de scikit-learn do treinamento.
+Este módulo importa docking já realizado e associa seus scores às previsões
+registradas em um experimento do AG/pipeline. Não executa docking, não ajusta
+modelos/AD e não recalcula previsões. Um score observado por docking tem papel
+distinto do score previsto e do fitness penalizado do AG.
 
-## Entrada estruturada
+## Execução pelo menu e pela CLI
 
-Uma linha por pose; `sequence` também é aceito no lugar de `peptide`:
+```powershell
+python -m sagapep interactive
+# Opção 6 → Enter (modo simples) → caminho do retorno .tar.gz
+
+python -m sagapep validate-external --files "results/hpepdock/BR_AAL.tar.gz"
+```
+
+O modo simples recebe apenas o arquivo, procura em `results` pastas completas com
+avaliações para todas as sequências/IDs exatos e usa o catálogo `models` ao lado
+do experimento. O nome do pacote não determina o modelo. Com várias correspondências,
+o menu permite escolha/cancelamento; a CLI exige `--experiment`. Nunca se escolhe
+o experimento mais recente por suposição. `--search-root OUTRA_RAIZ` muda a busca na CLI.
+
+O modo avançado do menu permite experimento explícito, um ou vários arquivos,
+protocolo, mapeamento e parâmetros. Mostra resumo e exige confirmação, cancelando
+por padrão. Caminhos Windows com espaços e aspas externas são aceitos. Erros
+permitem corrigir os campos mantendo os demais. O modo simples inicia após indicar
+o retorno compatível; não exige preenchimento de parâmetros opcionais.
+
+```powershell
+python -m sagapep validate-external --experiment results/modular/optimization_ID --files jobA.tar.gz jobB.tar.gz --protocol protocolo_verificado.json --expected-poses 100
+python -m sagapep validate-external --experiment PASTA_DO_AG --files docking.csv --mapping mapa.csv --catalog OUTRO_CATALOGO --output results/external_validations --k 10
+```
+
+Não misture receptores, protocolos ou campanhas sobrepostas na mesma chamada.
+Todos os arquivos devem corresponder ao mesmo experimento. Repetições de docking
+da mesma sequência devem ser validadas separadamente; não são agregadas ou deduplicadas.
+
+## Requisitos do experimento
+
+São lidos `experiment.json`, `selected_surrogates.csv`, `ga_evaluations.csv`,
+`ga_history.csv`, `applicability_domain.csv` e bundles do catálogo. O Top 10 salvo,
+quando disponível, é usado para informar sobreposição e tem seu hash registrado.
+A descoberta exclui pastas incompletas/ilegíveis ou com IDs inconsistentes;
+`--experiment` permite obter o diagnóstico detalhado do backend.
+
+O catálogo verifica integridade, atributos, metadados e a versão de scikit-learn.
+Use apenas bundles locais confiáveis. A associação não substitui a documentação
+da preparação do receptor ou da seleção dos peptídeos submetidos.
+
+## Pacotes nativos HPEPDOCK
+
+São aceitos `.tar.gz`, downloads como `.tar(1).gz` e `.out` de cinco colunas sem
+cabeçalho. Cada registro contém ID numérico positivo, rank, ligante PDB, score e
+sequência explícita, por exemplo:
+
+```text
+1 1 peptide_1.pdb -242.056 PYRYFRYFPF
+1 2 peptide_1.pdb -237.500 PYRYFRYFPF
+2 1 peptide_2.pdb -251.078 PYRYFRYFGF
+2 2 peptide_2.pdb -240.000 PYRYFRYFGF
+```
+
+IDs, ligantes e sequências devem ser consistentes; ranks são contíguos de 1 até
+o total observado, no máximo 100. O importador prioriza `hpepdock_all.out` e compara
+cópias redundantes no mesmo job por conteúdo semântico. Divergências interrompem
+a importação. Estruturas PDB, FASTA e outros membros ignorados ficam na auditoria;
+não são contados como novos scores nem avaliados estruturalmente.
+
+O pacote de referência [BR_AAL.tar.gz](../examples/hpepdock/BR_AAL.tar.gz) contém
+10 sequências e 1.000 poses. Sua inclusão é intencional para integração; origem,
+hash e restrições de uso estão no [registro do exemplo](../examples/hpepdock/README.md).
+Não se presume que qualquer outro pacote deva conter 100 poses: `--expected-poses`
+é opcional e deve estar entre 1 e 100 quando informado.
+
+O parser registra HPEPDOCK/ITScore e IDs dos jobs. Não infere receptor, preparação,
+versão ou equivalência com o alvo de treino. O arquivo é lido sem extração no disco,
+com limite de 20 MiB por membro, 100 MiB no total e 5.000 membros. Links, caminhos
+inseguros, membros duplicados, arquivos esparsos e gzip malformado são rejeitados.
+
+## CSV e mapeamento de identidade
 
 ```csv
 peptide,rank,docking_score
@@ -19,266 +87,128 @@ GAA,1,-179.4
 GAA,2,-173.6
 ```
 
-Sem `rank`, cada sequência deve ter exatamente uma linha e significa rank 1.
-As sequências devem ser exatas, em maiúsculas, sem normalização silenciosa.
-Não há arredondamento, média entre repetições de docking nem deduplicação silenciosa.
-Ranks devem ser inteiros contíguos desde 1, até 100. Duplicatas `(peptide,rank)`,
-scores ausentes/não finitos, arquivos ausentes e sequências sem avaliação no AG
-interrompem a importação antes de criar a pasta de validação.
+`sequence` é alias de `peptide`. Sem rank, cada sequência deve aparecer uma vez e
+representa rank 1. Sequências são canônicas, maiúsculas e exatas; não há normalização,
+arredondamento nem média entre campanhas. Scores precisam ser finitos. Duplicatas
+`(peptide,rank)`, lacunas e contagens incompatíveis interrompem antes da saída.
 
 Campos opcionais: `model_id`, `experiment_id`, `method`, `scoring_function` e
-`expected_poses`. Sem `model_id`, um docking é associado a cada modelo que avaliou
-a sequência. Com ID, restringe-se àquele modelo e exige-se correspondência exata.
-Uma sequência pode aparecer uma vez por modelo na avaliação, mas suas poses ficam
-em uma tabela separada sem multiplicação por modelo; `matched_model_ids` registra
-as associações. Campos de proveniência/escopo devem coincidir entre poses.
-Não misture campanhas, receptores ou protocolos diferentes na mesma validação.
+`expected_poses`. Sem model_id, o docking é associado a todos os modelos que
+avaliaram a sequência; com ID, restringe-se ao modelo indicado e exige-se avaliação
+correspondente. A mesma pose não é multiplicada na tabela de poses.
 
-Use `--expected-poses 100` se foram solicitadas 100 poses: qualquer divergência
-gera erro. É possível declarar `expected_poses` por peptídeo no CSV/mapeamento.
-Sem contagem esperada, menos de 100 poses gera aviso; não se presume perda de dados
-apenas porque o servidor permite entregar um número menor de poses.
-
-Para IDs externos, forneça `peptide_id,rank,docking_score` e `--mapping mapa.csv`:
+Um CSV pode usar `peptide_id` com mapeamento explícito:
 
 ```csv
-peptide_id,peptide
-job_001,AAG
-job_002,GAA
+peptide_id,peptide,model_id,experiment_id,expected_poses
+p1,AAG,MODEL_ID,EXPERIMENT_ID,2
 ```
 
-## Saídas originais e mapeamento
+O mapeamento deve ter correspondência única. Sequência e campos de escopo presentes
+nos dois arquivos devem coincidir; model_id, experiment_id e expected_poses são
+herdados quando omitidos no CSV de poses. Campos de escopo não são inferidos dos
+nomes dos arquivos. O mapeamento por fonte é apropriado a uma sequência por fonte;
+não atribui um modelo a um pacote nativo com vários peptídeos automaticamente.
 
-### Pacote nativo HPEPDOCK — desde v0.4.0
+Para `.out` bruto, aceita-se somente tabela rotulada `rank score` ou
+`rank docking_score`, com mapeamento por `source`. Um PDB bruto exige um único
+`REMARK DOCKING SCORE` e rank explícito no arquivo ou mapeamento. Coordenadas
+isoladas não identificam sequência pontuada, score ou função. Para layouts
+desconhecidos, forneça CSV auditado; não são aceitos todos os formatos de servidores.
 
-O arquivo real de referência é `examples/hpepdock/BR_AAL.tar.gz`. Não é necessário
-extrair, converter para CSV ou informar mapeamento quando a sequência está explícita:
+## Comparabilidade com o treinamento
 
-```text
-6ad6b2794b3d6/
-  hpepdock_all.out
-  hpepdock_6ad6b2794b3d6.out
-  hpepdock_all.fasta
-  hpepdock_all.pdb
-  rec_6ad6b2794b3d6.pdb
-  model_1.pdb ... model_100.pdb
-```
-
-O `.out` é reconhecido automaticamente pelas cinco colunas sem cabeçalho, separadas
-por espaços/tabulações:
-
-```text
-1  1  peptide_1.pdb  -242.056  PYRYFRYFPF
-1  2  peptide_1.pdb  -239.555  PYRYFRYFPF
-1  3  peptide_1.pdb  -237.054  PYRYFRYFPF
-```
-
-| Coluna | Destino e significado |
-| --- | --- |
-| 1 | `hpepdock_peptide_id`: ID numérico positivo dentro do job. |
-| 2 | `rank`: posição da pose daquele peptídeo, de 1 a 100. |
-| 3 | `ligand_file`: nome original do ligante. Quando `peptide_N.pdb`, N deve coincidir com o ID. |
-| 4 | `docking_score`: ITScore observado neste formato HPEPDOCK. |
-| 5 | `peptide`: sequência canônica explícita, comparada exatamente aos registros do AG. |
-
-São preservados `job_id` (pasta do job), fonte do `.out`, `method=HPEPDOCK` e
-`scoring_function=ITScore`. Não são inferidos receptor, preparação, versão do
-servidor, parâmetros experimentais, `model_id` nem identidade a partir de `BR_AAL`.
-No `.out` avulso, a pasta de origem é registrada como contexto do job.
-
-`hpepdock_all.out` tem prioridade dentro de cada pasta/job. Outros `.out` nativos
-na mesma pasta devem conter os mesmos IDs, sequências, ligantes, ranks e scores;
-espaçamento e ordem das linhas podem variar. Divergência relevante, inclusive
-truncamento de uma das cópias, gera erro; não se escolhe silenciosamente uma delas.
-Uma única tabela por job entra no processamento. Sem `hpepdock_all.out`, outra
-tabela nativa válida é suficiente.
-
-Arquivos PDB/FASTA e demais membros não usados nos scores ficam identificados em
-`external_validation.json`, na lista `import_audit`, junto com arquivos redundantes,
-fontes usadas e contagens de jobs/peptídeos/poses. Os PDBs de poses não identificam
-dez novos peptídeos nem geram avaliações extras. A estrutura não é avaliada.
-
-```powershell
-python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "examples/hpepdock/BR_AAL.tar.gz" --expected-poses 100
-python -m sagapep validate-external --experiment CAMINHO_DO_EXPERIMENTO --files "jobA.tar.gz" "jobB.tar.gz" --expected-poses 100 --protocol protocolo_verificado.json
-```
-
-Também se aceita o nome de download `BR_AAL.tar(1).gz`. A leitura ocorre em memória,
-sem extração arbitrária. Limites continuam em 20 MiB por arquivo, 100 MiB de conteúdo
-e 5.000 membros por pacote; links, caminhos inseguros, membros duplicados, arquivos
-esparsos, gzip inválido/truncado e limites excedidos são rejeitados.
-
-IDs, ligantes e sequências devem ser consistentes dentro de cada job, inclusive
-entre pacotes que declaram a mesma pasta/job. Ranks devem ser únicos e contíguos
-desde 1. `--expected-poses 100` exige 100 por sequência. Não se exige monotonicidade
-dos scores: o score de rank 1 permanece a referência mesmo se outro rank for menor.
-
-Vários pacotes de jobs com sequências distintas são aceitos. Se dois jobs/arquivos
-repetirem a mesma sequência/rank, a validação é recusada mesmo com scores iguais;
-campanhas sobrepostas devem ser validadas separadamente. Essa política conserva o
-contrato de uma observação de docking por sequência, sem médias entre campanhas,
-sem escolher arbitrariamente um job e sem alterar métricas ou contar réplicas como
-observações independentes. Correspondências ausentes com o AG continuam gerando erro.
-
-### Formatos anteriores preservados
-
-Os formatos da v0.3.0 continuam disponíveis; tabelas sem identidade explícita
-exigem mapeamento. Formatos desconhecidos exigem exportação auditada para CSV;
-números arbitrários de um arquivo não são tratados automaticamente como scores.
-
-- `.out`: cabeçalho explícito `rank score` ou `rank docking_score`, seguido de
-  duas colunas rank/score, separadas por espaços ou vírgulas. Comentários `#`
-  após o cabeçalho são permitidos.
-- `.pdb`: uma linha `REMARK DOCKING SCORE -180.2` e uma linha `REMARK RANK 1`.
-  O rank também pode vir do mapeamento se ausente. Arquivos de coordenadas sem
-  score explícito não fornecem score inferido nem identidade por nome/cadeia.
-- `.tar.gz` sem tabela nativa: mantém os formatos anteriores e CSV, inclusive
-  mapeamento para OUT/PDB. Se não houver fonte interpretável nem identidade/score
-  explícitos, é produzido erro explicativo. Não se inferem scores das coordenadas.
-
-Arquivos brutos sem sequência explícita exigem mapeamento `source,peptide`, com caminho absoluto exato.
-Membros de pacote usam `CAMINHO_ABSOLUTO_DO_PACOTE!caminho/interno.out`:
-
-```csv
-source,peptide,expected_poses
-C:\docking\job1.out,AAG,100
-C:\docking\job2.tar.gz!job/poses.out,GAA,100
-```
-
-Esse mapeamento é uma declaração de identidade fornecida pelo responsável,
-comparada com as sequências exatas registradas no AG. O programa não certifica
-que uma estrutura corresponda fisicamente ao peptídeo declarado.
-
-```powershell
-python -m sagapep validate-external --experiment results/modular/optimization_ID --files C:\docking\job1.out C:\docking\job2.tar.gz --mapping mapa.csv --protocol protocolo_verificado.json --output results/external_validations
-```
-
-## Compatibilidade do alvo e proveniência
-
-O nome `best_docking_score` não comprova equivalência de método, receptor, função
-de pontuação ou referência. Para calcular erros e comparações, forneça `--protocol`
-com JSON cuja declaração foi verificada por quem produziu o docking:
+O nome `best_docking_score` não comprova equivalência. Para habilitar as métricas
+comparativas, o responsável deve documentar o protocolo em JSON:
 
 ```json
 {
-  "method": "HPEPDOCK",
-  "scoring_function": "ITScore",
+  "comparable_to_training": true,
+  "reference_definition": "rank1",
   "target_column": "best_docking_score",
   "objective": "minimize",
-  "reference_definition": "rank1",
-  "comparable_to_training": true,
-  "comparability_evidence": "IDENTIFICAR receptor, preparação, versão, função e comprovação de que o alvo de treino usa rank 1"
+  "method": "HPEPDOCK",
+  "scoring_function": "ITScore",
+  "comparability_evidence": "DOCUMENTAR receptor, preparação, versão, função e comprovação de que o alvo original corresponde à pose rank 1"
 }
 ```
 
-O campo de evidência deve ser substituído por informações reais verificadas.
-O exemplo de método/função corresponde ao formato nativo suportado; para outros
-formatos, informe os valores confirmados na execução. É permitido
-acrescentar campos como receptor, job ID, data e versão. O JSON completo e seus
-hashes ficam preservados no manifesto. Não se atribui automaticamente uma função
-de pontuação a formatos desconhecidos do HPEPDOCK. Reconhecer o ITScore do formato
-nativo não declara equivalência com o alvo do treinamento. Sem os campos explícitos e compatíveis
-com o modelo, os scores são importados, mas as métricas dependentes de
-comparabilidade ficam NaN. Divergências entre método/função no CSV e no protocolo
-geram erro. A declaração documentada não substitui auditoria metodológica humana.
+Esse exemplo é um esquema, não uma declaração pronta de compatibilidade. O software
+confere campos, alvo, objetivo e método/função presentes nos scores; não certifica
+o protocolo experimental. Campos adicionais de receptor, data e versão são preservados.
 
-O [artigo primário do HPEPDOCK](https://doi.org/10.1093/nar/gky357) descreve
-modelos ranqueados e disponibilização de múltiplas poses; não estabelece sozinho
-a definição do alvo armazenado neste dataset nem valida o formato de toda versão
-do servidor. O importador conserva a proveniência específica fornecida.
+Sem comprovação, a importação continua: scores, previsões registradas, domínio,
+associações e gráficos descritivos são gerados. RMSE, erros, correlações e melhoria
+frente ao treino ficam indefinidos, identificados por `protocol_required`. Isso
+não significa falha de importação. Nenhuma evidência é preenchida automaticamente.
 
-## Estatísticas e métricas
+## Referência e métricas
 
-O score de referência é o da pose de **rank 1**, sem trocar automaticamente pelo
-mínimo/máximo numérico nem pela média das 100 poses. A tabela de peptídeos registra
-quantidade de poses, melhor/pior score segundo o objetivo, média, desvio padrão
-amostral (ddof=1), médias dos 5/10 melhores scores e rank1 menos essas médias.
-Top5/top10 ficam NaN com poses insuficientes; desvio padrão fica NaN com uma pose.
+A observação principal é sempre o score da pose de **rank 1**, inclusive se outra
+pose tiver score numericamente mais favorável. Não é a média nem o mínimo escolhido
+posteriormente. Estatísticas complementares incluem mínimo/máximo conforme objetivo,
+média, desvio amostral (ddof=1), médias dos melhores 5/10 scores e suas diferenças
+para rank 1; exigem pelo menos 5/10 poses, respectivamente.
 
-Uma sequência conta uma vez por modelo. Os scores brutos de candidatos rejeitados
-pelo domínio são preservados como `rejected_raw_prediction`; `fitness_used` não
-substitui `predicted_score`. Apenas previsões aceitas e docking comparável entram
-nas métricas/figuras principais. Erros individuais de rejeitados comparáveis
-permanecem disponíveis, identificados, para diagnóstico posterior.
+As métricas principais incluem apenas pares comparáveis e aceitos no AD, uma vez
+por modelo/sequência, mesmo com várias execuções do AG. Scores brutos rejeitados
+continuam marcados como `rejected_raw_prediction`; fitness penalizado não é previsão.
 
-| Campo | Definição/condição |
+| Métrica | Definição/condição |
 | --- | --- |
-| RMSE, MAE | Raiz do erro quadrático médio e erro absoluto médio, nas unidades do score. |
-| Bias | Média de `predicted_score - observed_docking_score`. |
-| R² | `1 - SSE/SST`; exige n≥2 e alvo não constante. Pode ser negativo. |
-| Pearson, Spearman, Kendall | Exigem n≥2 e ambos os vetores não constantes. Sem p-valores ou alegação de significância; n=2 é apenas descritivo. |
-| Selection regret | Minimização: docking do melhor previsto menos melhor docking disponível; maximização: melhor docking menos docking do melhor previsto. |
-| Precision@K | Proporção relevante nos K melhores previstos; exige n≥K e `--relevance-threshold` finito. Relevante: docking ≤ limiar (min) ou ≥ limiar (max). |
-| Proporção melhor que treino | Fração com docking estritamente melhor que o melhor alvo observado no bundle, no sentido do objetivo. |
-| RMSE externo/CV | Diferença e razão descritivas; razão indefinida se RMSE de CV ausente ou zero. |
+| RMSE e MAE | Raiz da média dos erros quadráticos e média dos erros absolutos. |
+| Bias / signed_error | Previsto − docking; positivo indica previsão numericamente maior. |
+| R² | 1 − soma dos erros quadráticos / soma dos desvios observados quadráticos; exige n≥2 e observado variável. |
+| Pearson, Spearman, Kendall | Exigem n≥2 e dois vetores não constantes; n=2 tem uso apenas descritivo. |
+| Selection regret | Diferença orientada ao objetivo entre o docking do melhor previsto e o melhor docking disponível no subconjunto elegível; zero é melhor. Empates previstos são resolvidos pela sequência. |
+| Precision@K | Proporção relevante entre os K melhores previstos; exige n≥K e limiar explícito. Relevante é docking ≤ limiar na minimização ou ≥ na maximização. |
+| Comparação com CV | Diferença e razão entre RMSE externo e CV, somente quando definidos; não estimam isoladamente generalização. |
+| Melhor que o treino | Proporção de pares elegíveis com docking melhor que o melhor alvo observado do treino, no sentido do objetivo. |
 
-Empates previstos usam sequência em ordem lexicográfica para seleção e regret;
-correlações/figura de ranks tratam empates com as definições estatísticas usuais.
-Não se completa Precision@K com K menor que o solicitado. NaN e explicações em
-`undefined_metrics` substituem métricas indefinidas, nunca zeros artificiais.
-Regret e Precision@K se referem somente ao subconjunto com docking e elegível
-de cada modelo; não conhecem o ótimo entre candidatos ainda não avaliados.
+K padrão é 10; o limiar de relevância fica não especificado. NaN significa métrica
+indefinida, nunca zero artificial. Associações Spearman entre erro absoluto e
+comprimento/distância/percentil/previsão/margem são exploratórias: exigem n≥3 e
+vetores não constantes. Não autorizam inferência causal.
 
-## Domínio, gerações e limites científicos
+## Artefatos de saída
 
-Os CSVs conservam representação, algoritmo, IDs de modelo/treinamento/experimento,
-fingerprint, comprimento, distância, percentil empírico [0,1], limiar, margem até
-o domínio, score previsto e execuções. Associações de erro absoluto com esses
-campos são Spearman exploratório (n≥3 e vetores não constantes).
+Cada chamada cria `external_validation_<UTC>_<ID>/`, fora dos artefatos originais:
 
-`ga_history.csv` permite localizar gerações nas quais uma sequência era a melhor,
-registradas como `run_generation_as_best`. Isso não identifica sua primeira
-avaliação. O atual `ga_evaluations.csv` registra uma avaliação por sequência e
-execução, sem geração individual. `first_recorded_generation` só é preenchida
-se esse campo existir na fonte, sem reconstruções por suposição.
+| Arquivo | Conteúdo |
+| --- | --- |
+| `external_validation_peptides.csv` | Um par modelo/sequência: previsão, docking rank 1, domínio, erros, execuções e evidência de associação. |
+| `external_validation_poses.csv` | Poses sem multiplicação por modelo; `matched_model_ids` conserva as correspondências. |
+| `external_validation_metrics.csv` | Todos os modelos, contagens, métricas, status e razões de indefinição. |
+| `external_validation_jobs.csv` | Fontes, poses, peptídeos, intervalo rank 1 e sobreposição com Top 10. |
+| `external_validation.json` | Experimento, parâmetros, protocolo, versões, hashes, avisos, contagens e `import_audit`. |
+| `external_validation_report.md` | Tabelas dos modelos com docking, interpretação, limites e figuras. |
+| `figures/` | Previsão/docking, resíduos, ranks e erro/distância quando comparáveis e suficientes; sem protocolo, gráficos somente de scores rank 1 por fonte (até 20 sequências). |
 
-Docking apenas do Top 10 permite medir erro nos selecionados; não permite concluir
-degradação temporal. Mesmo cobertura parcial fora do Top 10 exige um desenho de
-avaliação distribuído ao longo da evolução. RMSE externo de amostras selecionadas
-pelo AG não é uma estimativa em amostra aleatória independente; diferença frente
-à CV pode refletir seleção e distribuição distintas. Repetições do mesmo peptídeo
-em gerações/execuções não são novas observações independentes de docking.
+`n_docked` conta pares associados; `n_in_domain` conta os aceitos no AD; `n` conta
+os elegíveis comparáveis. `validation_status` distingue `no_matching_docking`,
+`protocol_required`, `outside_domain` e `comparable`. `association_basis` informa
+ID explícito ou sequência registrada; `matched_model_count` sinaliza múltiplas
+associações. `is_top10_candidate` refere-se ao Top 10 salvo, não ao rank de pose.
+Quando o Top 10 não está disponível, esse campo fica vazio e a sobreposição é
+identificada como indisponível; não se presume ausência do candidato.
 
-Os scores não são energia livre experimental em kcal/mol. Coordenadas são evidência
-estrutural a examinar, não comprovação de atividade. Nenhum resultado autoriza
-atribuir afinidade experimental, eficácia ou atividade biológica aos candidatos.
+`run_generation_as_best` registra gerações como melhor indivíduo; não é a primeira
+avaliação. Os registros atuais não fornecem geração de cada avaliação;
+`first_recorded_generation` só é preenchida quando a fonte contém `generation`.
 
-## Saída independente
+## Limites científicos e evidências
 
-Cada chamada cria `external_validation_<UTC>_<ID>/` com:
+Sobreposição com Top 10, mesmo integral, não certifica origem da submissão. Docking
+dos melhores selecionados é uma avaliação parcial e não aleatória. Para investigar
+degradação ao longo da evolução, é necessária amostragem temporal e proveniência
+apropriadas. Repetições do AG não criam novas observações independentes de docking.
 
-- `external_validation_peptides.csv`: um par modelo/sequência por linha.
-- `external_validation_poses.csv`: uma pose por sequência/rank, sem replicação por modelo.
-- `external_validation_metrics.csv`: métricas e condições de indefinição por modelo.
-- `external_validation_report.md`: análise, limites, tabelas e links de figuras.
-- `external_validation.json`: parâmetros, protocolo, avisos e hashes das fontes/modelos.
-- O manifesto também contém `import_audit`: fontes interpretadas, redundâncias,
-  membros ignorados e contagens de peptídeos/poses, sem mudar o cálculo de métricas.
-- `figures/`: previsão/docking, resíduos, ranks e erro/distância, quando suficientes.
+ITScore não é energia livre experimental em kcal/mol. Estruturas importadas não
+são avaliadas quanto à qualidade. Nenhum resultado demonstra atividade biológica,
+afinidade experimental ou eficácia. A seleção final requer análise estrutural e
+validação científica apropriadas.
 
-Saídas dentro das pastas originais de experimento, modelos, treino ou dataset são
-recusadas. As fontes não são alteradas. Use uma pasta separada, como
-`results/external_validations`, para preservar comparações futuras.
-
-## Validação do suporte nativo — v0.4.0
-
-Comando: `python -m unittest discover -s tests -v` — **51 testes aprovados**,
-incluindo os 41 testes da baseline. O pacote real foi validado em
-`tests/test_hpepdock_import.py`: 10 sequências, 1.000 poses, ranks de 1 a 100 e
-scores de rank 1 `PYRYFRYFPF=-242.056` e `PYRYFRYFGF=-251.078`.
-
-A conversão para CSV foi feita independentemente do parser nativo; scores,
-estatísticas e métricas coincidiram exatamente. A integração gera os três CSVs,
-manifesto, relatório e quatro figuras, bloqueando ajuste de modelos/domínio e
-novo cálculo de previsão. Os hashes das fontes permanecem iguais. As previsões
-dessa integração são fixtures sintéticas: o teste não estima a qualidade real de
-um surrogate nem comprova comparabilidade entre o pacote e o treino original.
-
-Fixtures pequenas cobrem inversões de score, cópias redundantes, ausência do
-`hpepdock_all.out`, múltiplos jobs, IDs/ligantes/sequências divergentes, ranks
-ausentes/duplicados, scores inválidos, truncamento e pacotes malformados/inseguros.
-Os formatos CSV, OUT com cabeçalho e PDB mapeado da v0.3.0 continuam testados.
-
-Treinamento, surrogates, descritores, AG, domínio e implementação das métricas
-permanecem iguais aos de `v0.3.0`. A integração só acrescenta `import_audit` ao
-manifesto já existente; as três versões declaradas passam conjuntamente a 0.4.0.
+Testes e limites executados estão em [validation.md](validation.md). O
+[diagnóstico de 21/10/2026](hpepdock_diagnostico_2026-10-21.md) documenta os sete
+retornos locais; o [registro da v0.4.0](history/validation_hpepdock_v0.4.0.md)
+preserva a validação histórica do importador nativo.

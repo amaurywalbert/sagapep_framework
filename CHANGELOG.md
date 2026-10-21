@@ -2,6 +2,48 @@
 
 Cada versão publicada corresponde a uma tag Git imutável e uma release no GitHub.
 
+## Unreleased
+
+## 0.5.0 — 2026-10-21
+
+Consolidação da SAGAPEP Static Baseline, a partir de v0.4.0, pelo PR #6.
+A versão do pacote, da CLI e dos novos metadados é 0.5.0.
+As tags e releases anteriores são preservadas.
+
+- Integra validação externa ao menu (opção 6), com modo simples por retorno
+  HPEPDOCK, descoberta por sequências/IDs exatos e escolha explícita em ambiguidades.
+  CLI aceita `--files` sem experimento e `--search-root`; mantém modo avançado,
+  múltiplos arquivos, protocolo, resumo, confirmação e correção de erros.
+- Amplia AG com catálogo (opção 4): seleção 2+2, IDs normalizados ou todos do
+  treinamento compatível mais recente via `--all-trained`, com preview e confirmação.
+- Relatórios externos mostram scores, previsões congeladas, domínio, fontes,
+  sobreposição com Top 10, associações múltiplas e gráficos descritivos sem protocolo.
+  Métricas comparativas continuam condicionadas à comprovação de comparabilidade.
+- Identifica métricas pendentes por status e Top 10 ausente como indisponível;
+  aplica escopo e contagem declarados no mapeamento CSV, rejeitando conflitos.
+- Corrige índices inválidos, aspas de caminhos, navegação/mensagens e diagnóstico
+  de JSON não-objeto; reutiliza constantes existentes em vez de duplicar definições.
+- Preserva literais canônicos NA/NaN nos dados/cache. Somente fontes afetadas
+  recebem revisão 2 de limpeza; a base UESB conserva sua identidade anterior.
+- Explicita previsão bruta, fitness e domínio na população final com colunas
+  adicionais, mantendo os valores e nomes históricos para compatibilidade.
+- Corrige sobreposição de cabeçalhos nas figuras com vários modelos, sem mudar
+  os dados plotados ou resultados numéricos.
+- Vetoriza a conferência entre execuções, restringe agrupamentos aos pares
+  associados e calcula hashes em blocos, preservando os valores científicos.
+- Reorganiza README e documentos por finalidade; preserva registros anteriores
+  em docs/history e diferencia testes, smoke tests e evidências científicas.
+- Acrescenta comparação reproduzível com v0.4.0 e CI em Linux/Windows Python 3.11.
+  Dados versionados, descritores, modelos, defaults, operadores, AD, seeds,
+  rankings por sequência exata e fórmulas das métricas permanecem preservados.
+
+Evidências e limites: [relatório de consolidação](docs/consolidation.md) e
+[registro de validação](docs/validation.md). A grade experimental integral e novo
+docking não foram executados nesta revisão. A auditoria anterior dos sete retornos
+permanece identificada como registro histórico, sem declarar repetição nesta etapa.
+Validação local: 85 testes aprovados, 11 tabelas/previsões equivalentes à v0.4.0
+no ensaio reduzido, smoke quick/alternativo e CLI concluídos, links/diff conferidos.
+
 ## 0.4.0 — 2026-10-20
 
 Suporte nativo aos pacotes de resultados do HPEPDOCK, mantendo os cálculos e

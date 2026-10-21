@@ -52,8 +52,8 @@ class DomainConstrainedPredictor:
     """Use surrogate predictions only inside the observed descriptor domain.
 
     Outside the domain, an intentionally poor fitness prevents the GA from
-    optimizing a numerical extrapolation.  The raw prediction is retained only
-    for candidates that pass the same domain test.
+    optimizing a numerical extrapolation. ``assess`` also returns the raw scores
+    for auditing; callers must keep the domain decision separate from fitness.
     """
 
     def __init__(
