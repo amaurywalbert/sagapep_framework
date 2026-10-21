@@ -118,6 +118,23 @@ da busca nem atualiza modelos/AD. Fingerprints e campanhas limitam reutilizaçã
 comparabilidade com treinamento continua exigindo evidência documentada.
 Esquema e operações: [docking_repository.md](docking_repository.md).
 
+### Camada de interação
+
+`interactive.py` preserva os adaptadores e seletores históricos. A navegação,
+ajuda e formulários reutilizáveis ficam em `interactive_context.py`; os fluxos
+de módulos/validação em `interactive_workflows.py` e os de gerenciamento SQLite
+em `interactive_docking.py`. Consultas auxiliares são somente leitura; escritas
+e processamento continuam encaminhados à CLI existente. Protocolos cadastrados
+são materializados integralmente em JSON temporário somente durante a chamada
+confirmada. A prévia de modelos usa o preparador existente em pasta temporária,
+sem criar cache persistente em cancelamentos. Identidade e seleção continuam no
+preparador e no catálogo, sem duplicar suas regras no menu.
+
+Seletores exibem experimentos, protocolos, submissões e avaliações antes de IDs;
+nenhuma ambiguidade científica é resolvida por data ou score. A prévia de cobertura
+SQLite consulta `reference`; a validação definitiva continua no módulo 4. Navegação
+e matriz de cobertura: [interactive.md](interactive.md).
+
 ## Configuração, execução e compatibilidade
 
 JSON fornece a configuração base; flags explícitas da CLI a sobrescrevem. Comandos

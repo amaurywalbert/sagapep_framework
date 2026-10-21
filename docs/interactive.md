@@ -1,0 +1,191 @@
+# Menu interativo: navegação e revisão de usabilidade
+
+Execute `python -m sagapep interactive`. A CLI continua disponível integralmente
+para automação; o menu apresenta escolhas e encaminha às mesmas operações.
+Esta revisão é desenvolvimento em `codex/docking-registry`, com versão 0.5.0 e
+alterações em Unreleased. Não publica versão nem altera a baseline científica.
+
+## Diagnóstico e cobertura das operações
+
+A inspeção inicial encontrou validação SQLite em dois lugares (6 → 3 e 7 → 5),
+encerramento do Python após tarefas, ausência de saída principal explícita,
+IDs solicitados antes de mostrar registros, consulta extensa em JSON, parâmetros
+avançados sempre solicitados no fluxo por arquivos e importação/SQLite com opções
+relevantes da CLI inacessíveis. O rótulo “Atualizar estado” escondia registro de
+envios e escolha de referência; a inicialização não tinha entrada no menu.
+
+A matriz abaixo registra o diagnóstico usado na implementação. Banco padrão:
+`storage/docking_registry.sqlite`; operações SQLite aceitam outro caminho.
+
+| Operação / CLI | Caminho anterior → atual | Dados indispensáveis | Opcionais relevantes e descoberta | Ajuste |
+| --- | --- | --- | --- | --- |
+| Pipeline / `pipeline` | 1 → 1 | CSV, colunas, objetivo, modelos e descritores | Defaults da biblioteca; AG, runs/seed; saída e JSON base/CV/hiperparâmetros em etapa avançada | Resumo e confirmação; todos os modelos escolhidos pelo usuário, como no pipeline personalizado anterior. |
+| Preparação / `prepare` | 2 → 2 | CSV e colunas | Dataset preparado, representações, saída/JSON base | Confirma antes de gravar cache. |
+| Treinamento / `train` | 3 → 3 | Dados, algoritmos e representações | Preparado, saída, JSON base, CV, fração de teste, hiperparâmetros, seed | Mantém parâmetros complementares opcionais. |
+| Catálogo / `models` | 4 → 4 | Catálogo | Local padrão; IDs/metadados já persistidos | Exibe modelos antes da seleção. |
+| AG / `ga` | 4 → 4 | Dados e catálogo compatível | 2+2, IDs ou todos; preparado, saída, runs/seed e AG avançado | Prévia usa o catálogo existente e pasta temporária; confirmação antes da busca. |
+| Experimento padrão / `pipeline` | 5 → 5 | Dados e colunas | Defaults reais; saída/JSON base e ajustes explícitos opcionais | Informa processamento e pede confirmação. |
+| Validação rápida / `validate-external --files` | 6 → 1 mantido | Retorno HPEPDOCK | Descoberta por sequências exatas e seleção explícita em ambiguidades | Exibe experimento e limite descritivo antes de confirmar. |
+| Validação avançada / `validate-external --files` | 6 → 2 mantido | Experimento e arquivos | Mapeamento, protocolo, catálogo, poses, K, limiar e saída | Etapa avançada opcional; correção de um campo preserva os outros. |
+| Validação SQLite / `validate-external --database` | 6 → 3 e 7 → 5 → somente 6 → 3 | Banco, experimento e protocolo | Experimentos/protocolos listados; catálogo, poses, K, limiar e saída opcionais | Mostra cobertura e revisão antes de confirmar; remove duplicação. |
+| Consulta / `docking-info` | 7 → 1 mantido | Banco existente | Sequência, alvo, protocolo, estado e exportação da consulta | Resumo legível primeiro; detalhes/proveniência são escolha explícita. |
+| Importação / `docking-import` | 7 → 2 mantido | Arquivos, banco e protocolo | Protocolos cadastrados/JSON; mapeamento e poses esperadas | Quantidade de arquivos, idempotência e confirmação antes de escrever. |
+| Planejamento / `docking-plan` | 7 → 3 mantido | Experimento e protocolo; caminho do banco | Seleção por número/caminho, saída | Exibe contagens e FASTA; nunca registra envio. |
+| Registro / `docking-submit` | Oculto em 7 → 4 → 7 → 4 próprio | Sequências ou Top 10, protocolo, PLANNED/SUBMITTED, justificativa | Experimento preserva proveniência; subset explícito e job opcional | Separa registrar de atualizar; explica envio manual. |
+| Atualização / `docking-status` | Agrupada em 7 → 4 → 7 → 5 | Submissão, estado e justificativa | Lista sequência, alvo, job, estado e data; job opcional | Mostra registro atual e mudança; COMPLETED continua condicionado ao serviço. |
+| Referência / `docking-select-reference` | Oculta em 7 → 4 → 7 → 6 | Par sequência/protocolo, avaliação e justificativa | Exibe todas as avaliações, scores, poses, datas e escolha atual | Sem ID padrão nem escolha por melhor score; mantém histórico. |
+| Backup / `docking-backup` | 7 → 6 → 7 → 7, modo 1 | Banco e destino | Nova pasta exclusiva; API de backup existente | Explica cópia restaurável e confirma destino. |
+| Exportação / `docking-export` | 7 → 6 → 7 → 7, modo 2 | Banco e destino | Tabelas CSV e manifesto existentes | Distingue análise de restauração; não sobrescreve resultados. |
+| Inicialização / `docking-init` | Sem acesso → 7 → 8 | Caminho de destino | Verificação de integridade se já existir | Banco válido é verificado somente leitura; criar/migrar exige confirmação. |
+
+Não há um interpretador genérico de flags no menu. Opções históricas de reprodução
+(`legacy_main`, como `--skip-cv`) continuam na CLI e não ganham uma segunda rota
+interativa. Flags especializadas não expostas, como políticas de limpeza, podem
+ser configuradas em JSON nos módulos que aceitam essa base ou usadas diretamente
+na CLI. O JSON base não substitui os campos escolhidos explicitamente no assistente.
+
+## Estrutura final
+
+```text
+SAGAPEP — Framework de Descoberta de Peptídeos
+1 — Executar pipeline completo
+2 — Preparar dados e descritores
+3 — Treinar modelos surrogate
+4 — Executar AG com modelos treinados
+5 — Experimento padrão
+6 — Validar surrogates (HPEPDOCK, CSV ou SQLite)
+7 — Gerenciar banco de peptídeos e docking
+0 — Sair
+? — Ajuda
+
+6 — Validação externa dos surrogates
+1 — Validar com arquivo HPEPDOCK (modo rápido)
+2 — Validar com arquivos HPEPDOCK/CSV (modo avançado)
+3 — Validar usando o banco SQLite
+0 — Voltar
+? — Ajuda
+
+7 — Banco de peptídeos e docking
+1 — Consultar banco e estatísticas
+2 — Importar resultados HPEPDOCK/CSV
+3 — Planejar novas submissões
+4 — Registrar peptídeos planejados ou enviados
+5 — Consultar e atualizar submissões
+6 — Selecionar avaliação de referência
+7 — Backup e exportação
+8 — Inicializar ou verificar banco
+0 — Voltar
+? — Ajuda
+```
+
+O menu principal reaparece após as tarefas. Enter encerra no principal e retorna
+na tela de modos após uma validação; não repete a operação anterior. Na primeira
+entrada de validação, o modo rápido continua sendo o padrão. `0` volta nas listas
+ou sai no principal; em campos, use `voltar`/`cancelar` para abandonar a operação.
+`sair` encerra de qualquer pergunta. EOF e Ctrl+C encerram sem iniciar nova tarefa.
+Um processamento já confirmado pode ter produzido artefatos ou concluído arquivos
+anteriores: cancelar não desfaz transações já confirmadas pelo serviço.
+
+`?` explica a operação atual, dados, resultado e se há escrita. Confirmações têm
+resposta padrão **não**. Parâmetros avançados só aparecem quando solicitados.
+Após erro da CLI, o resumo permite corrigir um campo sem descartar os demais.
+
+## Escolhas contextuais e cuidados científicos
+
+Experimentos completos são listados nas raízes padrão (`FrameworkConfig.output`
+e `results`), com identificação, data, modelos e pasta. Use um número, caminho
+manual ou `r` para outra raiz. Cópias em `database_snapshot` não são oferecidas
+como experimentos originais. Não há seleção automática pelo experimento mais recente.
+
+Protocolos cadastrados mostram alvo, método, status de verificação, escopo e
+fingerprint. A escolha conserva exatamente o JSON integral armazenado; ele é
+materializado temporariamente durante a chamada à CLI. Também é possível indicar
+um JSON existente. O exemplo `examples/docking_protocol.json` é incompleto e
+precisa de campanha real declarada; a interface não inventa receptor ou evidência.
+
+Submissões e avaliações são mostradas antes de IDs. Selecione a linha pelo número
+ou use `id:ID` para indicar o ID explicitamente. IDs numéricos fora do intervalo de
+linhas também são reconhecidos quando inequívocos; conflitos exigem linha exata.
+Nenhuma operação de escrita usa ID padrão 1. A seleção de referência não ordena
+nem escolhe automaticamente por score favorável.
+
+A prévia SQLite conta sequências únicas do experimento e consulta `reference` no
+serviço existente, sem calcular métricas ou carregar modelos. A CLI valida o
+contrato completo depois da confirmação. Sem comprovação de comparabilidade,
+saídas descritivas continuam possíveis, mas métricas preditivas ficam indefinidas.
+
+## Exemplo de fluxo no terminal
+
+```text
+Operação: 4
+  → informe os dados e o catálogo
+  → consulte modelos; escolha 2+2, IDs ou todos do treinamento compatível
+  → reveja os parâmetros e confirme o AG
+
+Operação: 7 → 3
+  → escolha banco, experimento e protocolo
+  → confirme o planejamento somente leitura
+  → consulte AVAILABLE / SUBMITTED / NEW / OTHER_PROTOCOL / REVIEW_REQUIRED
+  → abra o docking_pending.fasta indicado e faça a submissão manual
+
+Operação: 7 → 4
+  → escolha as sequências e o protocolo
+  → declare SUBMITTED, informe o job e justifique
+  → confirme somente se o envio manual já ocorreu
+
+Operação: 7 → 2
+  → selecione os retornos e o protocolo
+  → use parâmetros avançados somente se necessário
+  → confirme a importação e confira o resumo
+
+Operação: 7 → 1
+  → consulte estatísticas e avaliações
+Operação: 7 → 6
+  → se houver réplicas, compare as avaliações e selecione uma com justificativa
+
+Operação: 6 → 3
+  → escolha banco, experimento e protocolo
+  → confira a cobertura prévia e confirme a validação
+  → consulte relatório e snapshot na nova pasta de saída
+Operação: 0
+```
+
+Detalhes dos serviços, estados e backup: [docking_repository.md](docking_repository.md).
+Contratos científicos e comparabilidade: [external_validation.md](external_validation.md).
+
+## Evidências e limites da revisão
+
+Antes das mudanças: **116 testes aprovados**, em 67,994 s no Windows/Python 3.11,
+registrados em `results/menu-ux-baseline-tests.log`. A branch estava limpa e
+sincronizada com `origin/codex/docking-registry`, no commit `1bfe7e2`.
+
+Execução final: **144 testes executados e aprovados**, em 78,056 s, incluindo
+28 novos testes de usabilidade. Log: `results/menu-ux-full-tests.log`.
+`python -m sagapep --help`, `--version` (SAGAPEP 0.5.0), compilação dos módulos,
+conferência dos links locais dos seis documentos e `git diff --check` concluídos.
+O teste de subprocesso exercita a entrada real de terminal; os demais testes de
+interação usam mocks ou SQLite temporário para evitar novo processamento científico.
+
+Arquivos de interface: `interactive.py`, novos `interactive_context.py`,
+`interactive_workflows.py` e `interactive_docking.py`. Testes atualizados:
+`test_consolidation.py`, `test_docking_repository.py`, `test_external_discovery.py`,
+`test_interactive_catalog.py` e `test_interactive_validation.py`; novos
+`test_interactive_ux.py` e `interactive_test_support.py`. Documentos: README,
+arquitetura, manual do banco, validação externa, este guia e CHANGELOG.
+
+Os roteiros antigos foram atualizados nas expectativas de navegação, confirmação,
+opções avançadas, saída e encaminhamento pela CLI. As verificações numéricas de
+métricas/figuras foram mantidas. A prévia de catálogo usa preparação temporária, com testes
+que exigem remoção da pasta e impedem cache persistente em cancelamentos.
+
+A suíte nova testa subprocesso de terminal real, sete entradas, três modos de
+validação, ausência de duplicação no banco, ajuda, retorno, EOF/Ctrl+C, escolhas
+por número/caminho, protocolos completos, submissões, referências, cancelamentos,
+correção parcial, parâmetros avançados e equivalência CLI/menu com SQLite temporário.
+As comparações exigem igualdade de CSV científicos e hashes das figuras, preservação
+dos modelos e ausência de novas chamadas a treinamento/previsão na validação.
+
+Nenhuma fórmula, regra de protocolo/reuso, transação, esquema, algoritmo ou default
+científico foi alterado. Não houve novo docking nem treinamento científico integral.
+Dados externos às raízes configuradas exigem caminho manual ou outra raiz; o menu
+não tenta descobrir arquivos em todo o computador nem certificar declarações científicas.

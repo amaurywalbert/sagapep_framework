@@ -23,6 +23,7 @@ from sagapep.ga import GAConfig, GeneticAlgorithm
 from sagapep.interactive import main as interactive_main
 from sagapep.registry import ModelBundle
 from test_hpepdock_import import FIXTURE, REFERENCE, package
+from interactive_test_support import terminal_answers
 
 
 def protocol(**changes):
@@ -444,8 +445,8 @@ class DockingInterfaceTests(unittest.TestCase):
             write_json(doc, protocol())
             database, output = root / 'db.sqlite', root / 'output'
             for answer in ('n', 's'):
-                values = ['6', '3', str(database), str(exp), str(doc), str(output), answer]
-                with patch('builtins.input', side_effect=values), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()):
+                values = ['6', '3', str(database), str(exp), str(doc), 's', '', '', '', '', str(output), answer]
+                with patch('builtins.input', side_effect=terminal_answers(values)), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()):
                     interactive_main()
                 if answer == 's':
                     execute.assert_called_once_with(['validate-external', '--experiment', str(exp),
@@ -481,12 +482,12 @@ class DockingInterfaceTests(unittest.TestCase):
             doc = root / 'protocol.json'
             write_json(doc, protocol())
             path = root / 'cancelled.sqlite'
-            answers = ['7', '2', str(path), str(REFERENCE), 'n', str(doc), 'n', '0', '6', '0']
-            with patch('builtins.input', side_effect=answers), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()) as printed:
+            answers = ['7', '2', str(path), str(REFERENCE), 'n', str(doc), 'n', 'n', '0', '0']
+            with patch('builtins.input', side_effect=terminal_answers(answers)), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()) as printed:
                 interactive_main()
             execute.assert_not_called()
             self.assertFalse(path.exists())
-            self.assertIn('7 — Banco de peptídeos e docking', printed.getvalue())
+            self.assertIn('7 — Gerenciar banco de peptídeos e docking', printed.getvalue())
 
 
 if __name__ == '__main__':

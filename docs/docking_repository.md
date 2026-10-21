@@ -220,9 +220,25 @@ Banco operacional, sidecars, logs, saídas e backups ficam fora do Git.
 
 ## Menu e limites
 
-Opção 7 do menu reúne consulta, importação, planejamento, submissões/referências,
-validação, exportação e backup pelos mesmos comandos. Opção 6 mantém arquivos e
-acrescenta modo 3 por SQLite. Cancelamentos não registram envios.
+Opção 7 do menu reúne oito operações, pelos mesmos comandos CLI:
+
+1. Consultar banco e estatísticas.
+2. Importar resultados HPEPDOCK/CSV.
+3. Planejar novas submissões.
+4. Registrar peptídeos planejados ou enviados.
+5. Consultar e atualizar submissões.
+6. Selecionar avaliação de referência.
+7. Backup e exportação.
+8. Inicializar ou verificar banco.
+
+Validação fica exclusivamente em **6 → 3** (SQLite) ou **6 → 1/2** (arquivos).
+O resumo do banco é somente leitura e não cria um banco inexistente. Submissões e
+avaliações são listadas antes da escolha de IDs; não há ID padrão `1` em escritas.
+O protocolo integral cadastrado pode ser escolhido sem redigitação; a interface
+não acrescenta evidências de comparabilidade. Inicializar requer confirmação;
+verificar um banco válido não escreve. Backup e exportação têm descrições e
+destinos separados. Cancelamentos não registram envios. Consulte os
+[exemplos interativos](interactive.md) e as etapas avançadas opcionais.
 
 Resultados armazenados não provam comparabilidade com o alvo original. Não há
 aprendizagem ativa, retreinamento, aquisição adaptativa nem docking automático.

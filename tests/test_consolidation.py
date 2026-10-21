@@ -98,7 +98,7 @@ class InterfaceValidationTests(unittest.TestCase):
 
     def test_invalid_module_can_be_corrected_and_quoted_input_path_reaches_cli(self):
         path = str(ROOT / "folder with spaces/input.csv")
-        with patch("builtins.input", side_effect=["invalid", "2", f'"{path}"', "", "", "", ""]), patch(
+        with patch("builtins.input", side_effect=["invalid", "2", f'"{path}"', "", "", "", "", 'n', 's', '0']), patch(
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
             menu_main()
         self.assertEqual(execute.call_args.args[0][2], path)

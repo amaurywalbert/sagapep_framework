@@ -4,6 +4,16 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Revisa a experiência interativa integral: menu principal persistente, sete opções
+  preservadas, saída explícita, ajuda contextual, cancelamento e correção de campos.
+- Centraliza validação no menu 6 e separa oito operações de gerenciamento no menu 7;
+  apresenta estatísticas, experimentos, protocolos, submissões e avaliações antes
+  das decisões, com confirmações negativas por padrão e parâmetros avançados opcionais.
+- Acrescenta prévia de modelos sem cache persistente e de cobertura SQLite, resumo
+  legível de importação/planejamento e acesso explícito a init/verificação/backup.
+  Não modifica os serviços científicos, regras de reuso, esquema ou transações.
+- Registra diagnóstico, matriz de cobertura e navegação em [interactive.md](docs/interactive.md).
+
 - Acrescenta repositório SQLite de peptídeos, protocolos, jobs, avaliações, poses,
   proveniência e histórico de importações; schema versionado, transações, integridade
   e idempotência por SHA-256 e conteúdo do job, sem ORM ou novas dependências.

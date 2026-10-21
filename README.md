@@ -96,22 +96,25 @@ são opções dos módulos independentes, não do pipeline.
 
 | Opção | Ação |
 | --- | --- |
-| 1 | Pipeline personalizado: modelos, descritores e parâmetros do AG. |
-| 2 | Preparação de CSV. |
-| 3 | Treinamento de modelos surrogate. |
-| 4 | AG com catálogo: seleção automática 2+2, IDs ou todos do treinamento compatível. |
-| 5 | Pipeline com os parâmetros padrão, aplicado à base informada. Pode ser demorado. |
-| 6 | Validação externa: modo simples por arquivo ou configuração avançada. |
-| 7 | Banco de peptídeos e docking: consultar, importar, planejar, registrar envios, validar e fazer backup. |
+| 1 | Executar pipeline completo: modelos, descritores e AG personalizados. |
+| 2 | Preparar dados e descritores. |
+| 3 | Treinar modelos surrogate. |
+| 4 | Executar AG com modelos treinados: seleção 2+2, IDs ou todos do treinamento compatível. |
+| 5 | Experimento padrão, aplicado à base informada. Pode ser demorado. |
+| 6 | Validar surrogates: HPEPDOCK rápido, arquivos avançados ou SQLite. |
+| 7 | Gerenciar banco: consultar, importar, planejar, registrar/atualizar envios, selecionar referências, backup e integridade. |
 
-Na opção 4, o modo “todos” apresenta treinamento, quantidade de modelos e execuções
-antes da confirmação; reutiliza `--all-trained`, sem misturar treinamentos.
-Na opção 6, aceite o modo padrão e informe apenas o retorno `.tar.gz`. Se mais de
-um experimento corresponder às sequências, escolha explicitamente na lista.
-O modo avançado permite vários arquivos, experimento, mapeamento, protocolo e saída.
-As opções originais executam uma operação e encerram; o submenu do banco permite
-operações sucessivas e retorno ao menu principal. Cancelamentos não iniciam o AG/validação.
-O modo simples de validação inicia após a indicação do arquivo compatível.
+Todas as operações retornam ao menu; `0` volta ou sai, `?` mostra ajuda e
+`voltar`/`cancelar` abandona um formulário. `sair`, EOF e Ctrl+C encerram a sessão.
+Enter na tela de retorno não repete a tarefa. Processamento e alterações persistidas
+exigem confirmação, com resposta padrão negativa.
+
+Experimentos, protocolos e registros são apresentados antes da escolha; caminhos
+manuais com espaços continuam aceitos. A opção 4 apresenta os modelos antes do AG.
+Na opção 6, o modo rápido procura correspondências exatas e exige escolha explícita
+se houver ambiguidade. SQLite mostra cobertura prévia; parâmetros técnicos ficam
+em etapas avançadas opcionais. Validação está exclusivamente no menu 6.
+Veja a [navegação e os exemplos de interação](docs/interactive.md).
 
 ## Banco incremental de docking
 
