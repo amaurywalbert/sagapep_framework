@@ -325,6 +325,59 @@ def _interactive_external_validation() -> None:
             break
 
 
+def _catalog_ga_arguments(catalog: Path, data_options: dict) -> list[str] | None:
+    """Delegate selection to the CLI/catalog; only preview the all-trained mode."""
+    print("\nSeleção dos modelos para execução do AG:")
+    print("1 - Seleção automática (2 melhores simples + 2 melhores híbridos)")
+    print("2 - Selecionar modelos por ID")
+    print("3 - Todos os modelos do treinamento compatível")
+    while True:
+        choice = _ask("Escolha", default="1")
+        if choice == "1":
+            return []
+        if choice == "2":
+            while True:
+                raw = _ask("IDs dos modelos separados por vírgula")
+                ids = list(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
+                if ids:
+                    return ["--model-ids", ",".join(ids)]
+                print("Informe pelo menos um ID de modelo.")
+        if choice != "3":
+            print("Escolha 1, 2 ou 3.")
+            continue
+        from .config import DataConfig, FrameworkConfig
+        from .data import prepare_data
+        from .registry import ModelCatalog
+        defaults = FrameworkConfig()
+        try:
+            # Use exactly the preparation contract used by CLI ga, without extracting features.
+            dataset = prepare_data(DataConfig(**data_options), Path(defaults.output) / "datasets", ())
+            selected = ModelCatalog(catalog).select(dataset.fingerprint, default=False)
+            if not selected:
+                raise ValueError("Não há modelos compatíveis selecionados.")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            print(f"Não foi possível selecionar todos os modelos: {error}")
+            continue
+        training_ids = list(dict.fromkeys(str(bundle.metadata["training_id"]) for bundle in selected
+                                         if bundle.metadata.get("training_id")))
+        print("\nResumo da seleção de todos os modelos")
+        print(f"Catálogo: {catalog}")
+        print("Critério: todos os modelos do treinamento compatível mais recente; sem limite por RMSE e sem misturar treinamentos.")
+        print(f"Quantidade efetiva de modelos selecionados: {len(selected)}")
+        print(f"Treinamento: {', '.join(training_ids) if training_ids else 'não disponível'}")
+        print(f"Execuções do AG por modelo: {defaults.runs}")
+        while True:
+            answer = _ask("Executar AG com todos os modelos selecionados? [S/n]").lower()
+            if answer in {"", "s", "sim", "n", "nao", "não"}:
+                break
+            print("Informe s para sim ou n para não.")
+        if answer in {"n", "nao", "não"}:
+            print("Execução do AG cancelada.")
+            return None
+        # Reuse the audited dataset so the CLI checks the same data fingerprint.
+        return ["--all-trained", "--prepared", str(dataset.directory)]
+
+
 def main() -> None:
     print("SAGAPEP - executor interativo de experimentos")
     print("1=Pipeline personalizado, 2=Preparar CSV, 3=Treinar, 4=AG com catálogo, 5=Experimento padrão")
@@ -347,10 +400,12 @@ def main() -> None:
         cli_main(["prepare" if module == "2" else "pipeline", *common])
         return
     if module == "4":
-        catalog = _ask("Catálogo de modelos", default="results/modular/models")
-        cli_main(["models", "--catalog", catalog])
-        ids = _ask("IDs separados por vírgula (vazio = seleção padrão 2+2)")
-        cli_main(["ga", *common, "--catalog", catalog, *(["--model-ids", ids] if ids else [])])
+        catalog = _input_path(_ask("Catálogo de modelos", default="results/modular/models"))
+        cli_main(["models", "--catalog", str(catalog)])
+        selection = _catalog_ga_arguments(catalog, {"path": str(data_path), "sequence_column": sequence_column,
+            "target_column": target_column, "dataset_id": dataset_id, "objective": objective})
+        if selection is not None:
+            cli_main(["ga", *common, "--catalog", str(catalog), *selection])
         return
     models = _select_models()
     descriptor_sets = _select_descriptor_sets()

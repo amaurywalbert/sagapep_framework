@@ -8,6 +8,14 @@ Desenvolvimento em `codex/interactive-validation`, a partir da main v0.4.0.
 Esta etapa mantém a versão 0.4.0; consolidação, merge, tag e release dependem de
 solicitação posterior explícita.
 
+- Amplia a opção 4 (AG com catálogo) com três modos: seleção automática 2+2,
+  IDs explícitos normalizados/sem repetições e todos os modelos do treinamento
+  compatível mais recente via `--all-trained`, sem mistura automática de grupos.
+- No modo “todos”, reutiliza preparação auditada e `ModelCatalog.select(default=False)`
+  para mostrar quantidade efetiva, treinamento, catálogo e execuções por modelo;
+  solicita confirmação e encaminha à CLI a mesma base via `--prepared`, sem IDs.
+- Cancelamento não inicia o AG; entradas inválidas permitem nova escolha. Regras
+  de compatibilidade, algoritmos, configuração científica e opção 6 são preservados.
 - Acrescenta `6 — Validação externa (HPEPDOCK / CSV)` ao menu interativo, mantendo
   as cinco opções anteriores e encaminhando argumentos à CLI existente.
 - Solicita experimento já realizado, um arquivo por vez, protocolo opcional,
@@ -21,8 +29,12 @@ solicitação posterior explícita.
   preservação das opções anteriores; integração verifica igualdade exata de CSVs
   e figuras com a CLI, sem treinamento, novas previsões ou execução do AG/docking.
 - Preserva importador, validação científica, métricas, modelos e artefatos anteriores.
-- Validação local: `python -m unittest discover -s tests -v` — 60 testes aprovados
-  (51 anteriores e 9 novos); equivalência exata entre CSVs/figuras da CLI e do menu.
+- Validação local acumulada: `python -m unittest discover -s tests -v` — 68 testes
+  aprovados (60 anteriores e 8 novos da opção 4). A cobertura verifica os três modos,
+  IDs normalizados, confirmação/cancelamento, seleção efetiva de 50 modelos,
+  exclusão de incompatíveis e ausência de mistura entre treinamentos, usando a
+  seleção existente do catálogo e comparando com a CLI. A equivalência dos CSVs e
+  figuras da opção 6 continua coberta pelos testes anteriores.
 
 ## 0.4.0 — 2026-10-20
 

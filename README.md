@@ -148,6 +148,45 @@ selecionar CSV, colunas, objetivo e representações; parâmetros avançados est
 CLI/JSON. O exemplo alternativo usa **valores sintéticos apenas para demonstração**.
 Ele não mede atividade biológica real.
 
+### Opção 4 — AG com catálogo (Unreleased)
+
+Na branch `codex/interactive-validation`, escolha **4 — AG com catálogo**, informe
+os dados e o catálogo e consulte a listagem de modelos. Em seguida, há três modos:
+
+1. **Seleção automática (padrão):** mantém os dois melhores simples e os dois
+   melhores híbridos, conforme a regra existente do catálogo. Envia `ga` sem
+   `--model-ids` e sem `--all-trained`.
+2. **Selecionar modelos por ID:** exige pelo menos um ID separado por vírgula,
+   remove espaços nas extremidades e repetições, mantendo a ordem. Envia
+   `--model-ids`; a CLI conserva as validações de compatibilidade.
+3. **Todos os modelos do treinamento compatível:** usa `--all-trained`. O catálogo
+   seleciona o treinamento compatível mais recente e todos os seus modelos, sem
+   limitar aos quatro melhores e sem misturar automaticamente treinamentos.
+   Não significa executar todos os arquivos do catálogo independentemente da
+   compatibilidade. Um grupo com 50 modelos elegíveis usa os 50.
+
+O modo 3 mostra catálogo, critério, quantidade efetiva, ID do treinamento e
+execuções do AG por modelo (atualmente 10, obtidas da configuração padrão da CLI).
+A seleção de prévia chama `ModelCatalog.select(default=False)`, sem duplicar
+filtros ou regras de seleção. Após o resumo, confirme em
+`Executar AG com todos os modelos selecionados? [S/n]:` ou cancele sem iniciar o AG.
+
+Para verificar a compatibilidade antes da confirmação, o menu prepara/reutiliza o
+cache auditado dos dados, sem extrair descritores nem treinar modelos. A CLI recebe
+`--prepared` com essa mesma base, além de `--all-trained`, preservando o fingerprint
+conferido na prévia. Cancelar não executa o AG; o cache de dados da prévia pode
+permanecer disponível. Modelos ausentes/incompatíveis ou artefatos inválidos mantêm
+as mensagens do catálogo e permitem escolher novamente o modo de seleção.
+
+Esta melhoria continua **Unreleased**, na mesma branch da opção 6. A versão
+permanece 0.4.0; main, tags e releases não são alteradas nesta etapa. Parâmetros,
+sementes, operadores, domínio, rankings e validação externa permanecem preservados.
+
+Testes: `python -m unittest discover -s tests -v` — 68 aprovados nesta branch.
+Os 8 casos novos de `tests/test_interactive_catalog.py` cobrem os três modos,
+entradas inválidas, cancelamento, grupo compatível mais recente com 50 modelos e
+equivalência com a CLI, usando mocks para não iniciar AG ou treinamento real.
+
 As opções antigas continuam disponíveis:
 
 ```powershell
