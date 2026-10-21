@@ -147,6 +147,8 @@ storage/
 *.sqlite-wal
 *.sqlite-shm
 *.sqlite.bak
+*.protocol-default.json
+*.protocol-default.json.*.tmp
 
 # Spyder project settings
 .spyderproject

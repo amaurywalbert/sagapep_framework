@@ -97,16 +97,44 @@ e `results`), com identificação, data, modelos e pasta. Use um número, caminh
 manual ou `r` para outra raiz. Cópias em `database_snapshot` não são oferecidas
 como experimentos originais. Não há seleção automática pelo experimento mais recente.
 
-Protocolos cadastrados mostram alvo, método, status de verificação, escopo e
-fingerprint. A escolha conserva exatamente o JSON integral armazenado; ele é
-materializado temporariamente durante a chamada à CLI. Também é possível indicar
-um JSON existente. O exemplo `examples/docking_protocol.json` é incompleto e
-precisa de campanha real declarada; a interface não inventa receptor ou evidência.
+Protocolos cadastrados aparecem antes da pergunta, com ID, alvo, método, função
+de pontuação, status de verificação, escopo/campanha e indicação do padrão salvo.
+A lista informa explicitamente quando o banco ainda não tem protocolos. Escolha
+um ID, um JSON existente ou `P`; `L` reapresenta a lista e `?` explica os comandos.
+IDs inexistentes recebem diagnóstico de ID, sem serem tratados como arquivos.
+
+O padrão inicial `P` é HPEPDOCK/ITScore **UNVERIFIED**, sem receptor, alvo,
+configurações ou comparabilidade presumidos. Enter o seleciona nos campos
+obrigatórios. A interface pede a campanha, que pode ficar vazia: sem campanha,
+resultados exigem revisão para reutilização automática. Uma campanha declarada
+mantém somente o reuso permitido pelo serviço no mesmo fingerprint e escopo.
+Use um JSON com os dados reais quando forem conhecidos; o padrão não documenta
+configurações ausentes. Em validação com protocolo opcional (6 → 2), Enter ou `N`
+mantém a ausência de declaração, mesmo havendo padrão salvo.
+
+`D ID`, por exemplo `D 2`, propõe um protocolo cadastrado como padrão daquele
+banco. Após confirmação negativa por padrão, grava apenas uma preferência de
+interface em `<banco>.protocol-default.json`, fora do Git. Nas próximas operações
+obrigatórias, Enter usa esse ID. Não há escolha automática por data, quantidade
+de protocolos ou score. A preferência persiste independentemente da confirmação
+posterior da importação, pois sua gravação tem confirmação própria. Para retornar
+ao padrão inicial, remova somente esse arquivo de preferência com a sessão fechada;
+`P` também pode ser usado em qualquer seleção individual.
+
+O arquivo guarda ID, fingerprint e escopo. Se não corresponder ao banco atual ou
+estiver inválido, a interface avisa e exige escolha explícita, sem trocar de
+protocolo silenciosamente. Selecionar, listar ou cancelar sem confirmar `D ID`
+não cria preferência, banco ou protocolo. A definição armazenada é preservada
+integralmente e materializada em JSON temporário durante a chamada à CLI.
+Nenhuma dessas escolhas acrescenta evidência científica ou modifica o SQLite.
+O exemplo `examples/docking_protocol.json` continua disponível e requer campanha
+real declarada. A CLI continua aceitando `--protocol` explicitamente.
 
 Submissões e avaliações são mostradas antes de IDs. Selecione a linha pelo número
 ou use `id:ID` para indicar o ID explicitamente. IDs numéricos fora do intervalo de
 linhas também são reconhecidos quando inequívocos; conflitos exigem linha exata.
-Nenhuma operação de escrita usa ID padrão 1. A seleção de referência não ordena
+Nenhuma operação de escrita usa ID 1 fixo; um padrão de protocolo cadastrado exige
+escolha e confirmação do usuário. A seleção de referência não ordena
 nem escolhe automaticamente por score favorável.
 
 A prévia SQLite conta sequências únicas do experimento e consulta `reference` no
@@ -203,3 +231,14 @@ conta Windows não pode criar links simbólicos; sem falhas. Esse teste permanec
 disponível para ambientes com a permissão necessária. Log:
 `results/directory-import-full-tests.log` (72,572 s). CLI, versão, compilação e
 `git diff --check` também conferidos. Parser, protocolo e transações não mudaram.
+
+A seleção de protocolos acrescenta 13 regressões em `test_interactive_protocols.py`:
+padrão inicial, lista e IDs, JSON com espaços, confirmação/persistência por banco,
+preferência inválida ou obsoleta, cancelamento, seleção opcional e falha de escrita.
+A importação confirmada pelo padrão conserva UNVERIFIED, REVIEW_REQUIRED sem
+campanha e separação entre campanhas declaradas. A suíte completa executou
+**166 testes em 78,841 s: 165 aprovados e um ignorado** pela falta de privilégio
+Windows para criar links simbólicos, sem falhas. Log:
+`results/protocol-default-full-tests.log`. É validação de software e preservação
+dos contratos existentes; não documenta um novo protocolo experimental nem nova
+evidência de comparabilidade.

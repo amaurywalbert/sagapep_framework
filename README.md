@@ -124,6 +124,15 @@ conservando as associações a todos os modelos. Réplicas exigem escolha explí
 protocolos incompletos ficam restritos à campanha declarada. Copie
 [o exemplo de protocolo](examples/docking_protocol.json) e informe sua campanha.
 
+No menu interativo, a escolha de protocolo já mostra a lista do banco, com ID,
+alvo, método, pontuação, verificação e escopo. **Enter** usa o padrão inicial
+HPEPDOCK/ITScore (`UNVERIFIED`); informe a campanha quando solicitado. Use um ID
+da lista ou um JSON existente para outro protocolo. `D ID` (ex.: `D 2`) permite
+salvar, após confirmação, um protocolo cadastrado como padrão daquele banco;
+`L` reapresenta a lista. Sem campanha declarada, resultados do padrão exigem
+revisão para reutilização automática. Na validação com protocolo opcional,
+Enter mantém a ausência de declaração.
+
 ```powershell
 python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
 # Também aceita uma pasta inteira, incluindo subpastas

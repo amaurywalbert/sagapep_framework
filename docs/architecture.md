@@ -135,6 +135,15 @@ nenhuma ambiguidade científica é resolvida por data ou score. A prévia de cob
 SQLite consulta `reference`; a validação definitiva continua no módulo 4. Navegação
 e matriz de cobertura: [interactive.md](interactive.md).
 
+`interactive_protocols.py` oferece HPEPDOCK/ITScore não verificado, lista os
+protocolos e permite salvar explicitamente uma preferência por banco em
+`<banco>.protocol-default.json`. Persiste apenas ID/fingerprint/escopo por troca
+atômica de arquivo; valida a identidade antes de reaplicar o padrão. Não modifica
+o esquema SQLite nem completa campos científicos. Usa `protocol_document` e os
+serviços existentes; sem campanha, conserva REVIEW_REQUIRED para reuso. Campos
+opcionais mantêm a ausência de protocolo com Enter. A camada compartilhada mantém
+o adaptador `choose_protocol` para os consumidores anteriores.
+
 `docking_inputs.py` compartilha a descoberta de arquivos/diretórios entre CLI e
 menu de importação. A expansão é somente leitura, recursiva, ordenada e sem seguir
 links internos; precede a abertura do banco na CLI e a confirmação no menu.

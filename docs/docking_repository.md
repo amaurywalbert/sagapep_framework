@@ -44,6 +44,14 @@ repita a operação. O CI cobre Windows e Linux com Python 3.11.
 
 ## Identidade dos protocolos
 
+No menu, a lista de protocolos cadastrados precede a seleção. Enter nos campos
+obrigatórios oferece HPEPDOCK/ITScore não verificado e pede a campanha. `D ID`
+permite confirmar um cadastrado como padrão das próximas operações daquele banco;
+salva somente uma preferência em arquivo separado do SQLite. `P` escolhe o padrão
+inicial nesta operação, `L` atualiza a lista, e JSONs completos continuam aceitos.
+O padrão não declara receptor nem equivalência com o treino. Veja os comandos e
+a persistência da preferência em [interactive.md](interactive.md).
+
 Copie [o exemplo incompleto](../examples/docking_protocol.json) e defina um
 `campaign_id` próprio para a campanha real. Não reutilize o identificador de
 exemplo entre campanhas diferentes. Os campos experimentais conhecidos ficam

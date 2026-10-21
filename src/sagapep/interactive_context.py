@@ -207,7 +207,9 @@ class ProtocolInput:
     def __str__(self):
         if self.path:
             return str(self.path)
-        return f"Protocolo cadastrado: {self.document.get('target_name', 'alvo não informado')} / {self.document.get('method', 'método não informado')} / {self.document.get('verification_status', 'UNVERIFIED')}"
+        return (f"Protocolo: {self.document.get('target_name', 'alvo não informado')} / "
+                f"{self.document.get('method', 'método não informado')} / {self.document.get('scoring_function', 'pontuação não informada')} / "
+                f"{self.document.get('verification_status', 'UNVERIFIED')} / campanha: {self.document.get('campaign_id', 'não declarada')}")
 
 
 def registered_protocols(database):
@@ -219,32 +221,8 @@ def registered_protocols(database):
 
 
 def choose_protocol(database=None, *, optional=False):
-    from .docking_repository import protocol_document
-    rows = registered_protocols(database)
-    show_table(rows, [('protocol_id', 'ID'), ('target_name', 'Alvo'), ('method', 'Método'),
-                     ('verification_status', 'Verificação'), ('scope', 'Escopo'), ('protocol_fingerprint', 'Fingerprint')])
-    print('Informe o ID cadastrado ou um JSON existente. Exemplo incompleto: examples/docking_protocol.json.')
-    print('Reutilizar a definição armazenada preserva seus campos; não acrescenta evidência de comparabilidade.')
-    while True:
-        value = ask('Protocolo (ID ou caminho; 0=voltar)' + ('; vazio=sem declaração' if optional else ''))
-        if value == '0':
-            raise Back
-        if not value and optional:
-            return None
-        stored = next((r for r in rows if str(r['protocol_id']) == value), None)
-        if stored:
-            return ProtocolInput(json.loads(stored['parameters_json']))
-        path = input_path(value)
-        if validate_path(path, 'protocol'):
-            try:
-                document = json.loads(path.read_text(encoding='utf-8-sig'))
-                if database is not None:
-                    protocol_document(document)
-                return ProtocolInput(document, path)
-            except (ValueError, TypeError) as error:
-                print(f'Protocolo inválido: {error}')
-        else:
-            print('JSON de protocolo inválido ou inexistente; corrija somente este campo.')
+    from .interactive_protocols import choose_protocol as select
+    return select(database, optional=optional)
 
 
 def choose_record(rows, id_key, columns, prompt):

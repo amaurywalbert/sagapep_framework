@@ -4,6 +4,12 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Oferece protocolo inicial HPEPDOCK/ITScore não verificado no menu, lista os
+  cadastrados com ID/alvo/pontuação/verificação/escopo e permite confirmar um
+  padrão por banco. Salva somente ID/fingerprint/escopo em preferência separada;
+  preserva as definições, campanha e regras científicas do SQLite. Corrige o
+  diagnóstico de IDs inexistentes e mantém Enter sem protocolo em campos opcionais.
+
 - Aceita diretórios na importação SQLite pelo menu 7 → 2 e por `docking-import
   --files`: descobre formatos compatíveis nas subpastas, mostra a lista antes de
   confirmar e evita caminhos repetidos; mantém parser, SHA-256 e transações por arquivo.
