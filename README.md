@@ -340,11 +340,12 @@ python -m sagapep interactive
 ```
 
 Selecione **6 — Validação externa (HPEPDOCK / CSV)**. As opções 1 a 5 mantêm
-numeração e comportamento. Na opção 6, informe a pasta de um experimento AG ou
-pipeline já concluído e um caminho de docking por vez. Caminhos com espaços são
-preservados; aspas externas copiadas do Windows são aceitas. Para vários arquivos,
-responda `s` à pergunta de adicionar outro arquivo. O pacote
-`examples/hpepdock/BR_AAL.tar.gz` funciona diretamente, sem conversão ou extração.
+numeração e comportamento. Aceite o **modo 1 (padrão)** com Enter e informe apenas
+o `.tar.gz` retornado pelo HPEPDOCK. O programa procura em `results` um experimento
+com avaliações registradas para todas as sequências exatas do retorno. Se houver
+vários, selecione um na lista; nunca é escolhido o mais recente por suposição.
+O nome do pacote não determina o modelo. Caminhos com espaços e aspas externas
+são aceitos; não é necessário extrair ou converter o pacote.
 
 O protocolo JSON é opcional. Sem ele, o menu avisa que o docking será importado e
 auditado, mas métricas dependentes de comparabilidade continuarão indefinidas;
@@ -352,8 +353,9 @@ auditado, mas métricas dependentes de comparabilidade continuarão indefinidas;
 
 Mapeamento e catálogo são opcionais. Poses esperadas ficam não especificadas quando
 o campo é deixado vazio; K mantém 10, relevância fica não especificada e a saída
-padrão é `results/external_validations`. Revise o resumo e confirme com `s`, ou
-cancele sem executar. Entradas inválidas permitem correção; falhas científicas da
+padrão é `results/external_validations`. O **modo 2 (avançado)** permite indicar
+experimento, vários retornos, protocolo e esses parâmetros. Nesse modo, revise o
+resumo e confirme com `s`, ou cancele sem executar. Falhas científicas da
 CLI continuam visíveis e permitem editar os campos ou encerrar. Ao concluir, são
 mostrados a pasta criada e `external_validation_report.md`.
 
@@ -363,6 +365,23 @@ descritores, regressores ou configuração do AG. A versão do projeto permanece
 não modifica a `main`. Consulte [os detalhes](docs/external_validation.md).
 
 ### Execução direta pela CLI
+
+Uso padrão, indicando somente o retorno:
+
+```powershell
+python -m sagapep validate-external --files "results/hpepdock/BR_AAL.tar.gz"
+```
+
+Use `--search-root OUTRA_RAIZ` para buscar fora de `results`, ou `--experiment`
+para escolher explicitamente. Sem protocolo, o relatório apresenta scores de rank 1,
+previsões registradas, domínio, sobreposição com o Top 10 e gráficos descritivos
+somente de docking. `validation_status=protocol_required` distingue métricas pendentes
+de uma importação malsucedida. O CSV de métricas conserva todos os modelos; o
+relatório destaca apenas os que têm correspondência.
+
+A [auditoria dos resultados locais](docs/hpepdock_diagnostico_2026-10-21.md) registra
+os 50 modelos, 500 execuções do AG, sete pacotes, causas das métricas indefinidas
+e evidências dos 76 testes e da preservação dos arquivos originais.
 
 O comando independente importa docking já realizado e compara com as previsões
 registradas, sem retreinar, prever novamente, executar docking ou alterar a execução

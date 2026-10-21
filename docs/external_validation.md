@@ -12,6 +12,9 @@ Joblib exige modelos locais confiáveis e a versão de scikit-learn do treinamen
 Esta integração pertence à branch `codex/interactive-validation`. A versão do
 projeto permanece 0.4.0; main, tags e releases não são alteradas nesta etapa.
 
+A ampliação do modo simples passou por 76 testes e pela importação dos sete
+retornos locais; consulte [o diagnóstico e as evidências](hpepdock_diagnostico_2026-10-21.md).
+
 ```powershell
 python -m sagapep interactive
 # Escolher: 6 — Validação externa (HPEPDOCK / CSV)
@@ -19,13 +22,46 @@ python -m sagapep interactive
 
 O menu monta uma lista de argumentos e chama a mesma entrada `cli.main` do comando
 `validate-external`; não executa comandos por shell nem duplica importação,
-associação, comparabilidade, domínio, métricas, relatórios ou figuras.
+comparabilidade, domínio, métricas, relatórios ou figuras. O modo simples reutiliza
+o importador e a descoberta do backend para mostrar os experimentos possíveis.
+
+### Modo 1 — somente o retorno (padrão)
+
+Após escolher a opção 6, pressione Enter e indique apenas o arquivo `.tar.gz`.
+O catálogo padrão continua sendo `models` ao lado do experimento. O menu busca
+em `results` todas as pastas completas de AG/pipeline com avaliações para cada
+sequência exata do retorno; IDs explícitos, quando presentes, restringem a busca.
+Não são usados o nome do pacote nem o horário para inferir a origem. Com uma
+correspondência, executa; com várias, apresenta uma lista para escolha ou cancelamento.
+Sem correspondência, oferece outro arquivo, modo avançado ou encerramento.
+CSV/OUT/PDB autossuficientes também podem usar esse modo.
+
+Na CLI, o mesmo backend é acessível com:
+
+```powershell
+python -m sagapep validate-external --files "results/hpepdock/BR_AAL.tar.gz"
+python -m sagapep validate-external --files "retorno.tar.gz" --search-root "OUTRA_RAIZ"
+```
+
+A CLI exige `--experiment` se houver ambiguidade; não escolhe o mais recente.
+Todos os arquivos de uma chamada devem corresponder a um mesmo experimento.
+Experimentos incompletos, ilegíveis ou com IDs inconsistentes são excluídos da
+descoberta; `--experiment` permite obter o diagnóstico detalhado do backend.
+
+O retorno nativo contém sequência, poses e scores, mas não comprova equivalência
+de receptor/preparação/protocolo com o alvo do treinamento. Sem protocolo, o fluxo
+gera relatório útil com scores, previsões registradas, domínio, associações,
+contagens por fonte e gráficos descritivos de docking. Não habilita RMSE/erros,
+correlações ou melhoria frente ao treino automaticamente. Nenhum JSON de evidência
+é fabricado. Para habilitar essas métricas com comprovação, use o modo avançado.
+
+### Modo 2 — configuração avançada
 
 1. **Experimento:** informe manualmente a pasta de um AG/pipeline já realizado.
    O menu confere a pasta, `experiment.json` como objeto JSON e os cinco arquivos
    exigidos: `experiment.json`, `selected_surrogates.csv`, `ga_evaluations.csv`,
-   `ga_history.csv` e `applicability_domain.csv`. Nenhum experimento é escolhido
-   automaticamente. Os contratos científicos são verificados pela CLI original.
+   `ga_history.csv` e `applicability_domain.csv`. Os contratos científicos são
+   verificados pela CLI original.
 2. **Docking:** informe um caminho por vez e responda se deseja adicionar outro.
    Espaços internos são preservados, com ou sem aspas externas. A importação nativa
    do pacote HPEPDOCK funciona diretamente; CSV/OUT/PDB seguem os contratos abaixo.
@@ -309,13 +345,28 @@ atribuir afinidade experimental, eficácia ou atividade biológica aos candidato
 Cada chamada cria `external_validation_<UTC>_<ID>/` com:
 
 - `external_validation_peptides.csv`: um par modelo/sequência por linha.
+- Campos adicionais: `association_basis` (ID explícito ou sequência registrada),
+  `matched_model_count` e `is_top10_candidate`. Uma sequência avaliada por vários
+  modelos permanece em vários pares; isso não certifica qual originou a submissão.
 - `external_validation_poses.csv`: uma pose por sequência/rank, sem replicação por modelo.
 - `external_validation_metrics.csv`: métricas e condições de indefinição por modelo.
+- `n_docked` conta pares associados, `n_in_domain` conta os aceitos no domínio e
+  `n` conta os elegíveis comparáveis. `validation_status` distingue `protocol_required`,
+  `no_matching_docking`, `outside_domain` e `comparable`; NaN nunca significa zero.
+- `external_validation_jobs.csv`: contagens, intervalo dos scores de rank 1,
+  modelos correspondentes e sobreposição com o Top 10 por fonte. Sobreposição,
+  mesmo integral, não certifica origem nem usa o nome do arquivo como prova.
 - `external_validation_report.md`: análise, limites, tabelas e links de figuras.
 - `external_validation.json`: parâmetros, protocolo, avisos e hashes das fontes/modelos.
 - O manifesto também contém `import_audit`: fontes interpretadas, redundâncias,
   membros ignorados e contagens de peptídeos/poses, sem mudar o cálculo de métricas.
 - `figures/`: previsão/docking, resíduos, ranks e erro/distância, quando suficientes.
+- Sem comparabilidade: `docking_N_rank1.png` mostra até 20 sequências por fonte,
+  somente scores observados, sem subtrair previsões nem presumir escalas iguais.
+- O relatório destaca os modelos com correspondência e apresenta scores lado a
+  lado para auditoria. O CSV conserva também os modelos sem docking. O manifesto
+  registra modo de resolução do experimento, contagens, busca e hash do Top 10
+  quando disponível. As fórmulas científicas existentes não foram alteradas.
 
 Saídas dentro das pastas originais de experimento, modelos, treino ou dataset são
 recusadas. As fontes não são alteradas. Use uma pasta separada, como

@@ -10,6 +10,7 @@ from scipy.stats import kendalltau, pearsonr, spearmanr
 
 from .artifacts import file_digest, new_experiment, now, versions, write_json
 from .external_import import import_poses, read_csv
+from .external_discovery import resolve_experiment
 from .registry import ModelCatalog
 
 
@@ -111,10 +112,13 @@ def _figures(output, peptides):
     return paths
 
 
-def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog: ModelCatalog | None = None,
+def validate_external(experiment_dir: Path | None, files, output_root: Path, *, catalog: ModelCatalog | None = None,
                       mapping_path=None, protocol_path=None, expected_poses=None, k=10,
-                      relevance_threshold=None, status=print) -> dict:
-    experiment = Path(experiment_dir).resolve()
+                      relevance_threshold=None, search_root=Path("results"), status=print) -> dict:
+    files = list(files)
+    poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
+    experiment = Path(experiment_dir).resolve() if experiment_dir is not None else resolve_experiment(poses, search_root)
+    status(f"Experimento associado: {experiment}")
     metadata = json.loads((experiment / "experiment.json").read_text(encoding="utf-8"))
     selected = read_csv(experiment / "selected_surrogates.csv")
     evaluations = read_csv(experiment / "ga_evaluations.csv")
@@ -123,13 +127,13 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
     protocol = json.loads(Path(protocol_path).read_text(encoding="utf-8")) if protocol_path else {}
     if k < 1 or (relevance_threshold is not None and not np.isfinite(relevance_threshold)):
         raise ValueError("K deve ser positivo e limiar de relevância finito.")
-    poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
     if set(selected.model_id) != set(metadata["model_ids"]) or selected.model_id.duplicated().any():
         raise ValueError("IDs dos modelos divergem do experimento.")
     if set(evaluations.model_id) - set(selected.model_id):
         raise ValueError("Avaliações contêm modelos desconhecidos.")
     # The default is the existing sibling catalog; no estimator is fitted or invoked.
     catalog = catalog or ModelCatalog(experiment.parent / "models")
+    status(f"Verificando {len(selected)} modelos persistidos e previsões registradas; nenhum modelo será treinado.")
     bundles = {model_id: catalog.load(model_id) for model_id in selected.model_id}
     objective = metadata["dataset"]["objective"]
     for model_id, bundle in bundles.items():
@@ -165,9 +169,9 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
         if not set(evaluated.within_applicability_domain.astype(str).str.lower()) <= {"true", "false"}:
             raise ValueError("Registro do domínio inválido.")
         evaluated["within_applicability_domain"] = evaluated.within_applicability_domain.astype(str).str.lower().eq("true")
-        for _, group in evaluated.groupby("peptide", sort=False):
-            if group.predicted_score.nunique() != 1 or group.within_applicability_domain.nunique() != 1:
-                raise ValueError("Previsões ou domínio inconsistentes entre execuções do mesmo modelo.")
+        consistency = evaluated.groupby("peptide", sort=False)[["predicted_score", "within_applicability_domain"]].nunique()
+        if consistency.ne(1).any().any():
+            raise ValueError("Previsões ou domínio inconsistentes entre execuções do mesmo modelo.")
         distinct = evaluated.sort_values(["peptide", "run"], kind="stable").drop_duplicates("peptide")
         frame = distinct.merge(summary, on="peptide", how="inner", validate="one_to_one")
         frame = frame.loc[frame.docking_model_id.isin(["", model_id])].copy()
@@ -189,9 +193,11 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
         frame["docking_comparable"] = comparable
         frame["comparison_eligible"] = comparable & frame.within_applicability_domain
         frame["prediction_status"] = np.where(frame.within_applicability_domain, "accepted_prediction", "rejected_raw_prediction")
+        frame["association_basis"] = np.where(frame.docking_model_id.ne(""), "explicit_model_id", "recorded_sequence")
         frame["signed_error"] = frame.predicted_score - frame.observed_docking_score if comparable else np.nan
         frame["absolute_error"] = frame.signed_error.abs()
-        frame["runs_evaluated"] = frame.peptide.map(evaluated.groupby("peptide").run.apply(lambda s: ";".join(map(str, sorted(s.unique())))))
+        matched_evaluations = evaluated.loc[evaluated.peptide.isin(frame.peptide)]
+        frame["runs_evaluated"] = frame.peptide.map(matched_evaluations.groupby("peptide").run.apply(lambda s: ";".join(map(str, sorted(s.unique())))))
         h = history.loc[history.model_id.eq(model_id)]
         best_generations = {peptide: ";".join(f"{r.run}:{r.generation}" for r in group.itertuples())
                             for peptide, group in h.groupby("best_peptide", sort=False)}
@@ -216,6 +222,11 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
             external_to_cv_rmse=m["rmse"] / cv_rmse if cv_rmse is not None and cv_rmse > 0 else np.nan,
             relevance_threshold=relevance_threshold,
             proportion_better_than_training=float(eligible.docking_better_than_training.mean()) if len(eligible) else np.nan)
+        m["n_in_domain"] = int(frame.within_applicability_domain.sum())
+        m["validation_status"] = ("no_matching_docking" if frame.empty else "protocol_required" if not comparable
+                                  else "outside_domain" if eligible.empty else "comparable")
+        if not frame.empty and not comparable:
+            m["undefined_metrics"] = "protocolo de comparabilidade ausente ou incompleto; scores importados e associados"
         for variable in ("length", "nearest_feature_distance", "distance_percentile_vs_training",
                          "predicted_score", "domain_margin", "first_recorded_generation"):
             subset = eligible[[variable, "absolute_error"]].dropna()
@@ -228,6 +239,18 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
     if set(poses.peptide) - set(peptides.peptide):
         raise ValueError("Mapeamento de modelo/sequência não corresponde às avaliações.")
     metrics = pd.DataFrame(metrics_rows)
+    top_path = experiment / "top10_by_model.csv"
+    top_pairs = set()
+    if top_path.is_file():
+        top = read_csv(top_path)
+        top_pairs = set(zip(top.model_id, top.peptide))
+    peptides["is_top10_candidate"] = [(m, s) in top_pairs for m, s in zip(peptides.model_id, peptides.peptide)]
+    association_counts = peptides.groupby("peptide").model_id.nunique()
+    peptides["matched_model_count"] = peptides.peptide.map(association_counts)
+    if association_counts.gt(1).any():
+        warnings.append(f"{int(association_counts.gt(1).sum())} sequências possuem previsão em vários modelos; "
+                        "associação por sequência não comprova qual modelo originou a submissão.")
+    jobs = _job_summary(poses, peptides, top_pairs)
     root = Path(output_root).resolve()
     if root == experiment or experiment in root.parents:
         raise ValueError("Saída deve ficar fora da pasta do experimento original.")
@@ -243,22 +266,69 @@ def validate_external(experiment_dir: Path, files, output_root: Path, *, catalog
     peptides.to_csv(output / "external_validation_peptides.csv", index=False)
     poses.to_csv(output / "external_validation_poses.csv", index=False)
     metrics.to_csv(output / "external_validation_metrics.csv", index=False)
+    jobs.to_csv(output / "external_validation_jobs.csv", index=False)
     source_paths = [experiment / name for name in ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv", "ga_history.csv", "applicability_domain.csv")]
+    if top_path.is_file():
+        source_paths.append(top_path)
     source_paths += [Path(p).resolve() for p in files]
     source_paths += [Path(p).resolve() for p in (mapping_path, protocol_path) if p]
     source_paths += [catalog.root / model_id / name for model_id in bundles for name in ("metadata.json", "model.joblib")]
     write_json(output / "external_validation.json", {"created_at": now(), "versions": versions(),
         "experiment": str(experiment), "experiment_id": metadata["experiment_id"], "protocol": protocol,
+        "experiment_resolution": "explicit" if experiment_dir is not None else "unique_exact_sequence_match",
+        "search_root": str(Path(search_root).resolve()) if experiment_dir is None else None,
+        "counts": {"poses": len(poses), "peptides": int(poses.peptide.nunique()), "matched_pairs": len(peptides),
+                   "matched_models": int(peptides.model_id.nunique()), "comparable_pairs": int(metrics.n.sum())},
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
         "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
         "import_audit": poses.attrs.get("import_audit", []), "warnings": warnings})
     figures = _figures(output, peptides)
-    report = _report(output, metadata, metrics, peptides, protocol, warnings, figures)
+    if not comparable:
+        figures += _docking_figures(output, poses, objective)
+    report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
+    status(f"Importados: {len(poses)} poses, {poses.peptide.nunique()} peptídeos; "
+           f"{len(peptides)} pares em {peptides.model_id.nunique()} modelos; {int(metrics.n.sum())} pares comparáveis.")
+    if not comparable:
+        status("Importação concluída. Métricas pendentes de protocolo: consulte scores, associações e gráficos descritivos no relatório.")
     status(f"Validação externa: {report}")
     return {"output_dir": output, "report": report}
 
 
-def _report(output, metadata, metrics, peptides, protocol, warnings, figures):
+def _job_summary(poses, peptides, top_pairs):
+    records = []
+    for source, group in poses.groupby("source", sort=True):
+        sequences = set(group.peptide)
+        paired = peptides.loc[peptides.peptide.isin(sequences)]
+        labels = []
+        for model_id, frame in paired.groupby("model_id", sort=True):
+            count = sum((model_id, s) in top_pairs for s in frame.peptide)
+            labels.append(f"{model_id}: {count}/{len(sequences)}")
+        rank1 = group.loc[group['rank'].eq(1)]
+        records.append(dict(source=source, n_peptides=len(sequences), n_poses=len(group),
+            matched_model_ids=";".join(sorted(paired.model_id.unique())),
+            top10_overlap="; ".join(labels), rank1_min=rank1.docking_score.min(), rank1_max=rank1.docking_score.max()))
+    return pd.DataFrame(records)
+
+
+def _docking_figures(output, poses, objective):
+    """Observed scores only: these plots make no cross-protocol comparison."""
+    from .reporting import plt
+    paths = []
+    for index, (source, group) in enumerate(poses.groupby("source", sort=True), 1):
+        frame = group.loc[group['rank'].eq(1)].sort_values("docking_score", ascending=objective == "minimize").head(20)
+        figure, axis = plt.subplots(figsize=(8, max(4, len(frame) * .3)))
+        axis.barh(frame.peptide, frame.docking_score)
+        axis.invert_yaxis()
+        axis.set(xlabel="Score observado (rank 1)", title=f"Docking importado — fonte {index} (até 20 sequências)")
+        figure.tight_layout()
+        relative = f"figures/docking_{index}_rank1.png"
+        figure.savefig(output / relative, dpi=140)
+        plt.close(figure)
+        paths.append(relative)
+    return paths
+
+
+def _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs):
     from .reporting import table
     top_only = False
     original = Path(json.loads((output / "external_validation.json").read_text(encoding="utf-8"))["experiment"])
@@ -267,7 +337,24 @@ def _report(output, metadata, metrics, peptides, protocol, warnings, figures):
         top = read_csv(top_path)
         accepted = peptides.loc[peptides.within_applicability_domain]
         top_only = set(zip(accepted.model_id, accepted.peptide)) <= set(zip(top.model_id, top.peptide))
+    unsubmitted = int(metrics.n_docked.eq(0).sum())
+    metrics = metrics.loc[metrics.n_docked.gt(0)]
+    paired_columns = ["algorithm", "representation", "model_id", "peptide", "predicted_score", "observed_docking_score",
+                      "within_applicability_domain", "is_top10_candidate", "matched_model_count"]
     lines = ["# SAGAPEP Static Baseline — validação externa", "",
+        "## Resultado da importação", "",
+        f"Importação concluída: {int(jobs.n_poses.sum())} poses, {peptides.peptide.nunique()} peptídeos únicos, "
+        f"{len(peptides)} pares em {len(metrics)} modelos. {unsubmitted} modelos do experimento não têm docking correspondente.",
+        ("Comparação habilitada pelo protocolo informado." if metrics.comparable.all() else
+         "Comparação pendente: os scores foram importados e associados. RMSE, erros e correlações ficam vazios porque falta comprovação documentada da comparabilidade com o treinamento. Não significa falha de importação."),
+        "As tabelas abaixo mostram apenas modelos com docking; o CSV de métricas conserva também os modelos sem correspondência e seu validation_status.", "",
+        table(metrics, ["algorithm", "representation", "model_id", "n_docked", "n_in_domain", "n", "validation_status"]), "",
+        "### Retornos e associação ao Top 10", "",
+        table(jobs, list(jobs.columns)), "",
+        "A sobreposição com o Top 10 é contada por sequência exata, sem usar o nome do pacote. Uma correspondência parcial ou integral não certifica a origem da submissão. Uma sequência pode ter previsões em mais de um modelo; esses pares são preservados e identificados. Para restringir o escopo, informe model_id no CSV/mapeamento.", "",
+        "### Previsões registradas e scores observados", "",
+        "Scores lado a lado para auditoria; diferenças de escala/protocolo impedem interpretar sua diferença como erro até haver comparabilidade. is_top10_candidate refere-se ao Top 10 salvo no experimento, não ao rank de pose.", "",
+        table(peptides.sort_values(["algorithm", "representation", "peptide"]), paired_columns), "",
         "## 1. Experimento, modelos e datasets", "", f"Experimento: `{metadata['experiment_id']}`; fingerprint: `{metadata['dataset_fingerprint']}`.",
         table(metrics, ["model_id", "dataset_id", "algorithm", "representation", "objective", "n_evaluated_unique", "n_docked", "n", "n_rejected", "coverage"]), "",
         "## 2. Proveniência e limitações do docking", "", "```json", json.dumps(protocol, ensure_ascii=False, indent=2), "```", "",

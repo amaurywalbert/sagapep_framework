@@ -222,8 +222,8 @@ class NativeValidationTests(unittest.TestCase):
             results = []
             with patch("sagapep.registry.ModelCatalog.load", return_value=bundle), patch.object(ModelBundle, "predict", side_effect=AssertionError("new prediction")), patch(
                 "sagapep.training.fit_surrogate", side_effect=AssertionError("training")), patch("sagapep.domain.ApplicabilityDomain.fit", side_effect=AssertionError("domain fit")):
-                for supplied in (REFERENCE, root / "audited.csv"):
-                    result = validate_external(experiment, [supplied], root / "validation", protocol_path=protocol,
+                for supplied, explicit in ((REFERENCE, experiment), (root / "audited.csv", experiment), (REFERENCE, None)):
+                    result = validate_external(explicit, [supplied], root / "validation", protocol_path=protocol, search_root=root,
                         expected_poses=100, k=3, relevance_threshold=-240., status=lambda _: None)
                     results.append(result)
                 with patch("builtins.print"):
@@ -231,7 +231,8 @@ class NativeValidationTests(unittest.TestCase):
                           "--expected-poses", "100", "--output", str(root / "cli_validation")])
             self.assertEqual(before, {p: file_digest(p) for p in before})
             frames = [pd.read_csv(r['output_dir'] / "external_validation_metrics.csv", float_precision="round_trip") for r in results]
-            pd.testing.assert_frame_equal(*frames, check_exact=True)
+            for frame in frames[1:]:
+                pd.testing.assert_frame_equal(frames[0], frame, check_exact=True)
             self.assertEqual(frames[0].n.iloc[0], 9)
             self.assertEqual(frames[0].n_rejected.iloc[0], 1)
             for result in results:
@@ -242,6 +243,18 @@ class NativeValidationTests(unittest.TestCase):
             self.assertEqual(manifest['import_audit'][-1]['poses'], 1000)
             cli = next((root / "cli_validation").iterdir())
             self.assertTrue(pd.read_csv(cli / "external_validation_metrics.csv").rmse.isna().all())
+            pending = pd.read_csv(cli / "external_validation_metrics.csv")
+            self.assertEqual(pending.n_docked.iloc[0], 10)
+            self.assertEqual(pending.n_in_domain.iloc[0], 9)
+            self.assertEqual(pending.validation_status.iloc[0], "protocol_required")
+            self.assertEqual(len(list((cli / "figures").glob("docking_*_rank1.png"))), 1)
+            self.assertEqual(pd.read_csv(cli / "external_validation_jobs.csv").n_poses.iloc[0], 1000)
+            text = (cli / "external_validation_report.md").read_text(encoding="utf-8")
+            self.assertIn("Não significa falha de importação", text)
+            self.assertIn("Previsões registradas e scores observados", text)
+            self.assertIn(sequences[0], text)
+            automatic = json.loads((results[2]['output_dir'] / "external_validation.json").read_text(encoding="utf-8"))
+            self.assertEqual(automatic['experiment_resolution'], "unique_exact_sequence_match")
 
 
 if __name__ == "__main__":

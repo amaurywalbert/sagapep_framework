@@ -272,6 +272,63 @@ def _external_options() -> dict:
 
 
 def _interactive_external_validation() -> None:
+    print("\nValidação externa: 1=Somente arquivo do HPEPDOCK (padrão), 2=Configuração avançada, 0=Voltar")
+    while True:
+        mode = _ask("Modo de validação", default="1")
+        if mode == "0":
+            return
+        if mode == "2":
+            return _interactive_external_advanced()
+        if mode == "1":
+            break
+        print("Escolha 1, 2 ou 0.")
+    from .cli import main as cli_main
+    from .external_discovery import find_experiments
+    from .external_import import import_poses
+    while True:
+        path = _external_path("Arquivo de retorno do HPEPDOCK (.tar.gz)")
+        try:
+            print("Buscando experimento por sequências exatas em results...")
+            poses, _ = import_poses([path])
+            matches = find_experiments(poses, Path("results"))
+            if not matches:
+                raise ValueError("Nenhum experimento completo corresponde ao retorno. Use o modo avançado para indicar a pasta do experimento ou um mapeamento.")
+            if len(matches) == 1:
+                experiment = matches[0]
+            else:
+                print("Há vários experimentos compatíveis. Selecione explicitamente; nenhum será escolhido pela data.")
+                for index, match in enumerate(matches, 1):
+                    print(f"{index} — {match}")
+                while True:
+                    choice = _ask("Número do experimento (0 = cancelar)")
+                    if choice == "0":
+                        return
+                    if choice.isdigit() and 1 <= int(choice) <= len(matches):
+                        experiment = matches[int(choice) - 1]
+                        break
+                    print("Informe um dos números exibidos.")
+            print(f"Experimento: {experiment}")
+            print("Scores, associações e domínio serão apresentados. Métricas comparativas dependem de protocolo documentado, disponível no modo avançado.")
+            cli_main(["validate-external", "--experiment", str(experiment), "--files", str(path)])
+            return
+        except (ValueError, OSError) as error:
+            print(f"Validação externa não concluída: {error}")
+        except SystemExit as error:
+            if error.code in (None, 0):
+                return
+            print("Validação externa não concluída; veja a causa apresentada pela CLI.")
+        while True:
+            choice = _ask("1=Outro arquivo, 2=Modo avançado, 0=Encerrar", default="0")
+            if choice == "0":
+                return
+            if choice == "2":
+                return _interactive_external_advanced()
+            if choice == "1":
+                break
+            print("Escolha 1, 2 ou 0.")
+
+
+def _interactive_external_advanced() -> None:
     from .cli import main as cli_main
     experiment = _external_path("Pasta do experimento AG/pipeline", kind="experiment")
     files = _external_files()

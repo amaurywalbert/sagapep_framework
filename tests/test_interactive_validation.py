@@ -30,7 +30,7 @@ def experiment_stub(root):
 
 
 def answers(experiment, docking, *, protocol="", options=None, confirm="s"):
-    return ["6", str(experiment), str(docking), "n", str(protocol), *(options or [""] * 6), confirm]
+    return ["6", "2", str(experiment), str(docking), "n", str(protocol), *(options or [""] * 6), confirm]
 
 
 class InteractiveExternalTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class InteractiveExternalTests(unittest.TestCase):
             protocol.write_text("{}", encoding="utf-8")
             catalog, output = root / "catálogo de modelos", root / "novos resultados"
             catalog.mkdir()
-            values = ["6", f'"{experiment}"', f'"{first}"', "s", f"'{second}'", "n", f'"{protocol}"',
+            values = ["6", "2", f'"{experiment}"', f'"{first}"', "s", f"'{second}'", "n", f'"{protocol}"',
                       f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
             with patch("builtins.input", side_effect=values), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as printed:
                 main()
@@ -105,7 +105,7 @@ class InteractiveExternalTests(unittest.TestCase):
             catalog = root / "catalog"
             catalog.mkdir()
             destination = root / "output"
-            values = ["6", str(root / "missing"), str(incomplete), str(experiment), str(root / "missing.csv"), str(REFERENCE),
+            values = ["6", "2", str(root / "missing"), str(incomplete), str(experiment), str(root / "missing.csv"), str(REFERENCE),
                       "maybe", "n", str(malformed), "", str(root / "bad_mapping.csv"), str(mapping),
                       str(root / "bad_catalog"), str(catalog), "0", "101", "invalid", "2", "0", "invalid", "10",
                       "nan", "inf", "invalid", "-2.5", str(mapping), str(destination), "maybe", "n"]
@@ -150,7 +150,7 @@ class InteractiveExternalTests(unittest.TestCase):
                     "sys.stdout", new_callable=StringIO) as output:
                 main()
             self.assertEqual(validate.call_args.args, (experiment, [REFERENCE], Path("results/external_validations")))
-            self.assertEqual(validate.call_args.kwargs, dict(catalog=None, mapping_path=None, protocol_path=None, expected_poses=None, k=10, relevance_threshold=None))
+            self.assertEqual(validate.call_args.kwargs, dict(catalog=None, mapping_path=None, protocol_path=None, expected_poses=None, k=10, relevance_threshold=None, search_root=Path("results")))
             self.assertIn(f"Pasta de resultados: {result['output_dir']}", output.getvalue())
             self.assertIn(f"Relatório: {result['report']}", output.getvalue())
 

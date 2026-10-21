@@ -8,6 +8,25 @@ Desenvolvimento em `codex/interactive-validation`, a partir da main v0.4.0.
 Esta etapa mantém a versão 0.4.0; consolidação, merge, tag e release dependem de
 solicitação posterior explícita.
 
+- Torna padrão na opção 6 informar apenas o retorno do HPEPDOCK. Descobre
+  experimentos completos em `results` por sequências/IDs exatos; múltiplas
+  correspondências exigem escolha. CLI aceita `--files` sem `--experiment` e
+  permite `--search-root`. Nomes de pacotes e datas não determinam a origem.
+- Mantém configuração avançada para experimento, vários arquivos e protocolo.
+  Sem evidência de comparabilidade, gera scores, previsões registradas, domínio,
+  sobreposição com Top 10 e gráficos somente de docking. Métricas comparativas
+  continuam indefinidas; `validation_status` explica cada condição.
+- Acrescenta tabela de fontes/jobs, contagens de pares e modelos, marcação de
+  associações múltiplas e hash do Top 10; destaca modelos com docking no relatório.
+  Preserva métricas, rank 1, domínio, modelos e artefatos originais.
+- Vetoriza a conferência de consistência entre execuções e agrupa os runs apenas
+  dos pares associados; preserva os valores e reduz a validação real de sete
+  pacotes de cerca de 4min30s para 43,98 s nesta máquina.
+- Validação desta etapa: 76 testes aprovados em 54,499 s; sete pacotes reais
+  (7.000 poses, 70 peptídeos, 72 pares em sete modelos), igualdade exata das
+  colunas preexistentes e preservação de 239 fontes por SHA-256. Auditoria dos
+  50 modelos/5.000 folds e diagnóstico em docs/hpepdock_diagnostico_2026-10-21.md.
+
 - Amplia a opção 4 (AG com catálogo) com três modos: seleção automática 2+2,
   IDs explícitos normalizados/sem repetições e todos os modelos do treinamento
   compatível mais recente via `--all-trained`, sem mistura automática de grupos.
