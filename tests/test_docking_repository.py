@@ -385,10 +385,13 @@ class DatabaseValidationTests(unittest.TestCase):
             with patch('sagapep.registry.ModelCatalog.load', side_effect=lambda m: bundle(root, m)), patch.object(
                     ModelBundle, 'predict', side_effect=AssertionError('prediction prohibited')), patch(
                     'sagapep.training.fit_surrogate', side_effect=AssertionError('training prohibited')):
-                direct = validate_external(exp, [source], root / 'validations', protocol_path=protocol_path, k=3, relevance_threshold=-240., status=lambda _: None)
+                direct_messages = []
+                direct = validate_external(exp, [source], root / 'validations', protocol_path=protocol_path, k=3, relevance_threshold=-240., status=direct_messages.append)
                 source.unlink()  # all SQLite queries must work without source archives
                 database = validate_external(exp, [], root / 'validations', database=path,
                     protocol_path=protocol_path, k=3, relevance_threshold=-240., status=lambda _: None)
+            self.assertEqual([line.split(']')[0] + ']' for line in direct_messages if line.startswith('[')],
+                             [f'[{i}/5]' for i in range(1, 6)])
             for name in ('external_validation_peptides.csv', 'external_validation_metrics.csv', 'external_validation_jobs.csv'):
                 pd.testing.assert_frame_equal(read_csv(direct['output_dir'] / name), read_csv(database['output_dir'] / name), check_exact=True)
             poses_a, poses_b = [read_csv(r['output_dir'] / 'external_validation_poses.csv') for r in (direct, database)]
@@ -422,8 +425,14 @@ class DatabaseValidationTests(unittest.TestCase):
             path = root / 'db.sqlite'
             with DockingRepository(path) as repo:
                 repo.import_file(package(root / 'one.tar.gz'), doc)
+            messages = []
             with patch('sagapep.registry.ModelCatalog.load', side_effect=lambda m: bundle(root, m)):
-                result = validate_external(exp, [], root / 'validation', database=path, protocol_path=protocol_path, status=lambda _: None)
+                result = validate_external(exp, [], root / 'validation', database=path, protocol_path=protocol_path, status=messages.append)
+            self.assertEqual([line.split(']')[0] + ']' for line in messages if line.startswith('[')],
+                             [f'[{i}/6]' for i in range(1, 7)])
+            self.assertTrue(any('Modelos carregados: 2/2' in line for line in messages))
+            self.assertTrue(any('Modelos processados: 2/2' in line for line in messages))
+            self.assertTrue(any('Tempo total de validação' in line for line in messages))
             metrics = pd.read_csv(result['output_dir'] / 'external_validation_metrics.csv')
             self.assertTrue(metrics.coverage.eq(.5).all())
             self.assertTrue(metrics.rmse.isna().all())

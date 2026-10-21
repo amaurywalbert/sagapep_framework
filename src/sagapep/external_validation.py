@@ -11,6 +11,7 @@ from scipy.stats import kendalltau, pearsonr, spearmanr
 from .artifacts import file_digest, new_experiment, now, versions, write_json
 from .external_import import import_poses, read_csv
 from .external_discovery import resolve_experiment
+from .external_progress import ValidationProgress
 from .registry import ModelCatalog
 
 
@@ -72,10 +73,12 @@ def _pose_summary(poses, objective):
     return pd.DataFrame(rows)
 
 
-def _figures(output, peptides):
+def _figures(output, peptides, progress=None):
     from .reporting import plt
     paths = []
-    for index, (model_id, frame) in enumerate(peptides.groupby("model_id", sort=True), 1):
+    groups = peptides.groupby("model_id", sort=True)
+    groups = progress.iterate(groups, 'Modelos examinados para figuras') if progress else groups
+    for index, (model_id, frame) in enumerate(groups, 1):
         frame = frame.loc[frame.comparison_eligible].sort_values("peptide", kind="stable")
         if len(frame) < 2:
             continue
@@ -115,18 +118,25 @@ def _figures(output, peptides):
 def validate_external(experiment_dir: Path | None, files, output_root: Path, *, catalog: ModelCatalog | None = None,
                       mapping_path=None, protocol_path=None, expected_poses=None, k=10,
                       relevance_threshold=None, search_root=Path("results"), status=print, database=None) -> dict:
+    progress = ValidationProgress(status, 6 if database is not None else 5)
+    status = progress.message
     files = list(files or [])
     if database is not None:
         if files or mapping_path or experiment_dir is None or protocol_path is None:
             raise ValueError('SQLite exige --experiment e --protocol; --files/--mapping são alternativas exclusivas.')
         from .docking_repository import DockingRepository
+        progress.stage(1, 'Lendo previsões registradas e consultando referências no SQLite...')
         recorded = read_csv(Path(experiment_dir) / 'ga_evaluations.csv')
+        status(f'Consultando referências e auditando poses para as sequências de {len(recorded)} avaliações registradas; banco em somente leitura.')
         with DockingRepository(database, readonly=True) as repository:
             poses, warnings = repository.selected_poses(recorded.peptide, protocol_path, expected_poses=expected_poses)
     else:
+        progress.stage(1, f'Importando e auditando {len(files)} arquivo(s) de docking...')
         poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
+    status(f'Docking recuperado: {poses.peptide.nunique()} sequências; {len(poses)} poses.')
     experiment = Path(experiment_dir).resolve() if experiment_dir is not None else resolve_experiment(poses, search_root)
     status(f"Experimento associado: {experiment}")
+    progress.stage(2, 'Lendo artefatos do experimento e carregando modelos persistidos...')
     metadata = json.loads((experiment / "experiment.json").read_text(encoding="utf-8"))
     selected = read_csv(experiment / "selected_surrogates.csv")
     evaluations = read_csv(experiment / "ga_evaluations.csv")
@@ -144,7 +154,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     # The default is the existing sibling catalog; no estimator is fitted or invoked.
     catalog = catalog or ModelCatalog(experiment.parent / "models")
     status(f"Verificando {len(selected)} modelos persistidos e previsões registradas; nenhum modelo será treinado.")
-    bundles = {model_id: catalog.load(model_id) for model_id in selected.model_id}
+    bundles = {model_id: catalog.load(model_id) for model_id in progress.iterate(selected.model_id, 'Modelos carregados')}
     objective = metadata["dataset"]["objective"]
     for model_id, bundle in bundles.items():
         m = bundle.metadata
@@ -171,8 +181,9 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         if column not in poses:
             poses[column] = protocol.get(column, "unknown")
     summary = _pose_summary(poses, objective)
+    progress.stage(3, f'Conferindo previsões, domínio e associação ao docking em {len(bundles)} modelos...')
     rows, metrics_rows = [], []
-    for model_id, bundle in bundles.items():
+    for model_id, bundle in progress.iterate(bundles.items(), 'Modelos processados'):
         evaluated = evaluations.loc[evaluations.model_id.eq(model_id)].copy()
         if not np.isfinite(pd.to_numeric(evaluated.predicted_score, errors="coerce")).all():
             raise ValueError("Score previsto registrado inválido.")
@@ -244,6 +255,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                 if len(subset) >= 3 and subset[variable].nunique() > 1 and subset.absolute_error.nunique() > 1 else np.nan)
         metrics_rows.append(m)
         rows.append(frame)
+    status(f'Associação concluída: {sum(len(frame) for frame in rows)} pares modelo/sequência.')
     peptides = pd.concat(rows, ignore_index=True)
     # A model-specific mapping must match an actual model/sequence evaluation.
     if set(poses.peptide) - set(peptides.peptide):
@@ -269,6 +281,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         for protected in (catalog.root, Path(bundle.metadata["training_artifacts"]), Path(bundle.metadata["dataset_artifacts"])):
             if root == protected.resolve() or protected.resolve() in root.parents:
                 raise ValueError("Saída deve ficar fora dos artefatos originais.")
+    progress.stage(4, 'Gravando tabelas e calculando hashes dos arquivos de origem...')
     output = new_experiment(root, "external_validation")
     (output / "figures").mkdir()
     poses["experiment_id"] = metadata["experiment_id"]
@@ -291,13 +304,16 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         "counts": {"poses": len(poses), "peptides": int(poses.peptide.nunique()), "matched_pairs": len(peptides),
                    "matched_models": int(peptides.model_id.nunique()), "comparable_pairs": int(metrics.n.sum())},
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
-        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
+        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in progress.iterate(source_paths, 'Arquivos auditados')],
         "import_audit": poses.attrs.get("import_audit", []), "warnings": warnings})
-    figures = _figures(output, peptides)
+    progress.stage(5, 'Gerando figuras e relatório de validação...')
+    figures = _figures(output, peptides, progress)
     if not comparable:
-        figures += _docking_figures(output, poses, objective)
+        figures += _docking_figures(output, poses, objective, progress)
+    status(f'Figuras geradas: {len(figures)}; escrevendo relatório...')
     report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
     if database is not None:
+        progress.stage(6, 'Preservando snapshot dos dados e das previsões consultadas...')
         # Freeze the exact query, poses, experiment configuration and recorded predictions.
         # No original archive or current database state is needed to audit this snapshot.
         import shutil
@@ -312,7 +328,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                 shutil.copyfile(path, snapshot / name)
         shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')
         write_json(snapshot / 'manifest.json', {'created_at': now(), 'experiment_id': metadata['experiment_id'],
-            'files': {p.name: file_digest(p) for p in sorted(snapshot.iterdir())}})
+            'files': {p.name: file_digest(p) for p in progress.iterate(sorted(snapshot.iterdir()), 'Arquivos do snapshot auditados')}})
         manifest_path = output / 'external_validation.json'
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
         manifest['database_snapshot'] = {'path': 'database_snapshot/manifest.json',
@@ -323,6 +339,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
            f"{len(peptides)} pares em {peptides.model_id.nunique()} modelos; {int(metrics.n.sum())} pares comparáveis.")
     if not comparable:
         status("Importação concluída. Métricas pendentes de protocolo: consulte scores, associações e gráficos descritivos no relatório.")
+    status(f'Tempo total de validação: {progress.elapsed()}.')
     status(f"Validação externa: {report}")
     return {"output_dir": output, "report": report}
 
@@ -344,11 +361,13 @@ def _job_summary(poses, peptides, top_pairs):
     return pd.DataFrame(records)
 
 
-def _docking_figures(output, poses, objective):
+def _docking_figures(output, poses, objective, progress=None):
     """Observed scores only: these plots make no cross-protocol comparison."""
     from .reporting import plt
     paths = []
-    for index, (source, group) in enumerate(poses.groupby("source", sort=True), 1):
+    groups = poses.groupby("source", sort=True)
+    groups = progress.iterate(groups, 'Fontes processadas para figuras descritivas') if progress else groups
+    for index, (source, group) in enumerate(groups, 1):
         frame = group.loc[group['rank'].eq(1)].sort_values("docking_score", ascending=objective == "minimize").head(20)
         figure, axis = plt.subplots(figsize=(8, max(4, len(frame) * .3)))
         axis.barh(frame.peptide, frame.docking_score)

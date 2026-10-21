@@ -207,9 +207,14 @@ class ProtocolInput:
     def __str__(self):
         if self.path:
             return str(self.path)
-        return (f"Protocolo: {self.document.get('target_name', 'alvo não informado')} / "
+        summary = (f"{self.document.get('target_name', 'alvo não informado')} / "
                 f"{self.document.get('method', 'método não informado')} / {self.document.get('scoring_function', 'pontuação não informada')} / "
                 f"{self.document.get('verification_status', 'UNVERIFIED')} / campanha: {self.document.get('campaign_id', 'não declarada')}")
+        if 'receptor_pdb_id' in self.document:
+            summary += f" / receptor PDB: {self.document['receptor_pdb_id']}:{self.document.get('receptor_chain', 'cadeia não informada')}"
+        if 'binding_site' in self.document:
+            summary += f" / sítio de ligação: {self.document['binding_site']}"
+        return summary
 
 
 def registered_protocols(database):

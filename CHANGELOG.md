@@ -4,6 +4,14 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Apresenta etapas, contagens periódicas e tempo decorrido na validação externa,
+  inclusive carregamento dos modelos, associação das previsões, hashes, figuras
+  e snapshot SQLite. Limita atualizações dos lotes a cada 15 segundos e à conclusão;
+  mantém operações, ordem e resultados científicos. Remove rótulo de protocolo duplicado.
+- Atualiza o padrão inicial de docking com receptor 6LZG:B e resíduos de ligação
+  455:B, 486:B, 493:B, 501:B e 505:B, declarados pelo responsável. Permanece
+  UNVERIFIED e gera fingerprint distinto; preserva protocolos e preferências antigos.
+
 - Oferece protocolo inicial HPEPDOCK/ITScore não verificado no menu, lista os
   cadastrados com ID/alvo/pontuação/verificação/escopo e permite confirmar um
   padrão por banco. Salva somente ID/fingerprint/escopo em preferência separada;

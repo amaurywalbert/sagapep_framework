@@ -11,7 +11,10 @@ from .interactive_context import (Back, ProtocolInput, ask, confirm, help_contex
 
 
 def builtin_protocol(campaign=''):
-    document = {'method': 'HPEPDOCK', 'scoring_function': 'ITScore', 'verification_status': 'UNVERIFIED'}
+    document = {'method': 'HPEPDOCK', 'scoring_function': 'ITScore',
+                'target_name': '6LZG:B', 'receptor_pdb_id': '6LZG', 'receptor_chain': 'B',
+                'binding_site': '455:B, 486:B, 493:B, 501:B, 505:B',
+                'verification_status': 'UNVERIFIED'}
     if campaign:
         document['campaign_id'] = campaign
     return document
@@ -70,13 +73,15 @@ def _show_protocols(database, rows, selected, stale=False):
             ('scoring_function', 'Pontuação'), ('verification_status', 'Verificação'), ('scope', 'Escopo/campanha'), ('default', 'Padrão')])
     else:
         print('Nenhum protocolo cadastrado. Use o padrão HPEPDOCK ou informe um JSON; a importação confirmada fará o cadastro.')
-    print('P — HPEPDOCK / ITScore / UNVERIFIED (alvo e receptor não presumidos).')
+    initial = builtin_protocol()
+    print(f"P — HPEPDOCK / ITScore / {initial['target_name']} / UNVERIFIED.")
+    print(f"Resíduos de ligação do receptor no padrão P: {initial['binding_site']}.")
     if selected:
         print(f"Padrão escolhido pelo usuário: ID {selected['protocol_id']} — {selected['target_name']} / {selected['method']} / {selected['verification_status']}.")
     elif stale:
         print('Nenhum padrão ativo: a preferência salva exige nova escolha explícita.')
     else:
-        print('Padrão inicial: P — HPEPDOCK/ITScore não verificado.')
+        print(f"Padrão inicial: P — HPEPDOCK/ITScore / {initial['target_name']} não verificado.")
     print('L — Listar novamente; D ID — definir um cadastrado como padrão; 0 — Voltar; ? — Ajuda.')
     print('Reutilizar a definição armazenada preserva seus campos; não acrescenta evidência de comparabilidade.')
 
@@ -97,8 +102,8 @@ def choose_protocol(database=None, *, optional=False):
         if optional:
             print('Nesta validação, Enter ou N mantém a ausência de declaração de protocolo.')
         with help_context('Escolha um ID exibido ou JSON existente. Enter usa o padrão em operações obrigatórias; '
-                          'P oferece HPEPDOCK não verificado e permite declarar a campanha. D ID salva somente a preferência de interface, após confirmação. '
-                          'Não presume comparabilidade, receptor ou equivalência entre campanhas.'):
+                          'P oferece HPEPDOCK não verificado com o receptor 6LZG:B e os resíduos declarados; permite informar a campanha. D ID salva somente a preferência de interface, após confirmação. '
+                          'Não presume comparabilidade, preparação do receptor ou equivalência entre campanhas.'):
             value = ask('Protocolo (ID, P, JSON ou comando; 0=voltar)', default=default)
         if value == '0':
             raise Back
