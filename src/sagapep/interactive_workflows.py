@@ -1,0 +1,318 @@
+"""Interactive orchestration over the existing CLI. Scientific services remain unchanged."""
+from dataclasses import asdict
+import json
+import sqlite3
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .config import FrameworkConfig
+from .interactive_context import (Back, ExitMenu, Field, ask, choose_experiment, choose_protocol,
+    confirm, database_choice, experiment_summary, form, help_context, input_path, once, path_choice, run_cli, show_table)
+
+MAIN_LABELS = ('Executar pipeline completo', 'Preparar dados e descritores', 'Treinar modelos surrogate',
+    'Executar AG com modelos treinados', 'Experimento padrão', 'Validar surrogates (HPEPDOCK, CSV ou SQLite)',
+    'Gerenciar banco de peptídeos e docking')
+MAIN_HELP = {
+    '1': 'Pipeline personalizado: CSV, modelos, descritores e AG. Gera artefatos; treina e otimiza somente após confirmação.',
+    '2': 'Prepara CSV e descritores auditados. Requer dados e colunas; grava cache e auditoria após confirmação.',
+    '3': 'Treina surrogates com os descritores escolhidos; não executa AG. Requer CSV/colunas e gera catálogo após confirmação.',
+    '4': 'Executa AG com modelos congelados. Mostra catálogo e seleção 2+2, IDs ou todos do treinamento compatível. Não retreina.',
+    '5': 'Pipeline com parâmetros padrão da biblioteca para o CSV informado. Pode ser demorado; exige confirmação.',
+    '6': 'Valida previsões salvas usando arquivos ou SQLite. Não treina nem executa docking; comparabilidade exige evidência documentada.',
+    '7': 'Consulta e gerencia docking persistente. Mostra registros antes de IDs; alterações exigem confirmação. Validação está somente no menu 6.'}
+
+
+def external_options(*, database=False):
+    from .interactive import _external_number
+    options = {}
+    if not confirm('Configurar parâmetros avançados (padrão: catálogo irmão, poses não especificadas, K=10, limiar ausente, saída results/external_validations)'):
+        return options
+    if not database:
+        options['mapping'] = path_choice('Mapeamento externo de sequências (CSV)', optional=True)
+    options.update({'catalog': path_choice('Catálogo de modelos', kind='catalog', optional=True),
+        'expected-poses': _external_number('Quantidade esperada de poses (vazio=não especificada)', integer=True, maximum=100),
+        'k': _external_number('K para Precision@K (vazio=10)', integer=True),
+        'relevance-threshold': _external_number('Limiar de relevância (vazio=não especificado)'),
+        'output': path_choice('Diretório de saída', kind='output', optional=True)})
+    return options
+
+
+def option_args(options):
+    return [item for key, value in options.items() if value is not None for item in ('--' + key, value)]
+
+
+def validation_preview(v):
+    print('Previsões congeladas; nenhum treinamento ou docking será executado.')
+    print('Defaults: catálogo irmão do experimento; Poses esperadas: não especificadas; K: 10; limiar não especificado; Diretório de saída: results/external_validations.')
+    choice = v.get('protocol')
+    if not choice or choice.document.get('comparable_to_training') is not True:
+        print('O docking será importado e auditado, mas métricas dependentes da comprovação de comparabilidade com o treinamento permanecerão indefinidas.')
+
+
+def advanced_validation():
+    from .interactive import _external_files
+    fields = [Field('experiment', 'Experimento', choose_experiment), Field('files', 'Arquivos de docking', _external_files),
+        Field('protocol', 'Protocolo de comparabilidade (opcional)', lambda: choose_protocol(optional=True)),
+        Field('options', 'Parâmetros avançados', external_options)]
+    def build(v):
+        argv = ['validate-external', '--experiment', v['experiment'], '--files', *v['files']]
+        if v['protocol']:
+            argv += ['--protocol', v['protocol']]
+        return argv + option_args(v['options'])
+    form('Validação por arquivos — resumo', fields, build, preview=validation_preview)
+
+
+def database_validation():
+    database = database_choice()
+    from .interactive_docking import overview
+    overview(database)
+    def preview(v):
+        validation_preview(v)
+        try:
+            from .docking_repository import DockingRepository
+            from .external_import import read_csv
+            frame = read_csv(v['experiment'] / 'ga_evaluations.csv')
+            sequences = set(frame.peptide)
+            with DockingRepository(database, readonly=True) as repo, repo.transaction(write=False):
+                protocol = repo.protocol(v['protocol'].document)
+                statuses = [repo.reference(s, protocol)[1] for s in sequences]
+            print(f"Cobertura prévia: {statuses.count('AVAILABLE')}/{len(sequences)} sequências com referência recuperável; {statuses.count('REVIEW_REQUIRED')} exigem revisão.")
+            if 'REVIEW_REQUIRED' in statuses:
+                print('Réplicas ambíguas precisam de escolha no menu 7 → 6. Nenhum melhor score é selecionado automaticamente.')
+        except (OSError, ValueError, AttributeError, KeyError, sqlite3.Error) as error:
+            print(f'Cobertura prévia indisponível: {error}. A CLI verificará o contrato completo.')
+    form('Validação pelo SQLite — resumo', [Field('experiment', 'Experimento', choose_experiment),
+        Field('protocol', 'Protocolo', lambda: choose_protocol(database)),
+        Field('options', 'Parâmetros avançados', lambda: external_options(database=True))],
+        lambda v: ['validate-external', '--experiment', v['experiment'], '--database', database,
+                   '--protocol', v['protocol'], *option_args(v['options'])], preview=preview)
+
+
+def quick_validation():
+    from .external_import import import_poses
+    from .external_discovery import find_experiments
+    while True:
+        path = path_choice('Arquivo de retorno HPEPDOCK (.tar.gz ou .out)')
+        try:
+            print('Buscando experimento por sequências exatas em results...')
+            poses, _ = import_poses([path])
+            matches = find_experiments(poses, Path('results'))
+            if not matches:
+                raise ValueError('Nenhum experimento completo corresponde ao retorno. Use o modo avançado para informar experimento ou mapeamento.')
+            print('Experimentos compatíveis; nenhum será escolhido pela data:')
+            show_table([{'number': i, **experiment_summary(p)} for i, p in enumerate(matches, 1)],
+                       [('number', 'Nº'), ('experiment_id', 'Experimento'), ('models', 'Modelos'), ('created_at', 'Data'), ('path', 'Pasta')])
+            if len(matches) == 1:
+                selected = matches[0]
+            else:
+                while True:
+                    value = ask('Número do experimento; 0=voltar')
+                    if value == '0':
+                        return
+                    if value.isdigit() and 1 <= int(value) <= len(matches):
+                        selected = matches[int(value) - 1]
+                        break
+                    print('Informe um dos números exibidos.')
+            form('Validação rápida descritiva', [Field('experiment', 'Experimento associado', once(selected, choose_experiment)),
+                Field('file', 'Arquivo de docking', once(path, lambda: path_choice('Arquivo de docking')))],
+                lambda v: ['validate-external', '--experiment', v['experiment'], '--files', v['file']], preview=validation_preview)
+            return
+        except (ValueError, OSError) as error:
+            print(f'Validação externa não concluída: {error}')
+        if not confirm('Escolher outro arquivo'):
+            return
+
+
+def external_menu():
+    from .interactive import _interactive_database_validation
+    actions = {'1': quick_validation, '2': advanced_validation, '3': _interactive_database_validation}
+    first = True
+    while True:
+        print('\n6 — Validação externa dos surrogates\n1 — Validar com arquivo HPEPDOCK (modo rápido)\n2 — Validar com arquivos HPEPDOCK/CSV (modo avançado)\n3 — Validar usando o banco SQLite\n0 — Voltar\n? — Ajuda')
+        try:
+            with help_context('Arquivos ou SQLite fornecem scores para previsões congeladas. Requer experimento e, para métricas comparativas, protocolo documentado. Gera nova pasta; não modifica o banco.'):
+                mode = ask('Modo de validação', default='1' if first else '0')
+                first = False
+                if mode == '0':
+                    return
+                if mode not in actions:
+                    print('Escolha 1, 2, 3 ou 0.')
+                    continue
+                actions[mode]()
+        except Back:
+            print('Validação cancelada; voltando aos modos de validação.')
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
+            print(f'Validação externa não concluída: {error}')
+
+
+def catalog_arguments(catalog, data_options):
+    from .data import prepare_data
+    from .config import DataConfig
+    from .registry import ModelCatalog
+    print('1 - Seleção automática (2 melhores simples + 2 melhores híbridos)\n2 - Selecionar modelos por ID\n3 - Todos os modelos do treinamento compatível\n0 - Voltar')
+    print('Compatibilidade é decidida pelo catálogo existente: dataset, extrator, versões e treinamento. Seleção automática não mistura treinamentos.')
+    while True:
+        choice = ask('Seleção', default='1')
+        if choice == '0':
+            return None
+        if choice not in ('1', '2', '3'):
+            print('Escolha 1, 2 ou 3.')
+            continue
+        ids = []
+        if choice == '2':
+            while not ids:
+                ids = list(dict.fromkeys(p.strip() for p in ask('IDs dos modelos separados por vírgula (catálogo acima)').split(',') if p.strip()))
+                if not ids:
+                    print('Informe pelo menos um ID de modelo.')
+        try:
+            # Reuse preparation in a temporary directory: cancellations never create a persistent cache.
+            with TemporaryDirectory() as tmp:
+                dataset = prepare_data(DataConfig(**data_options), Path(tmp), ())
+                selected = ModelCatalog(catalog).select(dataset.fingerprint, model_ids=tuple(ids), default=choice == '1')
+                if not selected:
+                    raise ValueError('Não há modelos compatíveis selecionados.')
+                show_table([b.metadata for b in selected], [('model_id', 'ID'), ('algorithm', 'Modelo'), ('representation', 'Representação'), ('training_id', 'Treinamento'), ('rmse_mean', 'RMSE CV')])
+                print(f'Quantidade efetiva de modelos selecionados: {len(selected)}; execuções do AG por modelo: {FrameworkConfig().runs}.')
+                print('Treinamentos: ' + ', '.join(dict.fromkeys(str(b.metadata.get('training_id', 'não disponível')) for b in selected)))
+                print('O catálogo mantém suas regras de 2+2/IDs/todos do treinamento compatível mais recente, sem misturar treinamentos.')
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            print(f'Não foi possível selecionar modelos: {error}. Corrija a seleção ou digite voltar para alterar os dados.')
+            continue
+        return ['--model-ids', ','.join(ids)] if choice == '2' else ['--all-trained'] if choice == '3' else []
+
+
+def data_operation(module):
+    from .interactive import _select_models, _select_descriptor_sets, _select_ga_config, _ask_int
+    defaults = FrameworkConfig()
+    def data_input():
+        path = input_path(ask('CSV de entrada', default=defaults.data.path))
+        return {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
+            'target_column': ask('Coluna-alvo', default=defaults.data.target_column),
+            'dataset_id': ask('Identificador da base', default=path.stem),
+            'objective': ask('Objetivo (minimize/maximize)', default=defaults.data.objective)}
+    values = data_input()
+    fields = [Field('data', 'Dados e objetivo', lambda: values)]
+    if module in ('1', '3'):
+        fields += [Field('models', 'Surrogates', _select_models), Field('descriptors', 'Representações', _select_descriptor_sets)]
+    if module == '1':
+        fields += [Field('ga', 'Parâmetros do AG', _select_ga_config),
+            Field('runs', 'Execuções por modelo', lambda: _ask_int('Execuções do AG por configuração', default=defaults.runs, minimum=1)),
+            Field('seed', 'Seed', lambda: _ask_int('Semente aleatória', default=defaults.seed, minimum=0))]
+    if module == '4':
+        catalog = input_path(ask('Catálogo de modelos', default=str(Path(defaults.output) / 'models')))
+        run_cli(['models', '--catalog', catalog])
+        selection = catalog_arguments(catalog, {**values, 'path': str(values['path'])})
+        if selection is None:
+            print('Execução do AG cancelada.')
+            return
+        def change_selection():
+            updated = catalog_arguments(catalog, {**values, 'path': str(values['path'])})
+            if updated is None:
+                raise Back
+            selection[:] = updated
+            return selection
+        def change_catalog():
+            nonlocal catalog
+            catalog = input_path(ask('Catálogo de modelos', default=str(catalog)))
+            run_cli(['models', '--catalog', catalog])
+            change_selection()
+            return catalog
+        fields += [Field('catalog', 'Catálogo', once(catalog, change_catalog)),
+                   Field('selection', 'Seleção de modelos', once(selection, change_selection))]
+    def advanced():
+        if not confirm('Configurar parâmetros avançados da operação'):
+            return {}
+        from .interactive import _external_number
+        options = {'output': path_choice('Raiz de saída', kind='output', optional=True)}
+        if module != '4':
+            print('JSON de configuração é a base; os campos explicitamente escolhidos neste assistente prevalecem sobre ele.')
+            options['config'] = path_choice('Configuração JSON base', kind='protocol', optional=True)
+        if module in ('2', '3', '4'):
+            options['prepared'] = path_choice('Dataset preparado (pasta com dataset.json)', kind='catalog', optional=True)
+        if module == '2':
+            options['representations'] = ask('Representações CLI (vazio=todas; ex.: AAC;AAL+CKSAAGP:1)') or None
+        if module in ('1', '3'):
+            for flag, label in [('cv-splits', 'Dobras CV'), ('cv-repeats', 'Repetições CV')]:
+                options[flag] = _external_number(label + ' (vazio=padrão da CLI)', integer=True)
+            options['test-fraction'] = _external_number('Fração reservada para teste (vazio=padrão da CLI)')
+            while True:
+                raw = ask('Hiperparâmetros por algoritmo em JSON (vazio=padrões)')
+                if not raw:
+                    break
+                try:
+                    if not isinstance(json.loads(raw), dict):
+                        raise ValueError('Use um objeto JSON por algoritmo.')
+                    options['hyperparameters'] = raw
+                    break
+                except ValueError as error:
+                    print(f'Hiperparâmetros inválidos: {error}')
+        if module in ('3', '4', '5'):
+            options['seed'] = _external_number('Seed (vazio=padrão da CLI)', integer=True, minimum=0)
+        if module in ('4', '5'):
+            options['runs'] = _external_number('Execuções (vazio=padrão da CLI)', integer=True)
+            options['generations'] = _external_number('Gerações (vazio=padrão da CLI)', integer=True)
+        if module == '4' and confirm('Personalizar também os parâmetros do AG'):
+            options.update({key.replace('_','-'): value for key, value in asdict(_select_ga_config()).items() if key != 'objective' and value is not None})
+        return options
+    fields += [Field('advanced', 'Parâmetros avançados', advanced)]
+    def build(v):
+        data = v['data']
+        command = {'1': 'pipeline', '2': 'prepare', '3': 'train', '4': 'ga', '5': 'pipeline'}[module]
+        argv = [command, '--data', data['path']]
+        argv += [item for key in ('sequence_column', 'target_column', 'dataset_id', 'objective') for item in ('--' + key.replace('_', '-'), data[key])]
+        if module in ('1', '3'):
+            argv += ['--algorithms', ','.join(v['models']), '--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+        if module == '1':
+            argv += ['--all-trained', '--runs', v['runs'], '--seed', v['seed']]
+            argv += [item for key, value in asdict(v['ga']).items() if key != 'objective' and value is not None for item in ('--' + key.replace('_', '-'), value)]
+        if module == '4':
+            argv += ['--catalog', v['catalog'], *v['selection']]
+        return argv + option_args(v['advanced'])
+    # A data correction must recollect the actual fields, not return an old captured object.
+    first = True
+    def collect_data():
+        nonlocal first, values
+        if first:
+            first = False
+            return values
+        values = data_input()
+        if module == '4':
+            # A corrected dataset must be previewed with the catalog again, never with stale model choices.
+            change_selection()
+        return values
+    fields[0] = Field('data', 'Dados e objetivo', collect_data)
+    form(MAIN_LABELS[int(module) - 1], fields, build,
+         change='Grava artefatos em pasta própria após confirmação. Não modifica dados originais; usa os contratos científicos da CLI.')
+
+
+def main():
+    while True:
+        print('\nSAGAPEP — Framework de Descoberta de Peptídeos')
+        for index, label in enumerate(MAIN_LABELS, 1):
+            print(f'{index} — {label}')
+        print('0 — Sair\n? — Ajuda')
+        try:
+            with help_context('Escolha o objetivo científico. Operações 1–5 preparam/treinam/otimizam; 6 valida; 7 gerencia docking. Consultas são somente leitura; alterações e processamento exigem confirmação.'):
+                choice = ask('Operação (Enter encerra sem executar)', default='0')
+            if choice == '0':
+                return
+            if choice not in MAIN_HELP:
+                print('Escolha um módulo de 1 a 7, 0 para sair ou ? para ajuda.')
+                continue
+            with help_context(MAIN_HELP[choice]):
+                if choice == '6':
+                    from .interactive import _interactive_external_validation
+                    _interactive_external_validation()
+                elif choice == '7':
+                    from .interactive import _interactive_docking_bank
+                    _interactive_docking_bank()
+                else:
+                    data_operation(choice)
+            print('De volta ao menu principal. Escolha outra tarefa ou 0 para sair.')
+        except Back:
+            print('Operação cancelada; de volta ao menu principal.')
+        except (EOFError, KeyboardInterrupt, ExitMenu):
+            print('\nSessão encerrada. Nenhuma nova operação foi iniciada.')
+            return
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
+            print(f'Operação não concluída: {error}. Volte a escolher a tarefa para corrigir os dados.')

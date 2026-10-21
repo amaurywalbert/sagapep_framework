@@ -11,6 +11,7 @@ from scipy.stats import kendalltau, pearsonr, spearmanr
 from .artifacts import file_digest, new_experiment, now, versions, write_json
 from .external_import import import_poses, read_csv
 from .external_discovery import resolve_experiment
+from .external_progress import ValidationProgress
 from .registry import ModelCatalog
 
 
@@ -114,11 +115,26 @@ def _figures(output, peptides):
 
 def validate_external(experiment_dir: Path | None, files, output_root: Path, *, catalog: ModelCatalog | None = None,
                       mapping_path=None, protocol_path=None, expected_poses=None, k=10,
-                      relevance_threshold=None, search_root=Path("results"), status=print) -> dict:
-    files = list(files)
-    poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
+                      relevance_threshold=None, search_root=Path("results"), status=print, database=None) -> dict:
+    progress = ValidationProgress(status, 6 if database is not None else 5)
+    status = progress.message
+    files = list(files or [])
+    if database is not None:
+        if files or mapping_path or experiment_dir is None or protocol_path is None:
+            raise ValueError('SQLite exige --experiment e --protocol; --files/--mapping são alternativas exclusivas.')
+        from .docking_repository import DockingRepository
+        progress.stage(1, 'Lendo previsões registradas e consultando referências no SQLite...')
+        recorded = read_csv(Path(experiment_dir) / 'ga_evaluations.csv')
+        status(f'Consultando referências e auditando poses para as sequências de {len(recorded)} avaliações registradas; banco em somente leitura.')
+        with DockingRepository(database, readonly=True) as repository:
+            poses, warnings = repository.selected_poses(recorded.peptide, protocol_path, expected_poses=expected_poses)
+    else:
+        progress.stage(1, f'Importando e auditando {len(files)} arquivo(s) de docking...')
+        poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
+    status(f'Docking recuperado: {poses.peptide.nunique()} sequências; {len(poses)} poses.')
     experiment = Path(experiment_dir).resolve() if experiment_dir is not None else resolve_experiment(poses, search_root)
     status(f"Experimento associado: {experiment}")
+    progress.stage(2, 'Lendo artefatos do experimento e carregando modelos persistidos...')
     metadata = json.loads((experiment / "experiment.json").read_text(encoding="utf-8"))
     selected = read_csv(experiment / "selected_surrogates.csv")
     evaluations = read_csv(experiment / "ga_evaluations.csv")
@@ -136,7 +152,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     # The default is the existing sibling catalog; no estimator is fitted or invoked.
     catalog = catalog or ModelCatalog(experiment.parent / "models")
     status(f"Verificando {len(selected)} modelos persistidos e previsões registradas; nenhum modelo será treinado.")
-    bundles = {model_id: catalog.load(model_id) for model_id in selected.model_id}
+    bundles = {model_id: catalog.load(model_id) for model_id in progress.iterate(selected.model_id, 'Modelos carregados')}
     objective = metadata["dataset"]["objective"]
     for model_id, bundle in bundles.items():
         m = bundle.metadata
@@ -163,8 +179,9 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         if column not in poses:
             poses[column] = protocol.get(column, "unknown")
     summary = _pose_summary(poses, objective)
+    progress.stage(3, f'Conferindo previsões, domínio e associação ao docking em {len(bundles)} modelos...')
     rows, metrics_rows = [], []
-    for model_id, bundle in bundles.items():
+    for model_id, bundle in progress.iterate(bundles.items(), 'Modelos processados'):
         evaluated = evaluations.loc[evaluations.model_id.eq(model_id)].copy()
         if not np.isfinite(pd.to_numeric(evaluated.predicted_score, errors="coerce")).all():
             raise ValueError("Score previsto registrado inválido.")
@@ -236,6 +253,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                 if len(subset) >= 3 and subset[variable].nunique() > 1 and subset.absolute_error.nunique() > 1 else np.nan)
         metrics_rows.append(m)
         rows.append(frame)
+    status(f'Associação concluída: {sum(len(frame) for frame in rows)} pares modelo/sequência.')
     peptides = pd.concat(rows, ignore_index=True)
     # A model-specific mapping must match an actual model/sequence evaluation.
     if set(poses.peptide) - set(peptides.peptide):
@@ -261,6 +279,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         for protected in (catalog.root, Path(bundle.metadata["training_artifacts"]), Path(bundle.metadata["dataset_artifacts"])):
             if root == protected.resolve() or protected.resolve() in root.parents:
                 raise ValueError("Saída deve ficar fora dos artefatos originais.")
+    progress.stage(4, 'Gravando tabelas e calculando hashes dos arquivos de origem...')
     output = new_experiment(root, "external_validation")
     (output / "figures").mkdir()
     poses["experiment_id"] = metadata["experiment_id"]
@@ -285,14 +304,40 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
         "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
         "import_audit": poses.attrs.get("import_audit", []), "warnings": warnings})
+    progress.stage(5, 'Gerando figuras e relatório de validação...')
     figures = _figures(output, peptides)
     if not comparable:
         figures += _docking_figures(output, poses, objective)
+    status(f'Figuras geradas: {len(figures)}; escrevendo relatório...')
     report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
+    if database is not None:
+        progress.stage(6, 'Preservando snapshot dos dados e das previsões consultadas...')
+        # Freeze the exact query, poses, experiment configuration and recorded predictions.
+        # No original archive or current database state is needed to audit this snapshot.
+        import shutil
+        snapshot = output / 'database_snapshot'
+        snapshot.mkdir()
+        write_json(snapshot / 'selection.json', poses.attrs['database_snapshot'])
+        poses.to_csv(snapshot / 'selected_poses.csv', index=False)
+        for name in ('experiment.json', 'selected_surrogates.csv', 'ga_evaluations.csv',
+                     'ga_history.csv', 'applicability_domain.csv', 'top10_by_model.csv'):
+            path = experiment / name
+            if path.is_file():
+                shutil.copyfile(path, snapshot / name)
+        shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')
+        write_json(snapshot / 'manifest.json', {'created_at': now(), 'experiment_id': metadata['experiment_id'],
+            'files': {p.name: file_digest(p) for p in sorted(snapshot.iterdir())}})
+        manifest_path = output / 'external_validation.json'
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        manifest['database_snapshot'] = {'path': 'database_snapshot/manifest.json',
+            'sha256': file_digest(snapshot / 'manifest.json'),
+            'evaluation_ids': [e['evaluation_id'] for e in poses.attrs['database_snapshot']['evaluations']]}
+        write_json(manifest_path, manifest)
     status(f"Importados: {len(poses)} poses, {poses.peptide.nunique()} peptídeos; "
            f"{len(peptides)} pares em {peptides.model_id.nunique()} modelos; {int(metrics.n.sum())} pares comparáveis.")
     if not comparable:
         status("Importação concluída. Métricas pendentes de protocolo: consulte scores, associações e gráficos descritivos no relatório.")
+    status(f'Tempo total de validação: {progress.elapsed()}.')
     status(f"Validação externa: {report}")
     return {"output_dir": output, "report": report}
 

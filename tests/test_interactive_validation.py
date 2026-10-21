@@ -15,6 +15,7 @@ from sagapep.cli import main as cli_main
 from sagapep.external_import import import_poses
 from sagapep.interactive import main
 from sagapep.registry import ModelBundle
+from interactive_test_support import terminal_answers
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "examples/hpepdock/BR_AAL.tar.gz"
@@ -30,7 +31,8 @@ def experiment_stub(root):
 
 
 def answers(experiment, docking, *, protocol="", options=None, confirm="s"):
-    return ["6", "2", str(experiment), str(docking), "n", str(protocol), *(options or [""] * 6), confirm]
+    advanced = ['n'] if options is None else ['s', *options]
+    return ["6", "2", str(experiment), str(docking), "n", str(protocol), *advanced, confirm]
 
 
 class InteractiveExternalTests(unittest.TestCase):
@@ -38,12 +40,12 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = experiment_stub(root)
-            with patch("builtins.input", side_effect=answers(experiment, REFERENCE)) as inputs, patch(
+            with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE))) as inputs, patch(
                     "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
             execute.assert_called_once_with(["validate-external", "--experiment", str(experiment), "--files", str(REFERENCE)])
             text = output.getvalue()
-            for label in ("1=Pipeline personalizado", "2=Preparar CSV", "3=Treinar", "4=AG com catálogo", "5=Experimento padrão", "6 — Validação externa (HPEPDOCK / CSV)"):
+            for label in ("1 — Executar pipeline completo", "2 — Preparar dados e descritores", "3 — Treinar modelos surrogate", "4 — Executar AG com modelos treinados", "5 — Experimento padrão", "6 — Validar surrogates (HPEPDOCK, CSV ou SQLite)"):
                 self.assertIn(label, text)
             prompts = "\n".join(c.args[0] for c in inputs.call_args_list)
             for forbidden in ("CSV de entrada", "Coluna de sequência", "Coluna-alvo", "Objetivo (", "Semente", "Modo do AG", "Surrogates:"):
@@ -66,8 +68,8 @@ class InteractiveExternalTests(unittest.TestCase):
             catalog, output = root / "catálogo de modelos", root / "novos resultados"
             catalog.mkdir()
             values = ["6", "2", f'"{experiment}"', f'"{first}"', "s", f"'{second}'", "n", f'"{protocol}"',
-                      f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
-            with patch("builtins.input", side_effect=values), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as printed:
+                      's', f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
+            with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as printed:
                 main()
             execute.assert_called_once_with(["validate-external", "--experiment", str(experiment), "--files", str(first), str(second),
                 "--protocol", str(protocol), "--mapping", str(mapping), "--catalog", str(catalog),
@@ -75,7 +77,8 @@ class InteractiveExternalTests(unittest.TestCase):
             self.assertIn(str(protocol), printed.getvalue())
             self.assertIn(str(mapping), printed.getvalue())
             self.assertIn(str(catalog), printed.getvalue())
-            self.assertNotIn("permanecerão indefinidas", printed.getvalue())
+            # A JSON object without comparability evidence must still show the scientific limitation.
+            self.assertIn("permanecerão indefinidas", printed.getvalue())
             self.assertFalse(output.exists())  # Argument assembly creates no directory.
 
     def test_cancel_preserves_files_and_does_not_start_validation(self):
@@ -84,7 +87,7 @@ class InteractiveExternalTests(unittest.TestCase):
             experiment = experiment_stub(root)
             destination = root / "cancelled"
             before = {p: file_digest(p) for p in root.rglob("*") if p.is_file()}
-            with patch("builtins.input", side_effect=answers(experiment, REFERENCE, options=["", "", "", "", "", str(destination)], confirm="n")), patch(
+            with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE, options=["", "", "", "", "", str(destination)], confirm="n"))), patch(
                     "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
             execute.assert_not_called()
@@ -106,10 +109,10 @@ class InteractiveExternalTests(unittest.TestCase):
             catalog.mkdir()
             destination = root / "output"
             values = ["6", "2", str(root / "missing"), str(incomplete), str(experiment), str(root / "missing.csv"), str(REFERENCE),
-                      "maybe", "n", str(malformed), "", str(root / "bad_mapping.csv"), str(mapping),
+                      "maybe", "n", str(malformed), "", 's', str(root / "bad_mapping.csv"), str(mapping),
                       str(root / "bad_catalog"), str(catalog), "0", "101", "invalid", "2", "0", "invalid", "10",
                       "nan", "inf", "invalid", "-2.5", str(mapping), str(destination), "maybe", "n"]
-            with patch("builtins.input", side_effect=values), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
+            with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
             execute.assert_not_called()
             text = output.getvalue()
@@ -125,7 +128,7 @@ class InteractiveExternalTests(unittest.TestCase):
             replacement = root / "replacement.csv"
             replacement.write_text("fixture", encoding="utf-8")
             values = answers(experiment, REFERENCE) + ["2", str(replacement), "n", "s"]
-            with patch("builtins.input", side_effect=values), patch("sagapep.cli.main", side_effect=[SystemExit(2), None]) as execute, patch("sys.stdout", new_callable=StringIO) as output:
+            with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main", side_effect=[SystemExit(2), None]) as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
             self.assertEqual(execute.call_count, 2)
             self.assertEqual(execute.call_args_list[0].args[0][-1], str(REFERENCE))
@@ -136,7 +139,7 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             experiment = experiment_stub(Path(tmp))
             for message in ("Sequências sem correspondência: ['AAA']", "Pacote HPEPDOCK malformado", "Mapeamento exige peptide e source ou peptide_id"):
-                with self.subTest(message=message), patch("builtins.input", side_effect=answers(experiment, REFERENCE) + ["0"]), patch(
+                with self.subTest(message=message), patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE) + ["0"])), patch(
                         "sagapep.external_validation.validate_external", side_effect=ValueError(message)) as validate, patch("sys.stderr", new_callable=StringIO) as errors, patch("sys.stdout", new_callable=StringIO):
                     main()
                 validate.assert_called_once()
@@ -146,7 +149,7 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             experiment = experiment_stub(Path(tmp))
             result = {"output_dir": Path(tmp) / "generated", "report": Path(tmp) / "generated/external_validation_report.md"}
-            with patch("builtins.input", side_effect=answers(experiment, REFERENCE)), patch("sagapep.external_validation.validate_external", return_value=result) as validate, patch(
+            with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE))), patch("sagapep.external_validation.validate_external", return_value=result) as validate, patch(
                     "sys.stdout", new_callable=StringIO) as output:
                 main()
             self.assertEqual(validate.call_args.args, (experiment, [REFERENCE], Path("results/external_validations")))
@@ -158,17 +161,13 @@ class InteractiveExternalTests(unittest.TestCase):
         for module in ("1", "2", "3", "4", "5"):
             with self.subTest(module=module):
                 common = ["data.csv", "", "", "", ""]
-                rest = {"1": ["1", "1", "1", "1", "", "", "test_menu"], "2": [], "3": ["1", "1", "1"], "4": ["", ""], "5": []}[module]
-                with patch("builtins.input", side_effect=[module, *common, *rest]), patch("sagapep.cli.main") as execute, patch(
-                        "sagapep.workflow.run_pipeline", return_value={"report": Path("report.md")}) as pipeline, patch("sys.stdout", new_callable=StringIO):
+                rest = {"1": ["1", "1", "1", "1", "", "", 'n', 's'], "2": ['n', 's'], "3": ["1", "1", "1", 'n', 's'], "4": ["", 'n', 's'], "5": ['n', 's']}[module]
+                with patch("builtins.input", side_effect=terminal_answers([module, *common, *rest])), patch("sagapep.cli.main") as execute, patch(
+                        "sagapep.workflow.run_pipeline", return_value={"report": Path("report.md")}) as pipeline, patch('sagapep.interactive_workflows.catalog_arguments', return_value=[]), patch("sys.stdout", new_callable=StringIO):
                     main()
-                if module == "1":
-                    execute.assert_not_called()
-                    pipeline.assert_called_once()
-                else:
-                    pipeline.assert_not_called()
-                    routes = [c.args[0][0] for c in execute.call_args_list]
-                    self.assertEqual(routes, {"2": ["prepare"], "3": ["train"], "4": ["models", "ga"], "5": ["pipeline"]}[module])
+                pipeline.assert_not_called()
+                routes = [c.args[0][0] for c in execute.call_args_list]
+                self.assertEqual(routes, {'1': ['pipeline'], "2": ["prepare"], "3": ["train"], "4": ["models", "ga"], "5": ["pipeline"]}[module])
 
 
 class InteractiveEquivalenceTests(unittest.TestCase):
@@ -210,8 +209,8 @@ class InteractiveEquivalenceTests(unittest.TestCase):
                 stack.enter_context(patch("sys.stdout", new_callable=StringIO))
                 cli_main(["validate-external", "--experiment", str(experiment), "--files", str(REFERENCE), "--protocol", str(protocol),
                           "--expected-poses", "100", "--k", "3", "--relevance-threshold", "-240.0", "--output", str(cli_output)])
-                with patch("builtins.input", side_effect=answers(experiment, REFERENCE, protocol=protocol,
-                           options=["", "", "100", "3", "-240", str(menu_output)])):
+                with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE, protocol=protocol,
+                           options=["", "", "100", "3", "-240", str(menu_output)]))):
                     cli_main(["interactive"])
             self.assertEqual(protected, {p: file_digest(p) for p in protected})
             cli_result, menu_result = next(cli_output.iterdir()), next(menu_output.iterdir())

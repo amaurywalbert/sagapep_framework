@@ -1,5 +1,10 @@
 # Arquitetura do SAGAPEP
 
+Contrato arquitetural da **SAGAPEP v0.6.0 — Thesis Static Baseline**, referência
+oficial da tese. Identidade de publicação, reprodução e limites em
+[thesis_baseline.md](thesis_baseline.md). Os quatro módulos científicos permanecem
+estáticos; o repositório de docking é um serviço transversal, sem retreinamento.
+
 O framework organiza a baseline estática em quatro módulos independentes. O
 pipeline compõe os três primeiros; o docking é realizado externamente e o quarto
 módulo avalia retornos já disponíveis. CLI e menu são interfaces para esses contratos.
@@ -99,6 +104,62 @@ Métricas comparativas exigem protocolo documentado e domínio elegível. Sem es
 evidência, scores, associações e gráficos descritivos continuam disponíveis.
 As saídas ficam em uma pasta nova, fora dos artefatos originais. Formatos, métricas,
 condições de indefinição e limites estão em [external_validation.md](external_validation.md).
+
+## Serviço transversal de dados de docking
+
+`docking_repository.py` acrescenta persistência SQLite independente dos módulos
+1–3 e do catálogo de surrogates. `docking_schema.py` define migrações incrementais,
+constraints e índices; `docking_services.py` planeja candidatos, exporta e faz
+backup; `docking_cli.py` adapta os serviços à CLI, reutilizada pelo menu.
+
+O serviço consome poses do parser existente com isolamento explícito por job,
+armazena todas as avaliações e fornece referências por sequência/protocolo.
+O módulo 4 recebe o mesmo DataFrame de arquivos ou do banco; estatísticas, métricas,
+previsões registradas e figuras usam uma implementação única. Snapshots preservam
+as consultas independentemente de alterações futuras do SQLite.
+
+O Top 10 alimenta somente planejamento posterior ao AG. O banco não participa
+da busca nem atualiza modelos/AD. Fingerprints e campanhas limitam reutilização;
+comparabilidade com treinamento continua exigindo evidência documentada.
+Esquema e operações: [docking_repository.md](docking_repository.md).
+
+### Camada de interação
+
+`interactive.py` preserva os adaptadores e seletores históricos. A navegação,
+ajuda e formulários reutilizáveis ficam em `interactive_context.py`; os fluxos
+de módulos/validação em `interactive_workflows.py` e os de gerenciamento SQLite
+em `interactive_docking.py`. Consultas auxiliares são somente leitura; escritas
+e processamento continuam encaminhados à CLI existente. Protocolos cadastrados
+são materializados integralmente em JSON temporário somente durante a chamada
+confirmada. A prévia de modelos usa o preparador existente em pasta temporária,
+sem criar cache persistente em cancelamentos. Identidade e seleção continuam no
+preparador e no catálogo, sem duplicar suas regras no menu.
+
+Seletores exibem experimentos, protocolos, submissões e avaliações antes de IDs;
+nenhuma ambiguidade científica é resolvida por data ou score. A prévia de cobertura
+SQLite consulta `reference`; a validação definitiva continua no módulo 4. Navegação
+e matriz de cobertura: [interactive.md](interactive.md).
+
+`interactive_protocols.py` oferece HPEPDOCK/ITScore não verificado, lista os
+protocolos e permite salvar explicitamente uma preferência por banco em
+`<banco>.protocol-default.json`. Persiste apenas ID/fingerprint/escopo por troca
+atômica de arquivo; valida a identidade antes de reaplicar o padrão. Não modifica
+o esquema SQLite nem completa campos científicos. Usa `protocol_document` e os
+serviços existentes; sem campanha, conserva REVIEW_REQUIRED para reuso. Campos
+opcionais mantêm a ausência de protocolo com Enter. A camada compartilhada mantém
+o adaptador `choose_protocol` para os consumidores anteriores.
+
+`external_progress.py` apresenta etapas e contagens dos modelos limitadas a
+intervalos de 15 segundos entre itens concluídos, além do fim de cada lote. A validação externa
+mantém o callback `status`, a ordem de processamento e as operações científicas;
+progresso e tempo decorrido são apenas mensagens de terminal. As leituras,
+associações, hashes, figuras e snapshot passam pelas mesmas funções existentes.
+
+`docking_inputs.py` compartilha a descoberta de arquivos/diretórios entre CLI e
+menu de importação. A expansão é somente leitura, recursiva, ordenada e sem seguir
+links internos; precede a abertura do banco na CLI e a confirmação no menu.
+Não interpreta scores: os arquivos selecionados seguem pelo importador e pelas
+transações existentes, mantendo idempotência e identificação de jobs/avaliações.
 
 ## Configuração, execução e compatibilidade
 

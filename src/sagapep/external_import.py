@@ -175,7 +175,7 @@ def _raw_scores(text: str, suffix: str, mapping: dict) -> pd.DataFrame:
     raise ValueError("Formato de docking não suportado.")
 
 
-def import_poses(paths, *, mapping_path=None, expected_poses=None) -> tuple[pd.DataFrame, list[str]]:
+def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs=False) -> tuple[pd.DataFrame, list[str]]:
     mapping = read_csv(mapping_path) if mapping_path else pd.DataFrame()
     if mapping_path and ("peptide" not in mapping or not ({"source", "peptide_id"} & set(mapping))):
         raise ValueError("Mapeamento exige peptide e source ou peptide_id.")
@@ -276,9 +276,15 @@ def import_poses(paths, *, mapping_path=None, expected_poses=None) -> tuple[pd.D
         for (job_id, peptide_id), group in known.groupby(["job_id", "hpepdock_peptide_id"], sort=False):
             if group.peptide.nunique() != 1 or group.ligand_file.nunique() != 1:
                 raise ValueError(f"HPEPDOCK job {job_id}, identificador {peptide_id}: sequência ou ligante divergente entre arquivos.")
-    if poses.duplicated(["peptide", "rank"]).any():
+    identity = ["peptide"]
+    if separate_jobs:
+        # Persistence isolates independent jobs; the direct validation contract stays strict.
+        if "job_id" not in poses:
+            poses["job_id"] = ""
+        identity = ["job_id", "peptide"]
+    if poses.duplicated(identity + ["rank"]).any():
         raise ValueError("Pose duplicada (peptide, rank), inclusive entre jobs; valide campanhas sobrepostas separadamente. Resultados não são agregados.")
-    for peptide, group in poses.groupby("peptide", sort=False):
+    for peptide, group in poses.groupby(identity, sort=False):
         if sorted(group['rank']) != list(range(1, len(group) + 1)):
             raise ValueError(f"Ranks ausentes ou descontínuos: {peptide}")
         expected = expected_poses

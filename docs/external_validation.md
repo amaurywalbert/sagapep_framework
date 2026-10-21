@@ -1,5 +1,29 @@
 # Validação externa de modelos surrogate estáticos
 
+Contrato da **v0.6.0 — Thesis Static Baseline**. A referência oficial da tese e as
+evidências executadas estão em [thesis_baseline.md](thesis_baseline.md). Novos
+retornos de docking atualizam os dados operacionais; não ajustam os modelos ou AD.
+
+## Fonte alternativa: SQLite
+
+```powershell
+python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json
+```
+
+`--database` é mutuamente exclusivo com `--files` e exige experimento e protocolo.
+Recupera referências e poses armazenadas, sem reler os arquivos originais. Réplicas
+ambíguas exigem `docking-select-reference`; protocolos incompletos precisam de uma
+campanha explícita coincidente. Pode validar cobertura parcial: exclusões ficam
+registradas, cobertura por modelo é explícita e ausência total gera mensagem sem
+métricas artificiais. O contrato de comparabilidade abaixo permanece obrigatório.
+
+As duas fontes usam exatamente as mesmas previsões salvas, métricas e figuras.
+`database_snapshot/` inclui seleção de avaliações, poses, protocolo/fingerprint,
+fontes, configuração e tabelas originais do experimento, data e manifesto de hashes.
+`external_validation.json` identifica o snapshot. Alterar referências no banco não
+modifica validações anteriores. Consulte o [manual do banco](docking_repository.md).
+O modo `--files` descrito a seguir permanece disponível integralmente.
+
 Este módulo importa docking já realizado e associa seus scores às previsões
 registradas em um experimento do AG/pipeline. Não executa docking, não ajusta
 modelos/AD e não recalcula previsões. Um score observado por docking tem papel
@@ -9,12 +33,12 @@ distinto do score previsto e do fitness penalizado do AG.
 
 ```powershell
 python -m sagapep interactive
-# Opção 6 → Enter (modo simples) → caminho do retorno .tar.gz
+# Opção 6 → 1 (modo rápido) → retorno .tar.gz → conferir experimento → confirmar
 
 python -m sagapep validate-external --files "results/hpepdock/BR_AAL.tar.gz"
 ```
 
-O modo simples recebe apenas o arquivo, procura em `results` pastas completas com
+O modo rápido recebe o arquivo, procura em `results` pastas completas com
 avaliações para todas as sequências/IDs exatos e usa o catálogo `models` ao lado
 do experimento. O nome do pacote não determina o modelo. Com várias correspondências,
 o menu permite escolha/cancelamento; a CLI exige `--experiment`. Nunca se escolhe
@@ -23,8 +47,20 @@ o experimento mais recente por suposição. `--search-root OUTRA_RAIZ` muda a bu
 O modo avançado do menu permite experimento explícito, um ou vários arquivos,
 protocolo, mapeamento e parâmetros. Mostra resumo e exige confirmação, cancelando
 por padrão. Caminhos Windows com espaços e aspas externas são aceitos. Erros
-permitem corrigir os campos mantendo os demais. O modo simples inicia após indicar
-o retorno compatível; não exige preenchimento de parâmetros opcionais.
+permitem corrigir um campo mantendo os demais. Parâmetros técnicos ficam em etapa
+avançada opcional. O modo rápido exige confirmação após mostrar o experimento;
+não exige preenchimento de parâmetros opcionais e explicita os limites descritivos.
+
+O modo **6 → 3** solicita banco, experimento e protocolo e apresenta a quantidade
+de sequências com referência recuperável, sem executar a validação completa.
+Réplicas ambíguas são identificadas para escolha no **7 → 6**; nunca se escolhe
+o melhor score. Catálogo, poses esperadas, K, limiar e saída são opcionais também
+no SQLite. Protocolos cadastrados conservam sua definição integral; não se cria
+evidência de comparabilidade. A CLI mantém a conferência completa dos contratos.
+
+Após uma operação, `0` retorna ao menu principal. `?` mostra ajuda; `voltar` ou
+`cancelar` abandona o formulário. Todas as fontes de validação ficam no menu 6;
+o banco (menu 7) não possui mais um caminho duplicado. Veja [interactive.md](interactive.md).
 
 ```powershell
 python -m sagapep validate-external --experiment results/modular/optimization_ID --files jobA.tar.gz jobB.tar.gz --protocol protocolo_verificado.json --expected-poses 100

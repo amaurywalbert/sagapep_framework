@@ -1,4 +1,11 @@
-# SAGAPEP — Static Baseline
+# SAGAPEP v0.6.0 — Thesis Static Baseline
+
+A **SAGAPEP v0.6.0 é a baseline estática oficial da tese**. Sua referência de
+reprodução é a tag anotada `v0.6.0`, e não a ponta móvel de `main`. O
+[documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
+evidências e limites. O commit e a data efetiva de publicação são registrados nas
+[notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.6.0)
+e no manifesto anexado; durante a revisão do PR #7 a versão é candidata.
 
 O SAGAPEP é um framework científico modular para descoberta computacional de
 peptídeos. Modelos surrogate de regressão estimam uma variável-alvo e orientam um
@@ -31,6 +38,8 @@ históricos acessam os mesmos componentes. Estão implementados:
 - AG com sementes reproduzíveis, avaliação em lote, domínio e rankings por sequência exata.
 - Importação nativa de retornos HPEPDOCK, métricas condicionadas à comparabilidade,
   relatórios, figuras e manifestos com hashes.
+- Repositório SQLite incremental, planejamento de submissões e referências
+  auditáveis; FASTA geral único e TXT somente para modelos com docking pendente.
 
 Detalhes e contratos: [arquitetura](docs/architecture.md) e
 [baseline estática](docs/static_baseline.md).
@@ -96,20 +105,61 @@ são opções dos módulos independentes, não do pipeline.
 
 | Opção | Ação |
 | --- | --- |
-| 1 | Pipeline personalizado: modelos, descritores e parâmetros do AG. |
-| 2 | Preparação de CSV. |
-| 3 | Treinamento de modelos surrogate. |
-| 4 | AG com catálogo: seleção automática 2+2, IDs ou todos do treinamento compatível. |
-| 5 | Pipeline com os parâmetros padrão, aplicado à base informada. Pode ser demorado. |
-| 6 | Validação externa: modo simples por arquivo ou configuração avançada. |
+| 1 | Executar pipeline completo: modelos, descritores e AG personalizados. |
+| 2 | Preparar dados e descritores. |
+| 3 | Treinar modelos surrogate. |
+| 4 | Executar AG com modelos treinados: seleção 2+2, IDs ou todos do treinamento compatível. |
+| 5 | Experimento padrão, aplicado à base informada. Pode ser demorado. |
+| 6 | Validar surrogates: HPEPDOCK rápido, arquivos avançados ou SQLite. |
+| 7 | Gerenciar banco: consultar, importar, planejar, registrar/atualizar envios, selecionar referências, backup e integridade. |
 
-Na opção 4, o modo “todos” apresenta treinamento, quantidade de modelos e execuções
-antes da confirmação; reutiliza `--all-trained`, sem misturar treinamentos.
-Na opção 6, aceite o modo padrão e informe apenas o retorno `.tar.gz`. Se mais de
-um experimento corresponder às sequências, escolha explicitamente na lista.
-O modo avançado permite vários arquivos, experimento, mapeamento, protocolo e saída.
-O menu executa uma operação e encerra; cancelamentos não iniciam o AG/validação.
-O modo simples de validação inicia após a indicação do arquivo compatível.
+Todas as operações retornam ao menu; `0` volta ou sai, `?` mostra ajuda e
+`voltar`/`cancelar` abandona um formulário. `sair`, EOF e Ctrl+C encerram a sessão.
+Enter na tela de retorno não repete a tarefa. Processamento e alterações persistidas
+exigem confirmação, com resposta padrão negativa.
+
+Experimentos, protocolos e registros são apresentados antes da escolha; caminhos
+manuais com espaços continuam aceitos. A opção 4 apresenta os modelos antes do AG.
+Na opção 6, o modo rápido procura correspondências exatas e exige escolha explícita
+se houver ambiguidade. SQLite mostra cobertura prévia; parâmetros técnicos ficam
+em etapas avançadas opcionais. Validação está exclusivamente no menu 6.
+Veja a [navegação e os exemplos de interação](docs/interactive.md).
+
+## Banco incremental de docking
+
+O SQLite preserva peptídeos, poses, protocolos e proveniência dos retornos externos.
+O planejamento posterior ao AG evita envios repetidos para o mesmo protocolo,
+conservando as associações a todos os modelos. Réplicas exigem escolha explícita;
+protocolos incompletos ficam restritos à campanha declarada. Copie
+[o exemplo de protocolo](examples/docking_protocol.json) e informe sua campanha.
+
+No menu interativo, a escolha de protocolo já mostra a lista do banco, com ID,
+alvo, método, pontuação, verificação e escopo. **Enter** usa o padrão inicial
+HPEPDOCK/ITScore (`UNVERIFIED`); informe a campanha quando solicitado. Use um ID
+da lista ou um JSON existente para outro protocolo. `D ID` (ex.: `D 2`) permite
+salvar, após confirmação, um protocolo cadastrado como padrão daquele banco;
+`L` reapresenta a lista. Sem campanha declarada, resultados do padrão exigem
+revisão para reutilização automática. Na validação com protocolo opcional,
+Enter mantém a ausência de declaração.
+
+Durante a validação, o terminal mostra a etapa atual, contagens de modelos
+concluídos e o tempo decorrido. As contagens aparecem a cada 15 segundos
+entre modelos concluídos e ao final de cada lote, sem listar cada sequência.
+
+```powershell
+python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
+# Também aceita uma pasta inteira, incluindo subpastas
+python -m sagapep docking-import --files "C:\Resultados HPEPDOCK" --protocol protocolo.json
+python -m sagapep docking-plan --experiment results/modular/optimization_ID --protocol protocolo.json
+python -m sagapep docking-info --database storage/docking_registry.sqlite
+python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json
+python -m sagapep docking-backup --output results/docking_backups
+```
+
+O padrão é `storage/docking_registry.sqlite`; `--database` altera o caminho.
+Planejar/exportar não registra envio. Use `docking-submit` após a submissão manual.
+A validação usa previsões congeladas e gera um snapshot auditável. Consulte o
+[manual](docs/docking_repository.md) para estados, referências, backup e restauração.
 
 ## Resultados e interpretação
 
@@ -150,16 +200,18 @@ o pacote HPEPDOCK usado na integração são versionados intencionalmente.
 
 O [registro de validação](docs/validation.md) diferencia testes automatizados,
 smoke tests, comparações determinísticas e auditorias de resultados externos.
-A [revisão de consolidação](docs/consolidation.md) registra problemas, correções,
-contratos preservados e situação da integração.
+O [relatório da v0.5.0](docs/consolidation.md) preserva a auditoria anterior;
+as evidências e a identidade atuais estão na [baseline da tese](docs/thesis_baseline.md).
 
 ## Documentação complementar
 
 | Documento | Finalidade |
 | --- | --- |
+| [Thesis Static Baseline v0.6.0](docs/thesis_baseline.md) | Referência oficial da tese, reprodução e identidade de publicação. |
 | [Arquitetura](docs/architecture.md) | Módulos, dependências e contratos de persistência. |
 | [Baseline estática](docs/static_baseline.md) | Protocolo científico atual e limitações. |
 | [Validação externa](docs/external_validation.md) | Docking, comparabilidade, métricas e uso. |
+| [Repositório de docking](docs/docking_repository.md) | SQLite, protocolos, planejamento, submissões e backup. |
 | [Validações executadas](docs/validation.md) | Evidências e registros históricos identificados. |
 | [Auditoria HPEPDOCK de 21/10/2026](docs/hpepdock_diagnostico_2026-10-21.md) | Análise dos resultados locais anteriores à consolidação. |
 | [Contribuição](CONTRIBUTING.md) | Branches, PRs, preservação científica e publicações. |
@@ -182,5 +234,6 @@ com esta baseline sem alterar retrospectivamente seus dados ou protocolo.
 `v0.3.0` identifica a baseline modular inicial; `v0.4.0` acrescenta importação nativa
 HPEPDOCK. A [v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0)
 consolida as interfaces, as correções de engenharia e a documentação, preservando
-as tags anteriores. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
+as tags anteriores. A v0.6.0 integra o banco de docking, o planejamento e as
+interfaces consolidadas como referência da tese. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
 [relatório de consolidação](docs/consolidation.md).

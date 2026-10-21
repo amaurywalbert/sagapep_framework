@@ -4,6 +4,86 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+## 0.6.0 — 2026-10-21
+
+**SAGAPEP v0.6.0 — Thesis Static Baseline**. Consolidação pelo PR #7 dos oito
+commits de desenvolvimento posteriores à v0.5.0, mais versionamento e
+documentação de estabilização. Pacote, CLI e metadados passam a 0.6.0.
+Durante a revisão, esta entrada é candidata; o commit e a data efetiva de
+publicação são confirmados pela tag anotada e pelas notas da release.
+
+- Estabelece a baseline estática oficial da tese em `docs/thesis_baseline.md`:
+  contratos implementados, reprodução, dados/fixtures, evidências e limitações.
+- Integra os componentes de docking e interface descritos abaixo, preservando
+  dados, descritores, modelos, hiperparâmetros, CV, seeds, fitness, operadores do
+  AG, domínio, seleção e fórmulas das métricas da v0.5.0. Não implementa componentes
+  de meta-aprendizado, aprendizagem ativa ou atualização adaptativa.
+- Preserva as tags/releases anteriores; v0.5.0 continua identificando
+  `621fdf86ac2e0f56ff666e9dd9b8221c5be02430`. A identidade da v0.6.0 é publicada
+  nas notas e no manifesto externo, sem modificar a tag após a publicação.
+- Auditoria da candidata: 179 testes (178 aprovados, um ignorado localmente por
+  permissão de links, zero falhas), comparação exata de 11 tabelas/previsões com
+  v0.5.0 e smoke tests quick, alternativo e docking/SQLite. Auditoria de 316
+  arquivos preexistentes e pacote real de 10 sequências/1.000 poses. Não repete
+  a grade científica integral ou novo docking; detalhes em `docs/validation.md`.
+
+- Corrige a exportação por modelo para gerar TXT somente quando houver peptídeos
+  realmente pendentes. Omite arquivos vazios e a pasta quando não houver TXT;
+  manifesto, relatório e terminal refletem apenas as exportações efetivas.
+  Cada execução preserva os planejamentos anteriores. FASTA, CSVs, classificação
+  e SQLite permanecem preservados.
+  Validação: 179 testes (178 aprovados e um ignorado por permissão de links no
+  Windows), incluindo ausência de TXT/pasta sem pendências, um único modelo e
+  preservação de execuções anteriores. CSVs e FASTA idênticos ao commit anterior.
+  Log local: `results/pending-models-only-full-tests.log`.
+
+- Acrescenta TXT de peptídeos pendentes por modelo em `docking_pending_by_model/`
+  no planejamento existente (menu 7 → 3 e `docking-plan`), sem nova pergunta ou
+  opção. Conserva ranks do Top 10, associações compartilhadas e
+  seleção global existente; mantém CSVs, FASTA deduplicado e SQLite. Acrescenta
+  nomes seguros sem colisões, contagens, hashes no manifesto e tabela no relatório.
+  Validação: 176 testes (175 aprovados e um ignorado por permissão de links no
+  Windows); três CSVs e FASTA idênticos byte a byte à implementação anterior,
+  SQLite intacto. Log local: `results/pending-by-model-full-tests.log`.
+
+- Apresenta etapas, contagens periódicas e tempo decorrido na validação externa,
+  inclusive carregamento dos modelos, associação das previsões, hashes, figuras
+  e snapshot SQLite. Limita contagens dos modelos a cada 15 segundos e à conclusão;
+  mantém operações, ordem, protocolo padrão e resultados científicos.
+
+- Oferece protocolo inicial HPEPDOCK/ITScore não verificado no menu, lista os
+  cadastrados com ID/alvo/pontuação/verificação/escopo e permite confirmar um
+  padrão por banco. Salva somente ID/fingerprint/escopo em preferência separada;
+  preserva as definições, campanha e regras científicas do SQLite. Corrige o
+  diagnóstico de IDs inexistentes e mantém Enter sem protocolo em campos opcionais.
+
+- Aceita diretórios na importação SQLite pelo menu 7 → 2 e por `docking-import
+  --files`: descobre formatos compatíveis nas subpastas, mostra a lista antes de
+  confirmar e evita caminhos repetidos; mantém parser, SHA-256 e transações por arquivo.
+
+- Revisa a experiência interativa integral: menu principal persistente, sete opções
+  preservadas, saída explícita, ajuda contextual, cancelamento e correção de campos.
+- Centraliza validação no menu 6 e separa oito operações de gerenciamento no menu 7;
+  apresenta estatísticas, experimentos, protocolos, submissões e avaliações antes
+  das decisões, com confirmações negativas por padrão e parâmetros avançados opcionais.
+- Acrescenta prévia de modelos sem cache persistente e de cobertura SQLite, resumo
+  legível de importação/planejamento e acesso explícito a init/verificação/backup.
+  Não modifica os serviços científicos, regras de reuso, esquema ou transações.
+- Registra diagnóstico, matriz de cobertura e navegação em [interactive.md](docs/interactive.md).
+
+- Acrescenta repositório SQLite de peptídeos, protocolos, jobs, avaliações, poses,
+  proveniência e histórico de importações; schema versionado, transações, integridade
+  e idempotência por SHA-256 e conteúdo do job, sem ORM ou novas dependências.
+- Introduz planejamento somente leitura após o AG, deduplicação por sequência exata,
+  controle explícito de submissões e referências auditáveis para réplicas.
+- Integra consulta SQLite à validação externa existente, com cobertura parcial e
+  snapshots imutáveis; conserva importação por arquivos e os cálculos científicos.
+- Adiciona comandos docking-*, opção 7 do menu, backup online, exportação e manual.
+- Preserva treinamento, modelos, descritores, AD, operadores, defaults, seeds e dados
+  científicos. Os registros de desenvolvimento usaram 0.5.0; a publicação
+  consolidada passa a 0.6.0 após auditoria e validação.
+- Evidências e limitações: [validação do repositório](docs/docking_registry_validation.md).
+
 ## 0.5.0 — 2026-10-21
 
 Consolidação da SAGAPEP Static Baseline, a partir de v0.4.0, pelo PR #6.

@@ -19,9 +19,57 @@ python -m sagapep --version
 git diff --check
 ```
 
-O Windows sandbox pode bloquear a substituição atômica em diretórios temporários;
-os testes correspondentes são executados com a permissão apropriada, sem remover
-o mecanismo de checkpoint nem flexibilizar asserções.
+O Windows sandbox pode bloquear substituições atômicas nos diretórios temporários
+do sistema. Na auditoria v0.6.0, `TMP` e `TEMP` apontaram para `results/test-tmp`,
+dentro do workspace, preservando checkpoints e asserções. Um teste de links foi
+ignorado por falta de privilégio; ele não é contado como aprovado.
+
+## Auditoria de publicação v0.6.0 — Thesis Static Baseline
+
+Referência formal: [thesis_baseline.md](thesis_baseline.md). Auditoria local de
+21/10/2026, Windows/Python 3.11.9. Saídas novas em
+`results/thesis_v060_audit_20261021/`, sem substituir resultados anteriores.
+
+| Verificação | Resultado e evidência local |
+| --- | --- |
+| Estado inicial | `main` e v0.5.0 em `621fdf86ac2e0f56ff666e9dd9b8221c5be02430`; branch limpa/sincronizada em `9949957`; oito commits pendentes no PR #7. |
+| Auditoria do método | Dados, descritores, configurações, treinamento, catálogo, AG, domínio e otimização idênticos à v0.5.0. Revisados contratos do importador, SQLite, métricas, menu e planejamento. |
+| Suíte antes do incremento | 179 executados em 99,360 s; 178 aprovados, um ignorado, zero falhas; `pre-version-tests.log`. |
+| Suíte final da candidata | 179 executados em 95,721 s; 178 aprovados, um ignorado, zero falhas; `final-tests.log`. |
+| Comparação determinística | v0.5.0 contra implementação da release: igualdade exata em 11 tabelas e previsões persistidas de BR/RF/KNN/SVM/MLP; `comparison/comparison.json`. |
+| Smoke quick real de software | `examples/quick.json`, saída nova: oito modelos treinados, quatro selecionados e AG reduzido; `smoke-quick.log`. |
+| Smoke alternativo | `examples/alternative.json`, dez modelos, maximização, alvo sintético e AG reduzido; `smoke-alternative.log`. |
+| Integração pós-AG | Bundles quick reais; três observações **sintéticas**; estados PLANNED → SUBMITTED → COMPLETED, reimportação idempotente, backup/exportação, FASTA único e quatro TXT não vazios; `smoke-summary.json`. |
+| Validação congelada | Igualdade exata dos CSVs e hashes das figuras entre arquivos e SQLite; chamadas a treino/previsão proibidas durante essa etapa; snapshot preservado; `release-smoke.log`. |
+| Pacote HPEPDOCK versionado | Auditoria de um pacote real: 10 sequências, 10 avaliações e 1.000 poses; integridade e reimportação idempotente; `docking-audit.log` e `docking_audit/*/audit.json`. Não é novo docking. |
+| TXT sem pendências | Dez testes específicos incluem zero/um/vários modelos, ausência de arquivos vazios/pasta, ordem, hashes e preservação das execuções anteriores. |
+| Interface | Suíte e smoke de subprocesso real percorrem sete opções, modos do menu 6, oito operações do 7 e ajuda/retorno/cancelamento; `interactive-smoke.txt`. CLI e menu compartilham serviços. |
+| Instalação e versão | `pip install -e .` concluído; pacote instalado, CLI e novos metadados identificam 0.6.0; `install-v060.log` e metadados dos smoke tests. |
+| Artefatos protegidos | Inventário de 316 arquivos (aproximadamente 597 MiB): 306 permanecem nos caminhos originais; dez TXT históricos removidos intencionalmente pelo responsável foram recuperados em pasta separada com SHA-256 idêntico ao inventário. Conteúdo integral preservado; `preservation-check.json` e `recovery-manifest.json`. |
+
+Logs locais são ignorados pelo Git. O manifesto anexado à release registra o
+commit integrado, a tag, a data efetiva, versões, dados, resultados e URLs do CI
+do PR e da `main`. O CI executa a suíte completa em Linux e Windows/Python 3.11;
+somente resultados concluídos satisfatoriamente autorizam a publicação.
+
+A instalação inicial no sandbox não alcançou o PyPI; a instalação editável foi
+repetida com acesso de rede autorizado. O teste local ignorado é
+`test_directory_links_do_not_import_outside_files`, por WinError 1314; os demais
+178 passaram. Dependências numéricas não foram atualizadas para contornar testes.
+
+Os dez TXT pertencem a um planejamento local anterior, ignorado pelo Git. As
+cópias recuperadas ficam em `recovered_historical_txt/` dentro da pasta de
+auditoria. O responsável confirmou que a remoção foi intencional e determinou
+preservar as cópias recuperadas separadamente, sem restaurar os caminhos originais.
+Essa decisão de organização local não muda o código, os dados versionados ou o
+conteúdo recuperado, conferido pelos hashes anteriores; não há pendência de preservação.
+
+Nenhuma grade científica integral ou novo docking foi executado. A comparação
+determinística é AAC/CV 2×1 com orçamentos reduzidos documentados no script;
+quick/alternative também são smoke tests reduzidos. A auditoria histórica de seis
+pacotes/60 sequências/6.000 poses não foi reapresentada como nova execução.
+As limitações de amostragem, homologia, AD e interpretação biológica continuam
+em [static_baseline.md](static_baseline.md).
 
 ## Cronologia das evidências
 
@@ -33,6 +81,7 @@ o mecanismo de checkpoint nem flexibilizar asserções.
 | 20–21/10/2026, interfaces antes desta consolidação | Automatizados | 60, depois 68 e 76 testes nas etapas do menu e descoberta automática; igualdade exata de CSVs/figuras entre menu avançado e CLI. Commits 68c9be9, 58d44e9 e acfd9bb. |
 | 21/10/2026, resultados locais existentes | Auditoria externa | 50 modelos, 5.000 folds, 500 AGs, sete retornos, 7.000 poses/70 peptídeos; 239 fontes com SHA-256 preservado. [Diagnóstico](hpepdock_diagnostico_2026-10-21.md). Não foi novo treinamento ou docking. |
 | 21/10/2026, v0.5.0 | Automatizados e integração | 85 testes aprovados em 50,681 s; 11 tabelas/previsões exatamente iguais à v0.4.0 no ensaio reduzido; smoke quick e alternativo concluídos. [Evidências e limites](consolidation.md). |
+| 21/10/2026, v0.6.0 | Consolidação da referência da tese | 179 testes (178 aprovados e um ignorado localmente), comparação exata com v0.5.0, smoke quick/alternativo e fluxo arquivo/SQLite; auditoria acima e [referência oficial](thesis_baseline.md). |
 
 ## Cobertura automatizada atual
 
@@ -44,7 +93,10 @@ o mecanismo de checkpoint nem flexibilizar asserções.
 - Preservação de sequências distintas com scores/atributos idênticos.
 - HPEPDOCK nativo, arquivos malformados, redundâncias, duplicatas e mapeamento de escopo.
 - Rank 1, fórmulas/indefinições de métricas e separação de rejeitados.
-- Menus 1–6, seleção 2+2/IDs/todos, caminhos, correções, cancelamento e equivalência CLI/menu.
+- Sete opções principais, três modos do menu 6, oito operações do 7, seleção
+  2+2/IDs/todos, caminhos, correções, cancelamento e equivalência CLI/menu.
+- SQLite: protocolos/campanhas, transações, idempotência, referências, submissões,
+  snapshots, backup e planejamento sem escrita; TXT apenas para modelos pendentes.
 
 Testes reduzidos de RF/MLP alteram seus orçamentos somente nas fixtures. As
 integrações externas sintéticas verificam o software; seus scores não medem
