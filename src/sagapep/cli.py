@@ -6,6 +6,7 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import sys
+import sqlite3
 
 from .artifacts import identifier
 from .config import ALL_DESCRIPTORS, FrameworkConfig
@@ -60,7 +61,9 @@ def main(argv: list[str] | None = None) -> None:
     external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
     external.add_argument("--experiment", type=Path, help="Opcional: identificado por sequências exatas quando omitido.")
     external.add_argument("--search-root", type=Path, default=Path("results"), help="Raiz da busca de experimentos (padrão: results).")
-    external.add_argument("--files", required=True, type=Path, nargs="+")
+    source = external.add_mutually_exclusive_group(required=True)
+    source.add_argument("--files", type=Path, nargs="+")
+    source.add_argument("--database", type=Path, help="SQLite como fonte alternativa; exige experimento e protocolo.")
     external.add_argument("--mapping", type=Path)
     external.add_argument("--protocol", type=Path, help="JSON com proveniência e declaração de comparabilidade.")
     external.add_argument("--catalog", type=Path)
@@ -68,18 +71,25 @@ def main(argv: list[str] | None = None) -> None:
     external.add_argument("--expected-poses", type=int)
     external.add_argument("--k", type=int, default=10)
     external.add_argument("--relevance-threshold", type=float)
+    from .docking_cli import add_commands
+    add_commands(commands)
     args = parser.parse_args(argv or ["pipeline"])
     if args.module == "interactive":
         from .interactive import main as interactive_main
         interactive_main()
         return
     try:
+        if args.module.startswith("docking-"):
+            from .docking_cli import execute
+            execute(args)
+            return
         if args.module == "validate-external":
             from .external_validation import validate_external
             result = validate_external(args.experiment, args.files, args.output,
                 catalog=ModelCatalog(args.catalog) if args.catalog else None,
                 mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
-                k=args.k, relevance_threshold=args.relevance_threshold, search_root=args.search_root)
+                k=args.k, relevance_threshold=args.relevance_threshold, search_root=args.search_root,
+                **({'database': args.database} if args.database is not None else {}))
             print(f"Pasta de resultados: {result['output_dir']}")
             print(f"Relatório: {result['report']}")
             return
@@ -140,7 +150,7 @@ def main(argv: list[str] | None = None) -> None:
                 result = optimize(dataset, catalog, root, model_ids=config.model_ids, default_selection=config.default_selection,
                                   ga_config=config.ga, runs=config.runs, seed=config.seed)
         print(f"Relatório: {result['report']}")
-    except (ValueError, FileNotFoundError, FileExistsError, TypeError, KeyError) as error:
+    except (ValueError, OSError, TypeError, KeyError, sqlite3.Error) as error:
         parser.exit(2, f"SAGAPEP: {error}\n")
 
 

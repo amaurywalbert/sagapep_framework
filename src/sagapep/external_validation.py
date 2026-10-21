@@ -114,9 +114,17 @@ def _figures(output, peptides):
 
 def validate_external(experiment_dir: Path | None, files, output_root: Path, *, catalog: ModelCatalog | None = None,
                       mapping_path=None, protocol_path=None, expected_poses=None, k=10,
-                      relevance_threshold=None, search_root=Path("results"), status=print) -> dict:
-    files = list(files)
-    poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
+                      relevance_threshold=None, search_root=Path("results"), status=print, database=None) -> dict:
+    files = list(files or [])
+    if database is not None:
+        if files or mapping_path or experiment_dir is None or protocol_path is None:
+            raise ValueError('SQLite exige --experiment e --protocol; --files/--mapping são alternativas exclusivas.')
+        from .docking_repository import DockingRepository
+        recorded = read_csv(Path(experiment_dir) / 'ga_evaluations.csv')
+        with DockingRepository(database, readonly=True) as repository:
+            poses, warnings = repository.selected_poses(recorded.peptide, protocol_path, expected_poses=expected_poses)
+    else:
+        poses, warnings = import_poses(files, mapping_path=mapping_path, expected_poses=expected_poses)
     experiment = Path(experiment_dir).resolve() if experiment_dir is not None else resolve_experiment(poses, search_root)
     status(f"Experimento associado: {experiment}")
     metadata = json.loads((experiment / "experiment.json").read_text(encoding="utf-8"))
@@ -289,6 +297,28 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     if not comparable:
         figures += _docking_figures(output, poses, objective)
     report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
+    if database is not None:
+        # Freeze the exact query, poses, experiment configuration and recorded predictions.
+        # No original archive or current database state is needed to audit this snapshot.
+        import shutil
+        snapshot = output / 'database_snapshot'
+        snapshot.mkdir()
+        write_json(snapshot / 'selection.json', poses.attrs['database_snapshot'])
+        poses.to_csv(snapshot / 'selected_poses.csv', index=False)
+        for name in ('experiment.json', 'selected_surrogates.csv', 'ga_evaluations.csv',
+                     'ga_history.csv', 'applicability_domain.csv', 'top10_by_model.csv'):
+            path = experiment / name
+            if path.is_file():
+                shutil.copyfile(path, snapshot / name)
+        shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')
+        write_json(snapshot / 'manifest.json', {'created_at': now(), 'experiment_id': metadata['experiment_id'],
+            'files': {p.name: file_digest(p) for p in sorted(snapshot.iterdir())}})
+        manifest_path = output / 'external_validation.json'
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        manifest['database_snapshot'] = {'path': 'database_snapshot/manifest.json',
+            'sha256': file_digest(snapshot / 'manifest.json'),
+            'evaluation_ids': [e['evaluation_id'] for e in poses.attrs['database_snapshot']['evaluations']]}
+        write_json(manifest_path, manifest)
     status(f"Importados: {len(poses)} poses, {poses.peptide.nunique()} peptídeos; "
            f"{len(peptides)} pares em {peptides.model_id.nunique()} modelos; {int(metrics.n.sum())} pares comparáveis.")
     if not comparable:

@@ -102,14 +102,37 @@ são opções dos módulos independentes, não do pipeline.
 | 4 | AG com catálogo: seleção automática 2+2, IDs ou todos do treinamento compatível. |
 | 5 | Pipeline com os parâmetros padrão, aplicado à base informada. Pode ser demorado. |
 | 6 | Validação externa: modo simples por arquivo ou configuração avançada. |
+| 7 | Banco de peptídeos e docking: consultar, importar, planejar, registrar envios, validar e fazer backup. |
 
 Na opção 4, o modo “todos” apresenta treinamento, quantidade de modelos e execuções
 antes da confirmação; reutiliza `--all-trained`, sem misturar treinamentos.
 Na opção 6, aceite o modo padrão e informe apenas o retorno `.tar.gz`. Se mais de
 um experimento corresponder às sequências, escolha explicitamente na lista.
 O modo avançado permite vários arquivos, experimento, mapeamento, protocolo e saída.
-O menu executa uma operação e encerra; cancelamentos não iniciam o AG/validação.
+As opções originais executam uma operação e encerram; o submenu do banco permite
+operações sucessivas e retorno ao menu principal. Cancelamentos não iniciam o AG/validação.
 O modo simples de validação inicia após a indicação do arquivo compatível.
+
+## Banco incremental de docking
+
+O SQLite preserva peptídeos, poses, protocolos e proveniência dos retornos externos.
+O planejamento posterior ao AG evita envios repetidos para o mesmo protocolo,
+conservando as associações a todos os modelos. Réplicas exigem escolha explícita;
+protocolos incompletos ficam restritos à campanha declarada. Copie
+[o exemplo de protocolo](examples/docking_protocol.json) e informe sua campanha.
+
+```powershell
+python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
+python -m sagapep docking-plan --experiment results/modular/optimization_ID --protocol protocolo.json
+python -m sagapep docking-info --database storage/docking_registry.sqlite
+python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json
+python -m sagapep docking-backup --output results/docking_backups
+```
+
+O padrão é `storage/docking_registry.sqlite`; `--database` altera o caminho.
+Planejar/exportar não registra envio. Use `docking-submit` após a submissão manual.
+A validação usa previsões congeladas e gera um snapshot auditável. Consulte o
+[manual](docs/docking_repository.md) para estados, referências, backup e restauração.
 
 ## Resultados e interpretação
 
@@ -160,6 +183,7 @@ contratos preservados e situação da integração.
 | [Arquitetura](docs/architecture.md) | Módulos, dependências e contratos de persistência. |
 | [Baseline estática](docs/static_baseline.md) | Protocolo científico atual e limitações. |
 | [Validação externa](docs/external_validation.md) | Docking, comparabilidade, métricas e uso. |
+| [Repositório de docking](docs/docking_repository.md) | SQLite, protocolos, planejamento, submissões e backup. |
 | [Validações executadas](docs/validation.md) | Evidências e registros históricos identificados. |
 | [Auditoria HPEPDOCK de 21/10/2026](docs/hpepdock_diagnostico_2026-10-21.md) | Análise dos resultados locais anteriores à consolidação. |
 | [Contribuição](CONTRIBUTING.md) | Branches, PRs, preservação científica e publicações. |

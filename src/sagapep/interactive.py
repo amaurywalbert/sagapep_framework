@@ -271,16 +271,18 @@ def _external_options() -> dict:
 
 
 def _interactive_external_validation() -> None:
-    print("\nValidação externa: 1=Somente arquivo do HPEPDOCK (padrão), 2=Configuração avançada, 0=Encerrar")
+    print("\nValidação externa: 1=Somente arquivo do HPEPDOCK (padrão), 2=Configuração avançada, 3=Banco SQLite, 0=Encerrar")
     while True:
         mode = _ask("Modo de validação", default="1")
         if mode == "0":
             return
         if mode == "2":
             return _interactive_external_advanced()
+        if mode == "3":
+            return _interactive_database_validation()
         if mode == "1":
             break
-        print("Escolha 1, 2 ou 0.")
+        print("Escolha 1, 2, 3 ou 0.")
     from .cli import main as cli_main
     from .external_discovery import find_experiments
     from .external_import import import_poses
@@ -434,15 +436,112 @@ def _catalog_ga_arguments(catalog: Path, data_options: dict) -> list[str] | None
         return ["--all-trained", "--prepared", str(dataset.directory)]
 
 
+def _bank_database():
+    return _input_path(_ask('Banco SQLite', default='storage/docking_registry.sqlite'))
+
+
+def _interactive_database_validation():
+    from .cli import main as cli_main
+    database = _bank_database()
+    experiment = _external_path('Pasta do experimento AG/pipeline', kind='experiment')
+    protocol = _external_path('JSON do protocolo', kind='protocol')
+    output = _input_path(_ask('Raiz de saída', default='results/external_validations'))
+    if _ask_yes_no('Confirmar validação usando o banco'):
+        cli_main(['validate-external', '--experiment', str(experiment), '--database', str(database),
+                  '--protocol', str(protocol), '--output', str(output)])
+
+
+def _interactive_docking_bank():
+    from .cli import main as cli_main
+    while True:
+        print('\nBanco de peptídeos e docking')
+        print('1 - Consultar banco\n2 - Importar resultados HPEPDOCK\n3 - Planejar novas submissões')
+        print('4 - Atualizar estado de submissão\n5 - Validar surrogates usando o banco')
+        print('6 - Exportar ou realizar backup\n0 - Voltar')
+        choice = _ask('Operação', default='0')
+        if choice == '0':
+            return
+        if choice not in {'1', '2', '3', '4', '5', '6'}:
+            print('Escolha de 0 a 6.')
+            continue
+        try:
+            if choice == '5':
+                _interactive_database_validation()
+                continue
+            database = _bank_database()
+            argv = ['--database', str(database)]
+            if choice == '1':
+                argv = ['docking-info', *argv]
+                for flag, prompt in [('sequence', 'Sequência exata (vazio = todas)'),
+                                     ('protocol-id', 'ID do protocolo (vazio = todos)'),
+                                     ('target', 'Proteína-alvo (vazio = todas)'),
+                                     ('status', 'Estado de submissão (vazio = todos)')]:
+                    value = _ask(prompt)
+                    if value:
+                        argv += ['--' + flag, value]
+            elif choice == '2':
+                files = _external_files()
+                protocol = _external_path('JSON do protocolo', kind='protocol')
+                argv = ['docking-import', *argv, '--files', *map(str, files), '--protocol', str(protocol)]
+            elif choice == '3':
+                experiment = _external_path('Pasta do experimento AG/pipeline', kind='experiment')
+                protocol = _external_path('JSON do protocolo', kind='protocol')
+                output = _input_path(_ask('Raiz de saída', default='results/docking_plans'))
+                argv = ['docking-plan', *argv, '--experiment', str(experiment), '--protocol', str(protocol), '--output', str(output)]
+            elif choice == '4':
+                action = _ask('1=Registrar envio/planejamento, 2=Atualizar submissão, 3=Selecionar referência', default='2')
+                reason = _ask('Justificativa para auditoria')
+                if action == '3':
+                    eid = _ask_int('ID da avaliação de referência', default=1, minimum=1)
+                    argv = ['docking-select-reference', *argv, '--evaluation-id', str(eid), '--reason', reason]
+                else:
+                    state = _ask('Estado: PLANNED/SUBMITTED/COMPLETED/FAILED/REVIEW_REQUIRED', default='SUBMITTED')
+                    job = _ask('Job externo (vazio = não informado)')
+                    if action == '1':
+                        protocol = _external_path('JSON do protocolo', kind='protocol')
+                        sequences = _ask('Sequências exatas separadas por espaço').split()
+                        argv = ['docking-submit', *argv, '--protocol', str(protocol), '--sequences', *sequences]
+                    elif action == '2':
+                        sid = _ask_int('ID da submissão', default=1, minimum=1)
+                        argv = ['docking-status', *argv, '--submission-id', str(sid)]
+                    else:
+                        print('Escolha 1, 2 ou 3.')
+                        continue
+                    argv += ['--status', state, '--reason', reason]
+                    if job:
+                        argv += ['--external-job-id', job]
+            else:
+                action = _ask('1=Backup consistente, 2=Exportar tabelas', default='1')
+                if action not in {'1', '2'}:
+                    print('Escolha 1 ou 2.')
+                    continue
+                output = _input_path(_ask('Raiz de saída', default='results/docking_backups'))
+                argv = ['docking-backup' if action == '1' else 'docking-export', *argv, '--output', str(output)]
+            print('Comando:', argv)
+            if choice in {'2', '4', '6'} and not _ask_yes_no('Confirmar operação'):
+                print('Operação cancelada.')
+                continue
+            cli_main(argv)
+        except (ValueError, OSError) as error:
+            print(f'Operação não concluída: {error}')
+        except SystemExit as error:
+            if error.code not in (None, 0):
+                print('Operação não concluída; confira os parâmetros apresentados pela CLI.')
+
+
 def main() -> None:
     print("SAGAPEP - executor interativo de experimentos")
     print("1=Pipeline personalizado, 2=Preparar CSV, 3=Treinar, 4=AG com catálogo, 5=Experimento padrão")
     print("6 — Validação externa (HPEPDOCK / CSV)")
+    print("7 — Banco de peptídeos e docking")
     while True:
         module = _ask("Módulo", default="1")
+        if module == '7':
+            _interactive_docking_bank()
+            continue
         if module in {"1", "2", "3", "4", "5", "6"}:
             break
-        print("Escolha um módulo de 1 a 6.")
+        print("Escolha um módulo de 1 a 7.")
     if module == "6":
         _interactive_external_validation()
         return

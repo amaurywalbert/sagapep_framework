@@ -140,6 +140,14 @@ venv.bak/
 # São reproduzíveis a partir da base versionada em data/.
 results/
 
+# Persistent operational docking data and SQLite sidecars/backups.
+storage/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.bak
+
 # Spyder project settings
 .spyderproject
 .spyproject

@@ -100,6 +100,24 @@ evidência, scores, associações e gráficos descritivos continuam disponíveis
 As saídas ficam em uma pasta nova, fora dos artefatos originais. Formatos, métricas,
 condições de indefinição e limites estão em [external_validation.md](external_validation.md).
 
+## Serviço transversal de dados de docking
+
+`docking_repository.py` acrescenta persistência SQLite independente dos módulos
+1–3 e do catálogo de surrogates. `docking_schema.py` define migrações incrementais,
+constraints e índices; `docking_services.py` planeja candidatos, exporta e faz
+backup; `docking_cli.py` adapta os serviços à CLI, reutilizada pelo menu.
+
+O serviço consome poses do parser existente com isolamento explícito por job,
+armazena todas as avaliações e fornece referências por sequência/protocolo.
+O módulo 4 recebe o mesmo DataFrame de arquivos ou do banco; estatísticas, métricas,
+previsões registradas e figuras usam uma implementação única. Snapshots preservam
+as consultas independentemente de alterações futuras do SQLite.
+
+O Top 10 alimenta somente planejamento posterior ao AG. O banco não participa
+da busca nem atualiza modelos/AD. Fingerprints e campanhas limitam reutilização;
+comparabilidade com treinamento continua exigindo evidência documentada.
+Esquema e operações: [docking_repository.md](docking_repository.md).
+
 ## Configuração, execução e compatibilidade
 
 JSON fornece a configuração base; flags explícitas da CLI a sobrescrevem. Comandos

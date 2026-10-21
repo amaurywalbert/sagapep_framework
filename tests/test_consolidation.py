@@ -102,7 +102,7 @@ class InterfaceValidationTests(unittest.TestCase):
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
             menu_main()
         self.assertEqual(execute.call_args.args[0][2], path)
-        self.assertIn("Escolha um módulo de 1 a 6", output.getvalue())
+        self.assertIn("Escolha um módulo de 1 a 7", output.getvalue())
 
     def test_nonobject_configuration_has_actionable_error_instead_of_traceback(self):
         with TemporaryDirectory() as tmp:

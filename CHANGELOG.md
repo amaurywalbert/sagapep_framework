@@ -4,6 +4,19 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Acrescenta repositório SQLite de peptídeos, protocolos, jobs, avaliações, poses,
+  proveniência e histórico de importações; schema versionado, transações, integridade
+  e idempotência por SHA-256 e conteúdo do job, sem ORM ou novas dependências.
+- Introduz planejamento somente leitura após o AG, deduplicação por sequência exata,
+  controle explícito de submissões e referências auditáveis para réplicas.
+- Integra consulta SQLite à validação externa existente, com cobertura parcial e
+  snapshots imutáveis; conserva importação por arquivos e os cálculos científicos.
+- Adiciona comandos docking-*, opção 7 do menu, backup online, exportação e manual.
+- Preserva treinamento, modelos, descritores, AD, operadores, defaults, seeds e dados
+  científicos. Versão permanece 0.5.0 durante desenvolvimento/revisão; futura MINOR
+  depende de aprovação. Não publica tag/release nem integra automaticamente à main.
+- Evidências e limitações: [validação do repositório](docs/docking_registry_validation.md).
+
 ## 0.5.0 — 2026-10-21
 
 Consolidação da SAGAPEP Static Baseline, a partir de v0.4.0, pelo PR #6.

@@ -1,5 +1,25 @@
 # Validação externa de modelos surrogate estáticos
 
+## Fonte alternativa: SQLite
+
+```powershell
+python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json
+```
+
+`--database` é mutuamente exclusivo com `--files` e exige experimento e protocolo.
+Recupera referências e poses armazenadas, sem reler os arquivos originais. Réplicas
+ambíguas exigem `docking-select-reference`; protocolos incompletos precisam de uma
+campanha explícita coincidente. Pode validar cobertura parcial: exclusões ficam
+registradas, cobertura por modelo é explícita e ausência total gera mensagem sem
+métricas artificiais. O contrato de comparabilidade abaixo permanece obrigatório.
+
+As duas fontes usam exatamente as mesmas previsões salvas, métricas e figuras.
+`database_snapshot/` inclui seleção de avaliações, poses, protocolo/fingerprint,
+fontes, configuração e tabelas originais do experimento, data e manifesto de hashes.
+`external_validation.json` identifica o snapshot. Alterar referências no banco não
+modifica validações anteriores. Consulte o [manual do banco](docking_repository.md).
+O modo `--files` descrito a seguir permanece disponível integralmente.
+
 Este módulo importa docking já realizado e associa seus scores às previsões
 registradas em um experimento do AG/pipeline. Não executa docking, não ajusta
 modelos/AD e não recalcula previsões. Um score observado por docking tem papel
