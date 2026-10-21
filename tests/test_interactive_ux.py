@@ -304,8 +304,6 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(args[args.index('--k')+1], '2')
         self.assertEqual(args[args.index('--relevance-threshold')+1], '-240.0')
         self.assertIn('Cobertura prévia: 2/4', printed.getvalue())
-        self.assertIn('Protocolo: synthetic target / HPEPDOCK', printed.getvalue())
-        self.assertNotIn('Protocolo: Protocolo:', printed.getvalue())
         self.assertFalse(output.exists())
 
     def test_sqlite_validation_cli_and_menu_keep_metrics_scores_figures_and_models(self):

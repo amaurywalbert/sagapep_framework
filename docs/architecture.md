@@ -135,8 +135,7 @@ nenhuma ambiguidade científica é resolvida por data ou score. A prévia de cob
 SQLite consulta `reference`; a validação definitiva continua no módulo 4. Navegação
 e matriz de cobertura: [interactive.md](interactive.md).
 
-`interactive_protocols.py` oferece HPEPDOCK/ITScore não verificado com receptor
-6LZG:B e os resíduos 455:B, 486:B, 493:B, 501:B e 505:B declarados pelo responsável; lista os
+`interactive_protocols.py` oferece HPEPDOCK/ITScore não verificado, lista os
 protocolos e permite salvar explicitamente uma preferência por banco em
 `<banco>.protocol-default.json`. Persiste apenas ID/fingerprint/escopo por troca
 atômica de arquivo; valida a identidade antes de reaplicar o padrão. Não modifica
@@ -145,8 +144,8 @@ serviços existentes; sem campanha, conserva REVIEW_REQUIRED para reuso. Campos
 opcionais mantêm a ausência de protocolo com Enter. A camada compartilhada mantém
 o adaptador `choose_protocol` para os consumidores anteriores.
 
-`external_progress.py` apresenta etapas e contagens limitadas a intervalos de
-15 segundos entre itens concluídos, além do fim de cada lote. A validação externa
+`external_progress.py` apresenta etapas e contagens dos modelos limitadas a
+intervalos de 15 segundos entre itens concluídos, além do fim de cada lote. A validação externa
 mantém o callback `status`, a ordem de processamento e as operações científicas;
 progresso e tempo decorrido são apenas mensagens de terminal. As leituras,
 associações, hashes, figuras e snapshot passam pelas mesmas funções existentes.

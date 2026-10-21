@@ -49,10 +49,7 @@ obrigatórios oferece HPEPDOCK/ITScore não verificado e pede a campanha. `D ID`
 permite confirmar um cadastrado como padrão das próximas operações daquele banco;
 salva somente uma preferência em arquivo separado do SQLite. `P` escolhe o padrão
 inicial nesta operação, `L` atualiza a lista, e JSONs completos continuam aceitos.
-O padrão registra o receptor PDB **6LZG**, cadeia **B**, e os resíduos de ligação
-**455:B, 486:B, 493:B, 501:B, 505:B**, fornecidos pelo responsável. Continua
-UNVERIFIED, sem preparação/hash do receptor ou equivalência com o treino presumidos.
-Definições antigas e suas avaliações permanecem intactas. Veja os comandos e
+O padrão não declara receptor nem equivalência com o treino. Veja os comandos e
 a persistência da preferência em [interactive.md](interactive.md).
 
 Copie [o exemplo incompleto](../examples/docking_protocol.json) e defina um

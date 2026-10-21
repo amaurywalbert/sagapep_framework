@@ -34,39 +34,12 @@ class ProtocolSelectionTests(unittest.TestCase):
 
     def test_empty_database_offers_builtin_on_enter_without_any_write(self):
         chosen, output = self.choose(['', ''])
-        self.assertEqual(chosen.document, {'method': 'HPEPDOCK', 'scoring_function': 'ITScore',
-            'target_name': '6LZG:B', 'receptor_pdb_id': '6LZG', 'receptor_chain': 'B',
-            'binding_site': '455:B, 486:B, 493:B, 501:B, 505:B', 'verification_status': 'UNVERIFIED'})
+        self.assertEqual(chosen.document, {'method': 'HPEPDOCK', 'scoring_function': 'ITScore', 'verification_status': 'UNVERIFIED'})
         self.assertEqual(protocol_document(chosen.document)[2:], ('campaign:', 'UNVERIFIED'))
         self.assertIn('Nenhum protocolo cadastrado', output)
         self.assertIn('Padrão inicial: P', output)
-        for text in ('6LZG:B', '455:B, 486:B, 493:B, 501:B, 505:B'):
-            self.assertIn(text, output)
-            self.assertIn(text, str(chosen))
         self.assertFalse(self.database.exists())
         self.assertFalse(preference_path(self.database).exists())
-
-    def test_declared_default_has_new_identity_and_preserves_saved_legacy_definition(self):
-        legacy = {'method': 'HPEPDOCK', 'scoring_function': 'ITScore',
-                  'verification_status': 'UNVERIFIED', 'campaign_id': 'legacy campaign'}
-        old = self.register(legacy)
-        save_default(self.database, old)
-        declared = builtin_protocol('legacy campaign')
-        new = self.register(declared)
-        self.assertNotEqual(old['protocol_id'], new['protocol_id'])
-        self.assertNotEqual(old['protocol_fingerprint'], new['protocol_fingerprint'])
-        for field, changed in [('receptor_chain', 'A'), ('binding_site', '455:B, 486:B, 493:B, 501:B')]:
-            self.assertNotEqual(protocol_document(declared)[1], protocol_document({**declared, field: changed})[1])
-        before = file_digest(self.database)
-        preference_before = file_digest(preference_path(self.database))
-        chosen, _ = self.choose([''])
-        self.assertEqual(chosen.document, legacy)
-        explicit, _ = self.choose(['P', 'legacy campaign'])
-        self.assertEqual(explicit.document, declared)
-        with DockingRepository(self.database, readonly=True) as repo:
-            self.assertEqual(json.loads(repo.protocol(legacy)['parameters_json']), legacy)
-        self.assertEqual(file_digest(self.database), before)
-        self.assertEqual(file_digest(preference_path(self.database)), preference_before)
 
     def test_list_preserves_exact_stored_definition_and_does_not_pick_it_by_count(self):
         document = protocol()
@@ -192,7 +165,6 @@ class ProtocolSelectionTests(unittest.TestCase):
         with DockingRepository(self.database, readonly=True) as repo:
             saved = repo.protocol(chosen.document)
             self.assertEqual(saved['verification_status'], 'UNVERIFIED')
-            self.assertEqual(json.loads(saved['parameters_json']), chosen.document)
             self.assertEqual(repo.reference('PYRYFRYFPF', saved), (None, 'REVIEW_REQUIRED'))
         scoped = self.root / 'scoped.sqlite'
         with DockingRepository(scoped) as repo:

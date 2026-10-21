@@ -126,17 +126,16 @@ protocolos incompletos ficam restritos à campanha declarada. Copie
 
 No menu interativo, a escolha de protocolo já mostra a lista do banco, com ID,
 alvo, método, pontuação, verificação e escopo. **Enter** usa o padrão inicial
-HPEPDOCK/ITScore (`UNVERIFIED`), receptor **6LZG:B**, com resíduos de ligação
-**455:B, 486:B, 493:B, 501:B, 505:B**; informe a campanha quando solicitado. Use um ID
+HPEPDOCK/ITScore (`UNVERIFIED`); informe a campanha quando solicitado. Use um ID
 da lista ou um JSON existente para outro protocolo. `D ID` (ex.: `D 2`) permite
 salvar, após confirmação, um protocolo cadastrado como padrão daquele banco;
 `L` reapresenta a lista. Sem campanha declarada, resultados do padrão exigem
 revisão para reutilização automática. Na validação com protocolo opcional,
 Enter mantém a ausência de declaração.
 
-Durante a validação, o terminal mostra a etapa atual, contagens de modelos e
-arquivos concluídos e o tempo decorrido. As contagens aparecem a cada 15 segundos
-entre itens concluídos e ao final de cada lote, sem listar cada sequência.
+Durante a validação, o terminal mostra a etapa atual, contagens de modelos
+concluídos e o tempo decorrido. As contagens aparecem a cada 15 segundos
+entre modelos concluídos e ao final de cada lote, sem listar cada sequência.
 
 ```powershell
 python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json

@@ -103,12 +103,8 @@ A lista informa explicitamente quando o banco ainda não tem protocolos. Escolha
 um ID, um JSON existente ou `P`; `L` reapresenta a lista e `?` explica os comandos.
 IDs inexistentes recebem diagnóstico de ID, sem serem tratados como arquivos.
 
-O padrão inicial `P` é HPEPDOCK/ITScore **UNVERIFIED**, com receptor **6LZG:B**
-e resíduos de ligação **455:B, 486:B, 493:B, 501:B, 505:B**, conforme declaração
-do responsável. O JSON registra `target_name="6LZG:B"`, `receptor_pdb_id="6LZG"`,
-`receptor_chain="B"` e `binding_site="455:B, 486:B, 493:B, 501:B, 505:B"`.
-Preparação, hash do receptor, versão do servidor e comparabilidade continuam sem
-evidência preenchida por suposição. Enter o seleciona nos campos
+O padrão inicial `P` é HPEPDOCK/ITScore **UNVERIFIED**, sem receptor, alvo,
+configurações ou comparabilidade presumidos. Enter o seleciona nos campos
 obrigatórios. A interface pede a campanha, que pode ficar vazia: sem campanha,
 resultados exigem revisão para reutilização automática. Uma campanha declarada
 mantém somente o reuso permitido pelo serviço no mesmo fingerprint e escopo.
@@ -134,13 +130,6 @@ Nenhuma dessas escolhas acrescenta evidência científica ou modifica o SQLite.
 O exemplo `examples/docking_protocol.json` continua disponível e requer campanha
 real declarada. A CLI continua aceitando `--protocol` explicitamente.
 
-A declaração de receptor e resíduos muda o fingerprint do padrão inicial. Ela
-não completa nem modifica protocolos, avaliações ou preferências previamente
-salvos. Se um ID antigo foi definido como padrão, Enter continua reutilizando
-exatamente esse registro; `P` escolhe a nova definição para a operação atual.
-Não reimporte conteúdo existente sob a nova identidade apenas para preencher
-metadados: as regras de conflito do serviço continuam em vigor.
-
 Submissões e avaliações são mostradas antes de IDs. Selecione a linha pelo número
 ou use `id:ID` para indicar o ID explicitamente. IDs numéricos fora do intervalo de
 linhas também são reconhecidos quando inequívocos; conflitos exigem linha exata.
@@ -161,7 +150,7 @@ previsões/domínio e associação dos scores; gravação de tabelas e hashes; f
 e relatório; snapshot auditável. A validação por arquivos tem as cinco primeiras
 etapas. Mostra também sequências/poses recuperadas, pares associados e tempo total.
 
-Os lotes de modelos, arquivos e figuras mostram `concluídos/total` e percentual
+Os lotes de carregamento e conferência dos modelos mostram `concluídos/total` e percentual
 no máximo uma vez a cada 15 segundos, além da conclusão de cada lote. O percentual
 é do lote, não uma estimativa de duração da validação inteira. Contagens avançam
 somente depois de cada item terminar; uma leitura ou cálculo individual demorado
@@ -170,8 +159,7 @@ o terminal imediatamente, sem listar cada modelo, arquivo ou sequência.
 
 O acompanhamento usa o callback `status` já existente, sem gravar tempo ou
 progresso nos CSVs, figuras, métricas ou snapshots científicos. Interromper um
-lote não o apresenta como concluído. O resumo de protocolo evita repetir o rótulo
-“Protocolo:”.
+lote não o apresenta como concluído. O protocolo padrão permanece preservado.
 
 ## Exemplo de fluxo no terminal
 
@@ -274,14 +262,14 @@ Windows para criar links simbólicos, sem falhas. Log:
 dos contratos existentes; não documenta um novo protocolo experimental nem nova
 evidência de comparabilidade.
 
-O complemento de receptor e acompanhamento executou **170 testes em 79,763 s:
-169 aprovados e um ignorado**, pela mesma restrição de links simbólicos no
-Windows. Log: `results/validation-progress-full-tests.log`; arquivos temporários
-em `results/test-tmp`, dentro do isolamento. A nova regressão de protocolo exige
-identidade distinta para o receptor/resíduos declarados e preservação integral
-dos registros e da preferência anteriores. Três testes do progresso conferem
-limite de mensagens em lotes rápidos, contagens periódicas em lotes demorados e
-ausência de conclusão falsa após interrupção. As regressões de validação conferem
-cinco/seis etapas e conservam equivalência exata dos CSVs e figuras entre os
-caminhos de arquivos, SQLite, CLI e menu. Compilação, versão 0.5.0 e
-`git diff --check` conferidos. Sem nova execução de docking ou estudo experimental.
+O acompanhamento por etapas e contagens dos modelos executou **169 testes em
+78,083 s: 168 aprovados e um ignorado**, pela mesma restrição de links simbólicos
+no Windows. Log: `results/validation-progress-only-full-tests.log`; arquivos
+temporários em `results/test-tmp`, dentro do isolamento. Três testes do progresso
+conferem limite de mensagens em lotes rápidos, contagens periódicas em lotes
+demorados e ausência de conclusão falsa após interrupção. As regressões de
+validação conferem cinco/seis etapas e conservam equivalência exata dos CSVs e
+figuras entre arquivos, SQLite, CLI e menu. Protocolo padrão, exemplo JSON e
+testes de protocolos permanecem iguais ao commit `f0865e6`. Compilação, versão
+0.5.0 e `git diff --check` conferidos. Sem nova execução de docking ou estudo
+experimental.

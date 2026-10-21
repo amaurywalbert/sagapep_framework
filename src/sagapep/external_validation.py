@@ -73,12 +73,10 @@ def _pose_summary(poses, objective):
     return pd.DataFrame(rows)
 
 
-def _figures(output, peptides, progress=None):
+def _figures(output, peptides):
     from .reporting import plt
     paths = []
-    groups = peptides.groupby("model_id", sort=True)
-    groups = progress.iterate(groups, 'Modelos examinados para figuras') if progress else groups
-    for index, (model_id, frame) in enumerate(groups, 1):
+    for index, (model_id, frame) in enumerate(peptides.groupby("model_id", sort=True), 1):
         frame = frame.loc[frame.comparison_eligible].sort_values("peptide", kind="stable")
         if len(frame) < 2:
             continue
@@ -304,12 +302,12 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         "counts": {"poses": len(poses), "peptides": int(poses.peptide.nunique()), "matched_pairs": len(peptides),
                    "matched_models": int(peptides.model_id.nunique()), "comparable_pairs": int(metrics.n.sum())},
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
-        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in progress.iterate(source_paths, 'Arquivos auditados')],
+        "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
         "import_audit": poses.attrs.get("import_audit", []), "warnings": warnings})
     progress.stage(5, 'Gerando figuras e relatório de validação...')
-    figures = _figures(output, peptides, progress)
+    figures = _figures(output, peptides)
     if not comparable:
-        figures += _docking_figures(output, poses, objective, progress)
+        figures += _docking_figures(output, poses, objective)
     status(f'Figuras geradas: {len(figures)}; escrevendo relatório...')
     report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
     if database is not None:
@@ -328,7 +326,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                 shutil.copyfile(path, snapshot / name)
         shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')
         write_json(snapshot / 'manifest.json', {'created_at': now(), 'experiment_id': metadata['experiment_id'],
-            'files': {p.name: file_digest(p) for p in progress.iterate(sorted(snapshot.iterdir()), 'Arquivos do snapshot auditados')}})
+            'files': {p.name: file_digest(p) for p in sorted(snapshot.iterdir())}})
         manifest_path = output / 'external_validation.json'
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
         manifest['database_snapshot'] = {'path': 'database_snapshot/manifest.json',
@@ -361,13 +359,11 @@ def _job_summary(poses, peptides, top_pairs):
     return pd.DataFrame(records)
 
 
-def _docking_figures(output, poses, objective, progress=None):
+def _docking_figures(output, poses, objective):
     """Observed scores only: these plots make no cross-protocol comparison."""
     from .reporting import plt
     paths = []
-    groups = poses.groupby("source", sort=True)
-    groups = progress.iterate(groups, 'Fontes processadas para figuras descritivas') if progress else groups
-    for index, (source, group) in enumerate(groups, 1):
+    for index, (source, group) in enumerate(poses.groupby("source", sort=True), 1):
         frame = group.loc[group['rank'].eq(1)].sort_values("docking_score", ascending=objective == "minimize").head(20)
         figure, axis = plt.subplots(figsize=(8, max(4, len(frame) * .3)))
         axis.barh(frame.peptide, frame.docking_score)
