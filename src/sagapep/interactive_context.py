@@ -315,7 +315,6 @@ def render_docking_output(command, text):
                 print(f"Indicações dos modelos: {len(manifest['origins'])}; sequências distintas: {len(plan)}.")
                 for status in ('AVAILABLE', 'SUBMITTED', 'NEW', 'OTHER_PROTOCOL', 'REVIEW_REQUIRED'):
                     print(f'{status}: {int(plan.status.eq(status).sum())}')
-                print(f'FASTA de novas submissões: {directory / "docking_pending.fasta"}')
                 print('Nenhum envio foi registrado. Próximo passo: revisar o FASTA e registrar o envio manual no menu 7 → 4.')
     else:
         try:

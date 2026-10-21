@@ -135,7 +135,7 @@ def plan_submissions(database):
         Field('protocol', 'Protocolo pretendido', lambda: choose_protocol(database)),
         Field('output', 'Raiz de saída', lambda: path_choice('Raiz de saída', kind='output', default='results/docking_plans'))],
         lambda v: ['docking-plan', '--database', database, '--experiment', v['experiment'], '--protocol', v['protocol'], '--output', v['output']],
-        change='Somente leitura do banco; exporta diagnóstico e FASTA em pasta nova. Não registra envios.')
+        change='Somente leitura do banco; exporta diagnóstico, FASTA geral e TXT por modelo em pasta nova. Não registra envios.')
 
 
 def register_submissions(database):

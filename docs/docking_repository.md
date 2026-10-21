@@ -153,6 +153,28 @@ Saídas: `docking_plan.csv`, `docking_pending.csv`, `docking_pending.fasta`,
 proveniência e hashes. FASTA inclui experimento, modelos e fingerprint.
 Planejar não modifica o banco nem cria banco inexistente. Não altera o AG.
 
+O menu **7 → 3** e a CLI `docking-plan` também geram automaticamente a pasta
+`docking_pending_by_model/`, com um TXT por `model_id` do experimento. Cada TXT
+contém somente sequências pendentes daquele modelo, uma por linha em UTF-8, sem
+cabeçalho, scores, linhas em branco ou repetições. A ordem segue os ranks do Top
+10 original, mesmo quando as linhas do CSV estão fora de ordem. Modelos sem
+pendências, inclusive sem candidatos no Top 10, recebem arquivos vazios.
+
+A seleção é exatamente a do FASTA existente: apenas `NEW` e `OTHER_PROTOCOL`.
+Uma sequência compartilhada aparece no TXT de cada modelo que a selecionou.
+Para submeter candidatos de vários modelos juntos, use **`docking_pending.fasta`**,
+que continua deduplicado globalmente. Exportar os TXT não registra submissão.
+
+Os nomes usam o ID persistido, normalizado quando necessário para impedir
+caminhos externos, nomes reservados e colisões, inclusive por diferenças de
+maiúsculas no Windows. O manifesto preserva os campos anteriores e acrescenta
+`pending_by_model`, com `model_id`, `path` relativo, `n_sequences` e `sha256` de
+cada TXT. Os caminhos/hashes também entram em `files`. O relatório inclui uma
+tabela com modelo, quantidade e arquivo, permitindo identificar nomes normalizados.
+Ao concluir, o terminal informa pasta, FASTA, diretório dos TXT, número de modelos
+e pendentes distintos. Até dez modelos, mostra as contagens individuais; acima
+disso, indica a tabela completa do relatório.
+
 ## Registrar e acompanhar submissões
 
 ```powershell

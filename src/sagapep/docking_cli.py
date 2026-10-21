@@ -59,6 +59,16 @@ def execute(args):
     if command == 'plan':
         result = plan_docking(args.experiment, args.database, args.protocol, args.output)
         print(f"Planejamento: {result['output_dir']}")
+        print(f"FASTA de novas submissões: {result['output_dir'] / 'docking_pending.fasta'}")
+        print(f"TXT por modelo: {result['output_dir'] / 'docking_pending_by_model'}")
+        print(f"Modelos: {len(result['pending_by_model'])}; peptídeos pendentes distintos: {result['pending_count']}.")
+        if len(result['pending_by_model']) <= 10:
+            print('Candidatos pendentes por modelo:')
+            for item in result['pending_by_model']:
+                label = json.dumps(item['model_id'], ensure_ascii=False)[1:-1]
+                print(f"{label}: {item['n_sequences']}")
+        else:
+            print(f"Contagens por modelo: {result['report']}")
         return
     if command == 'import':
         from .docking_inputs import expand_docking_inputs

@@ -4,6 +4,15 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Acrescenta TXT de peptídeos pendentes por modelo em `docking_pending_by_model/`
+  no planejamento existente (menu 7 → 3 e `docking-plan`), sem nova pergunta ou
+  opção. Conserva ranks do Top 10, arquivos vazios, associações compartilhadas e
+  seleção global existente; mantém CSVs, FASTA deduplicado e SQLite. Acrescenta
+  nomes seguros sem colisões, contagens, hashes no manifesto e tabela no relatório.
+  Validação: 176 testes (175 aprovados e um ignorado por permissão de links no
+  Windows); três CSVs e FASTA idênticos byte a byte à implementação anterior,
+  SQLite intacto. Log local: `results/pending-by-model-full-tests.log`.
+
 - Apresenta etapas, contagens periódicas e tempo decorrido na validação externa,
   inclusive carregamento dos modelos, associação das previsões, hashes, figuras
   e snapshot SQLite. Limita contagens dos modelos a cada 15 segundos e à conclusão;

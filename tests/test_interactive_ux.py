@@ -278,6 +278,11 @@ class RegistryUXTests(unittest.TestCase):
         direct = next(p for p in output.iterdir() if p != menu)
         for name in ('docking_plan.csv','docking_available.csv','docking_pending.csv'):
             pd.testing.assert_frame_equal(pd.read_csv(menu/name), pd.read_csv(direct/name), check_exact=True)
+        for name in ('m1.txt', 'm2.txt'):
+            self.assertEqual((menu/'docking_pending_by_model'/name).read_bytes(), (direct/'docking_pending_by_model'/name).read_bytes())
+            self.assertEqual((menu/'docking_pending_by_model'/name).read_text(encoding='utf-8'), 'AAG\nGAA\n')
+        self.assertIn('TXT por modelo:', printed.getvalue())
+        self.assertIn('Modelos: 2; peptídeos pendentes distintos: 2', printed.getvalue())
         self.assertIn('Indicações dos modelos: 8; sequências distintas: 4', printed.getvalue())
         self.assertIn('FASTA de novas submissões:', printed.getvalue())
         self.assertEqual(file_digest(self.database), before)
