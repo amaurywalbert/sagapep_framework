@@ -32,7 +32,7 @@ o mecanismo de checkpoint nem flexibilizar asserções.
 | 20/10/2026, v0.4.0 | Importação nativa e integração | 51 testes; pacote de referência com 10 sequências/1.000 poses; igualdade de métricas com CSV auditado. [Registro](history/validation_hpepdock_v0.4.0.md). |
 | 20–21/10/2026, interfaces antes desta consolidação | Automatizados | 60, depois 68 e 76 testes nas etapas do menu e descoberta automática; igualdade exata de CSVs/figuras entre menu avançado e CLI. Commits 68c9be9, 58d44e9 e acfd9bb. |
 | 21/10/2026, resultados locais existentes | Auditoria externa | 50 modelos, 5.000 folds, 500 AGs, sete retornos, 7.000 poses/70 peptídeos; 239 fontes com SHA-256 preservado. [Diagnóstico](hpepdock_diagnostico_2026-10-21.md). Não foi novo treinamento ou docking. |
-| 21/10/2026, candidata 0.5.0 | Automatizados e integração | 85 testes aprovados em 50,681 s; 11 tabelas/previsões exatamente iguais à v0.4.0 no ensaio reduzido; smoke quick e alternativo concluídos. [Evidências e limites](consolidation.md). |
+| 21/10/2026, v0.5.0 | Automatizados e integração | 85 testes aprovados em 50,681 s; 11 tabelas/previsões exatamente iguais à v0.4.0 no ensaio reduzido; smoke quick e alternativo concluídos. [Evidências e limites](consolidation.md). |
 
 ## Cobertura automatizada atual
 

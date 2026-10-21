@@ -180,6 +180,7 @@ com esta baseline sem alterar retrospectivamente seus dados ou protocolo.
 ## Histórico de versões
 
 `v0.3.0` identifica a baseline modular inicial; `v0.4.0` acrescenta importação nativa
-HPEPDOCK. A consolidação seguinte reúne as interfaces e correções compatíveis,
-preservando as tags anteriores. Versão preparada e estado de publicação:
-[CHANGELOG.md](CHANGELOG.md) e [relatório de consolidação](docs/consolidation.md).
+HPEPDOCK. A [v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0)
+consolida as interfaces, as correções de engenharia e a documentação, preservando
+as tags anteriores. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
+[relatório de consolidação](docs/consolidation.md).

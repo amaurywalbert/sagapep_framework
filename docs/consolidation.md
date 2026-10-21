@@ -1,9 +1,10 @@
 # Consolidação do SAGAPEP Static Baseline — 21/10/2026
 
-Versão candidata: **0.5.0**, preparada em `codex/interactive-validation`.
-Este relatório documenta a revisão integral e a preparação da integração; não
-declara merge, tag ou release publicados. A última release estável consultada
-no início foi `v0.4.0`.
+Versão: **0.5.0**, revisada em `codex/interactive-validation`.
+Este relatório documenta a consolidação pelo
+[PR #6](https://github.com/amaurywalbert/sagapep_framework/pull/6) e acompanha a
+[release v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0).
+A última release estável consultada no início da auditoria foi `v0.4.0`.
 
 ## A. Diagnóstico inicial
 
@@ -72,7 +73,7 @@ reescrever resultados anteriores ou apresentar novos achados biológicos.
 - `docs/validation.md`: cronologia por tipo de evidência e procedimentos reproduzíveis.
 - `docs/history/`: registros identificados da v0.3.0, validação de 16–20/10 e importação v0.4.0.
 - `CONTRIBUTING.md`: estratégia de branches, versões candidatas, PR/CI e publicação.
-- `CHANGELOG.md`: alterações atuais consolidadas em Unreleased, preservando versões publicadas.
+- `CHANGELOG.md`: alterações consolidadas na versão 0.5.0, preservando versões anteriores.
 
 As fórmulas e opções detalhadas têm fonte principal; o README não repete o manual
 de docking. Narrativas antigas foram preservadas como registros históricos, não
@@ -116,11 +117,11 @@ Limitações de homologia, otimismo de seleção, AD e amostragem externa perman
 
 ## E. GitHub e política de integração
 
-A revisão permanece em `codex/interactive-validation`, reunindo os três commits
-de interface anteriores e a consolidação. O PR tem como base `main`; o CI precisa
-aprovar o commit final em Linux e Windows antes de integrar. Não se reescreve
-histórico nem se movem tags. A versão 0.5.0 está preparada; a publicação exige
-merge e finalização do changelog, seguidos de nova tag/release imutáveis.
+A revisão utilizou `codex/interactive-validation`, reunindo os três commits
+de interface anteriores e a consolidação no PR #6, com base em `main`.
+A integração exige CI aprovado em Linux e Windows. A publicação identifica o
+commit integrado com a nova tag `v0.5.0` e uma release própria, sem reescrever
+histórico ou mover tags anteriores. PR, tag e release permitem rastrear a entrega.
 
 ### Branches históricas
 
@@ -131,16 +132,15 @@ main e podem ser arquivadas após conferência humana de suas referências.
 mantêm commits de merge que não constam como ancestrais, mas não apresentam commits
 não-merge exclusivos nem alterações de código pendentes em relação à base comum.
 Preservam referências dos PRs históricos #1/#2; recomenda-se conferi-las antes de
-arquivar. Nenhuma branch foi excluída. A branch desta consolidação continua necessária
-até a integração do PR.
+arquivar. Nenhuma branch foi excluída por esta consolidação.
 
 ## F. Fechamento
 
 A metodologia estática permanece utilizável como referência para pesquisas
 adaptativas futuras. A documentação organiza o estado atual e separa registros
 históricos. Não foram identificados problemas críticos pendentes na implementação
-revisada, dentro dos limites de validação declarados. O estado de publicação deve
-ser confirmado no PR, sem confundir versão candidata com release.
+revisada, dentro dos limites de validação declarados. Os estados de integração
+e publicação podem ser conferidos no PR e na release vinculados neste relatório.
 
 | Verificação final | Resultado local |
 | --- | --- |

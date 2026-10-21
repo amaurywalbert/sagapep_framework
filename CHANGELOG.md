@@ -2,12 +2,13 @@
 
 Cada versão publicada corresponde a uma tag Git imutável e uma release no GitHub.
 
-## Unreleased — candidata 0.5.0
+## Unreleased
 
-Consolidação preparada em `codex/interactive-validation`, a partir de v0.4.0.
-A versão do pacote, da CLI e dos novos metadados é 0.5.0; integração e publicação
-dependem do PR. Nenhuma tag/release anterior foi movida. Após integrar, esta
-entrada deve receber a versão e a data efetiva de publicação.
+## 0.5.0 — 2026-10-21
+
+Consolidação da SAGAPEP Static Baseline, a partir de v0.4.0, pelo PR #6.
+A versão do pacote, da CLI e dos novos metadados é 0.5.0.
+As tags e releases anteriores são preservadas.
 
 - Integra validação externa ao menu (opção 6), com modo simples por retorno
   HPEPDOCK, descoberta por sequências/IDs exatos e escolha explícita em ambiguidades.
