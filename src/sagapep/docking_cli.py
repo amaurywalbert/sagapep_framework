@@ -23,7 +23,8 @@ def add_commands(commands):
         if name in ('import', 'plan', 'submit'):
             command.add_argument('--protocol', required=True, type=Path)
         if name == 'import':
-            command.add_argument('--files', required=True, nargs='+', type=Path)
+            command.add_argument('--files', required=True, nargs='+', type=Path,
+                help='Arquivos ou diretórios; diretórios incluem subpastas e somente formatos de docking suportados.')
             command.add_argument('--mapping', type=Path)
             command.add_argument('--expected-poses', type=int, choices=range(1, 101), metavar='1..100')
         if name in ('plan', 'submit'):
@@ -59,13 +60,16 @@ def execute(args):
         result = plan_docking(args.experiment, args.database, args.protocol, args.output)
         print(f"Planejamento: {result['output_dir']}")
         return
+    if command == 'import':
+        from .docking_inputs import expand_docking_inputs
+        files = expand_docking_inputs(args.files)
     readonly = command in ('info', 'backup', 'export')
     with DockingRepository(args.database, readonly=readonly) as repo:
         if command == 'init':
             result = repo.integrity()
         elif command == 'import':
             result = []
-            for path in args.files:
+            for path in files:
                 item = repo.import_file(path, args.protocol, mapping_path=args.mapping, expected_poses=args.expected_poses)
                 result.append({'file': str(path), **item})
                 print(json.dumps(result[-1], ensure_ascii=False))

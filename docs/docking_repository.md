@@ -88,12 +88,28 @@ automaticamente `comparable_to_training=true`.
 python -m sagapep docking-init --database storage/docking_registry.sqlite
 python -m sagapep docking-import --database storage/docking_registry.sqlite --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
 python -m sagapep docking-import --database storage/docking_registry.sqlite --files job2.tar.gz job3.tar.gz --protocol protocolo.json --expected-poses 100
+python -m sagapep docking-import --database storage/docking_registry.sqlite --files "C:\Resultados HPEPDOCK" --protocol protocolo.json
 ```
 
 `docking-import` também cria um banco novo. Reutiliza `external_import.import_poses`,
 incluindo limites, caminhos seguros, CRC e identidade explícita, sem extrair arquivos.
 Aceita os formatos existentes e `--mapping` quando necessário. Isola os jobs na
 persistência; a validação direta conserva a rejeição de campanhas sobrepostas.
+
+`--files` também aceita diretórios, misturados ou não com arquivos individuais.
+Percorre todas as subpastas e seleciona `.tar.gz` (inclusive `.tar(1).gz`), `.out`,
+`.pdb` e `.csv`, em ordem determinística. Outros formatos, links simbólicos e
+junções internos são ignorados; caminhos sobrepostos não são processados duas vezes.
+Uma pasta vazia ou sem formatos compatíveis gera erro antes de abrir/criar o banco.
+Escolha uma pasta de resultados do mesmo protocolo; CSV/PDB continuam sujeitos
+às exigências de identidade e mapeamento do importador existente.
+
+No **menu 7 → 2**, informe a pasta em “Arquivo ou diretório de docking”. A interface
+mostra todos os arquivos encontrados e sua quantidade antes da confirmação.
+Cancelar não cria banco nem registra importações. A lista confirmada é enviada
+como arquivos explícitos: arquivos acrescentados posteriormente à pasta não entram
+silenciosamente na execução. Mantém rollback por arquivo e interrupção no primeiro
+erro, preservando as importações anteriores já confirmadas.
 
 SHA-256 identifica conteúdo idêntico com outro nome. Tentativas DUPLICATE não
 adicionam avaliações/poses. Reempacotamentos do mesmo job são comparados por

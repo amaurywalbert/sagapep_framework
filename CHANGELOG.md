@@ -4,6 +4,10 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Aceita diretórios na importação SQLite pelo menu 7 → 2 e por `docking-import
+  --files`: descobre formatos compatíveis nas subpastas, mostra a lista antes de
+  confirmar e evita caminhos repetidos; mantém parser, SHA-256 e transações por arquivo.
+
 - Revisa a experiência interativa integral: menu principal persistente, sete opções
   preservadas, saída explícita, ajuda contextual, cancelamento e correção de campos.
 - Centraliza validação no menu 6 e separa oito operações de gerenciamento no menu 7;

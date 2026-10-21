@@ -126,6 +126,8 @@ protocolos incompletos ficam restritos à campanha declarada. Copie
 
 ```powershell
 python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
+# Também aceita uma pasta inteira, incluindo subpastas
+python -m sagapep docking-import --files "C:\Resultados HPEPDOCK" --protocol protocolo.json
 python -m sagapep docking-plan --experiment results/modular/optimization_ID --protocol protocolo.json
 python -m sagapep docking-info --database storage/docking_registry.sqlite
 python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json

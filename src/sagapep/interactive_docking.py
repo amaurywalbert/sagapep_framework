@@ -121,7 +121,8 @@ def import_results(database):
                 argv += ['--' + key, value]
         return argv
     form('Importar resultados — arquivos idênticos são registrados sem duplicar avaliações/poses',
-         [Field('database', 'Banco de destino', once(database, database_choice)), Field('files', 'Arquivos selecionados', _external_files),
+         [Field('database', 'Banco de destino', once(database, database_choice)),
+          Field('files', 'Arquivos selecionados', lambda: _external_files(allow_directories=True)),
           Field('protocol', 'Protocolo', lambda: choose_protocol(database)), Field('advanced', 'Parâmetros avançados', advanced)], build,
          preview=lambda v: print(f"Quantidade de arquivos: {len(v['files'])}"),
          change='Modifica o banco com transações por arquivo; arquivos já confirmados permanecem em caso de falha posterior.')

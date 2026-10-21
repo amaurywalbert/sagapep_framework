@@ -29,7 +29,7 @@ A matriz abaixo registra o diagnóstico usado na implementação. Banco padrão:
 | Validação avançada / `validate-external --files` | 6 → 2 mantido | Experimento e arquivos | Mapeamento, protocolo, catálogo, poses, K, limiar e saída | Etapa avançada opcional; correção de um campo preserva os outros. |
 | Validação SQLite / `validate-external --database` | 6 → 3 e 7 → 5 → somente 6 → 3 | Banco, experimento e protocolo | Experimentos/protocolos listados; catálogo, poses, K, limiar e saída opcionais | Mostra cobertura e revisão antes de confirmar; remove duplicação. |
 | Consulta / `docking-info` | 7 → 1 mantido | Banco existente | Sequência, alvo, protocolo, estado e exportação da consulta | Resumo legível primeiro; detalhes/proveniência são escolha explícita. |
-| Importação / `docking-import` | 7 → 2 mantido | Arquivos, banco e protocolo | Protocolos cadastrados/JSON; mapeamento e poses esperadas | Quantidade de arquivos, idempotência e confirmação antes de escrever. |
+| Importação / `docking-import` | 7 → 2 mantido | Arquivos ou diretórios, banco e protocolo | Pastas incluem subpastas; protocolos cadastrados/JSON; mapeamento e poses esperadas | Lista expandida, quantidade de arquivos, idempotência e confirmação antes de escrever. |
 | Planejamento / `docking-plan` | 7 → 3 mantido | Experimento e protocolo; caminho do banco | Seleção por número/caminho, saída | Exibe contagens e FASTA; nunca registra envio. |
 | Registro / `docking-submit` | Oculto em 7 → 4 → 7 → 4 próprio | Sequências ou Top 10, protocolo, PLANNED/SUBMITTED, justificativa | Experimento preserva proveniência; subset explícito e job opcional | Separa registrar de atualizar; explica envio manual. |
 | Atualização / `docking-status` | Agrupada em 7 → 4 → 7 → 5 | Submissão, estado e justificativa | Lista sequência, alvo, job, estado e data; job opcional | Mostra registro atual e mudança; COMPLETED continua condicionado ao serviço. |
@@ -134,7 +134,8 @@ Operação: 7 → 4
   → confirme somente se o envio manual já ocorreu
 
 Operação: 7 → 2
-  → selecione os retornos e o protocolo
+  → informe um arquivo ou a pasta dos retornos (inclui subpastas)
+  → confira a lista de arquivos compatíveis e selecione o protocolo
   → use parâmetros avançados somente se necessário
   → confirme a importação e confira o resumo
 
@@ -159,7 +160,7 @@ Antes das mudanças: **116 testes aprovados**, em 67,994 s no Windows/Python 3.1
 registrados em `results/menu-ux-baseline-tests.log`. A branch estava limpa e
 sincronizada com `origin/codex/docking-registry`, no commit `1bfe7e2`.
 
-Execução final: **144 testes executados e aprovados**, em 78,056 s, incluindo
+Na revisão integral do menu: **144 testes executados e aprovados**, em 78,056 s, incluindo
 28 novos testes de usabilidade. Log: `results/menu-ux-full-tests.log`.
 `python -m sagapep --help`, `--version` (SAGAPEP 0.5.0), compilação dos módulos,
 conferência dos links locais dos seis documentos e `git diff --check` concluídos.
@@ -189,3 +190,16 @@ Nenhuma fórmula, regra de protocolo/reuso, transação, esquema, algoritmo ou d
 científico foi alterado. Não houve novo docking nem treinamento científico integral.
 Dados externos às raízes configuradas exigem caminho manual ou outra raiz; o menu
 não tenta descobrir arquivos em todo o computador nem certificar declarações científicas.
+
+Na importação **7 → 2**, pastas são expandidas recursivamente para os formatos
+suportados antes da confirmação. Arquivos não relacionados são ignorados pela
+extensão; arquivos com extensão compatível ainda precisam passar pelo parser.
+Detalhes e comportamento em erros: [docking_repository.md](docking_repository.md).
+
+A extensão para diretórios acrescenta nove testes de descoberta, ordem, caminhos
+sobrepostos, formatos, erros recuperáveis, importação em lote, idempotência e
+cancelamento. Execução local: 153 testes, 152 aprovados e um ignorado porque a
+conta Windows não pode criar links simbólicos; sem falhas. Esse teste permanece
+disponível para ambientes com a permissão necessária. Log:
+`results/directory-import-full-tests.log` (72,572 s). CLI, versão, compilação e
+`git diff --check` também conferidos. Parser, protocolo e transações não mudaram.

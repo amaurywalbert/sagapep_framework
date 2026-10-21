@@ -188,16 +188,34 @@ def _external_path(prompt: str, *, kind: str = 'file', optional: bool = False):
     return path_choice(prompt, kind=kind, optional=optional)
 
 
-def _external_files() -> list[Path]:
-    print("Informe um arquivo de docking por vez (.tar.gz, .out, .pdb ou .csv); espaços são preservados.")
+def _external_files(*, allow_directories=False) -> list[Path]:
+    if allow_directories:
+        print('Informe um arquivo ou diretório de docking (.tar.gz, .out, .pdb ou .csv); espaços são preservados.')
+        print('Diretórios incluem subpastas; outros formatos e links internos são ignorados. Todos os resultados usarão o protocolo escolhido.')
+    else:
+        print("Informe um arquivo de docking por vez (.tar.gz, .out, .pdb ou .csv); espaços são preservados.")
     files = []
     while True:
-        path = _external_path("Arquivo de docking")
-        if path.resolve() in {item.resolve() for item in files}:
+        path = _external_path('Arquivo ou diretório de docking' if allow_directories else 'Arquivo de docking',
+                              kind='docking_input' if allow_directories else 'file')
+        if allow_directories:
+            from .docking_inputs import expand_docking_inputs
+            try:
+                discovered = expand_docking_inputs([path])
+            except (ValueError, OSError) as error:
+                print(error)
+                continue
+            if path.is_dir():
+                print(f'Diretório selecionado: {path}; arquivos compatíveis encontrados: {len(discovered)} (incluindo subpastas).')
+        else:
+            discovered = [path]
+        existing = {item.resolve() for item in files}
+        new_files = [item for item in discovered if item.resolve() not in existing]
+        if not new_files:
             print("Arquivo já adicionado. Informe outro caminho.")
             continue
-        files.append(path)
-        if not _ask_yes_no("Adicionar outro arquivo"):
+        files.extend(new_files)
+        if not _ask_yes_no('Adicionar outro arquivo ou diretório' if allow_directories else 'Adicionar outro arquivo'):
             return files
 
 

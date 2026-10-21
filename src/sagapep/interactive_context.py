@@ -156,6 +156,9 @@ def validate_path(path, kind):
             missing = [name for name in REQUIRED_ARTIFACTS if not (path / name).is_file()]
             if missing:
                 raise ValueError('Pasta de experimento incompatível; arquivos ausentes: ' + ', '.join(missing))
+        elif kind == 'docking_input':
+            if not path.is_file() and not path.is_dir():
+                raise ValueError('Arquivo ou diretório não encontrado.')
         elif not path.is_file():
             raise ValueError('Arquivo não encontrado.')
         if kind in ('protocol', 'experiment'):

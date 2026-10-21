@@ -135,6 +135,12 @@ nenhuma ambiguidade científica é resolvida por data ou score. A prévia de cob
 SQLite consulta `reference`; a validação definitiva continua no módulo 4. Navegação
 e matriz de cobertura: [interactive.md](interactive.md).
 
+`docking_inputs.py` compartilha a descoberta de arquivos/diretórios entre CLI e
+menu de importação. A expansão é somente leitura, recursiva, ordenada e sem seguir
+links internos; precede a abertura do banco na CLI e a confirmação no menu.
+Não interpreta scores: os arquivos selecionados seguem pelo importador e pelas
+transações existentes, mantendo idempotência e identificação de jobs/avaliações.
+
 ## Configuração, execução e compatibilidade
 
 JSON fornece a configuração base; flags explícitas da CLI a sobrescrevem. Comandos
