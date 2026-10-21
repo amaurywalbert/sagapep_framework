@@ -45,7 +45,7 @@ Referência formal: [thesis_baseline.md](thesis_baseline.md). Auditoria local de
 | TXT sem pendências | Dez testes específicos incluem zero/um/vários modelos, ausência de arquivos vazios/pasta, ordem, hashes e preservação das execuções anteriores. |
 | Interface | Suíte e smoke de subprocesso real percorrem sete opções, modos do menu 6, oito operações do 7 e ajuda/retorno/cancelamento; `interactive-smoke.txt`. CLI e menu compartilham serviços. |
 | Instalação e versão | `pip install -e .` concluído; pacote instalado, CLI e novos metadados identificam 0.6.0; `install-v060.log` e metadados dos smoke tests. |
-| Artefatos protegidos | Inventário de 316 arquivos (aproximadamente 597 MiB): 306 permanecem nos caminhos originais; dez TXT históricos encontrados ausentes foram reconstruídos em pasta separada com SHA-256 idêntico ao inventário. Conteúdo integral preservado; `preservation-check.json` e `recovery-manifest.json`. |
+| Artefatos protegidos | Inventário de 316 arquivos (aproximadamente 597 MiB): 306 permanecem nos caminhos originais; dez TXT históricos removidos intencionalmente pelo responsável foram recuperados em pasta separada com SHA-256 idêntico ao inventário. Conteúdo integral preservado; `preservation-check.json` e `recovery-manifest.json`. |
 
 Logs locais são ignorados pelo Git. O manifesto anexado à release registra o
 commit integrado, a tag, a data efetiva, versões, dados, resultados e URLs do CI
@@ -59,10 +59,10 @@ repetida com acesso de rede autorizado. O teste local ignorado é
 
 Os dez TXT pertencem a um planejamento local anterior, ignorado pelo Git. As
 cópias recuperadas ficam em `recovered_historical_txt/` dentro da pasta de
-auditoria. Nenhuma operação desta consolidação remove esses caminhos; a causa
-da ausência não foi estabelecida. A restauração dos caminhos originais depende
-da decisão do responsável. Essa pendência de organização local não muda o código,
-os dados versionados ou o conteúdo recuperado, conferido pelos hashes anteriores.
+auditoria. O responsável confirmou que a remoção foi intencional e determinou
+preservar as cópias recuperadas separadamente, sem restaurar os caminhos originais.
+Essa decisão de organização local não muda o código, os dados versionados ou o
+conteúdo recuperado, conferido pelos hashes anteriores; não há pendência de preservação.
 
 Nenhuma grade científica integral ou novo docking foi executado. A comparação
 determinística é AAC/CV 2×1 com orçamentos reduzidos documentados no script;

@@ -167,8 +167,8 @@ ignorados pelo Git. A release anexa uma síntese verificável das evidências, s
 incluir bancos operacionais, caches ou modelos volumosos. Os relatórios anteriores
 continuam identificados em [validation.md](validation.md) e `docs/history/`.
 O registro distingue arquivos mantidos nos caminhos originais de cópias históricas
-recuperadas com SHA-256 idêntico; a localização operacional dessas cópias depende
-do responsável e não altera a identidade da tag.
+recuperadas com SHA-256 idêntico. O responsável confirmou a remoção intencional de
+dez TXT e a preservação das cópias separadamente; isso não altera a identidade da tag.
 
 ## Limitações e evolução posterior
 
