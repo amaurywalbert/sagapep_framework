@@ -1,166 +1,112 @@
-# SAGAPEP Static Baseline — 20/10/2026
+# SAGAPEP Static Baseline
 
-Identificação: **Static Baseline 2026-10-20**, publicada como **v0.3.0** a partir do
-pacote 0.2.0. Repositório
-`amaurywalbert/sagapep_framework`, branch `codex/modular-framework`.
-Commit inicial de referência: `266e426d19bff676216bca4f16cbbc7272d0a309`.
-A árvore estava limpa antes da implementação. Esta entrega consiste nas alterações
-de trabalho dessa mesma branch; não reescreve histórico nem altera outras branches.
+A baseline estática é a referência computacional para comparar futuras estratégias
+adaptativas. O estimador final e seu Domínio de Aplicabilidade (AD) permanecem
+congelados durante o AG; a validação externa não retroalimenta o modelo.
 
-## Contratos científicos preservados
+`v0.3.0` identifica a consolidação modular inicial; `v0.4.0` acrescenta o importador
+nativo HPEPDOCK. A consolidação atual preserva esse método, reunindo interfaces,
+correções de engenharia e documentação. O [registro histórico da v0.3.0](history/static_baseline_v0.3.0.md)
+permanece integralmente identificado; suas contagens não são resultados de uma
+nova execução desta versão.
 
-- Extração AAC/AAL/CKSNAP/CKSAAGP, ordem de atributos, bases e oito matrizes originais.
-- Grade, cinco algoritmos disponíveis, hiperparâmetros padrão, CV, splits, seeds,
-  ajuste final, persistência, catálogo e critérios de seleção de modelos.
-- Inicialização, torneio, cruzamento, substituição/permutação, reinserção, parada,
-  derivação das seeds, trajetória e fitness do AG.
-- StandardScaler, vizinho euclidiano, limiar do percentil 95, penalização e exclusão
-  dos candidatos rejeitados dos rankings elegíveis.
-- Histórico completo de candidatos avaliados, figuras e finalidade dos relatórios;
-  ranking geral pela melhor previsão elegível por sequência entre modelos.
+## Dados e descritores
 
-`descriptors.py`, `surrogates.py`, `ga.py`, `domain.py`, dados originais e modelos
-anteriores não foram alterados. Não há aprendizagem ativa, meta-aprendizado,
-atualização online, novo surrogate ou docking executado pelo framework.
+A cópia versionada de `data/base_uesb.csv` contém 295 observações, embora a
+monografia mencione 296. Não é acrescentada uma observação artificial.
+Os defaults são `peptide_fasta_sequence`, `best_docking_score` e minimização.
+Outras bases, colunas e sentidos são configuráveis e recebem identidade própria.
 
-## Alterações por módulo/arquivo
+A preparação normaliza maiúsculas/espaços externos e audita ausências, resíduos
+inválidos, alvos não finitos, duplicatas e conflitos. Duplicatas idênticas são
+removidas; alvos conflitantes interrompem por padrão ou são excluídos com política
+explícita. Não se calcula média para resolver conflitos. Literal `NA` é sequência,
+não marcador de ausência; a correção de leitura é registrada no contrato do cache.
 
-| Arquivos | Alteração |
+| Representação | Definição e dimensão |
 | --- | --- |
-| `registry.py`, `training.py` | Projeção dos metadados existentes em `trained_models.csv`, com 12 colunas exatas, ordem de treinamento e checkpoint atômico por modelo persistido. |
-| `workflow.py` | Conserva o CSV também na raiz do pipeline, inclusive ao propagar interrupção/erro do treinamento. |
-| `experiment.py`, `optimization.py` | Unicidade por `(model_id,peptide)`; fallback da API histórica por configuração; remoção de aliases por descritores; desempate estável por sequência no ranking geral. |
-| `reporting.py` | Scientific Report da Static Baseline, tabelas de sequências distintas, `occurrences` e `runs_found`, descrição dos dois CSVs de treinamento. |
-| `external_import.py` | CSV de uma/múltiplas poses, mapeamento de IDs/fontes, leitura conservadora de OUT/PDB/TAR.GZ, validações de identidade/ranks/contagem/proveniência. |
-| `external_validation.py` | Associação das previsões registradas e bundles congelados, métricas, domínio, rastreabilidade, relatório e quatro tipos de figuras. |
-| `cli.py` | Comando independente `validate-external`, sem mudança de defaults dos comandos existentes. |
-| `pyproject.toml` | Declara SciPy diretamente para correlações; a biblioteca já é requerida pelo scikit-learn. |
-| `tests/test_descriptors_and_ga.py`, `tests/test_modular_framework.py` | Atualizam apenas expectativas de condensação de aliases para preservar sequências distintas. |
-| `tests/test_static_baseline.py` | Checkpoints, interrupções, rankings, importadores, métricas, proveniência, domínio e ausência de alterações/ajustes na validação externa. |
-| `README.md`, `docs/architecture.md`, `docs/validation.md`, `docs/external_validation.md`, este arquivo | Contratos, comandos, regras atuais e limites; registro histórico anterior preservado e contextualizado. |
+| AAC | Frequência dos 20 aminoácidos. |
+| AAL | Contagem bruta dos 400 pares adjacentes ordenados. |
+| CKSNAP:k | Pares de resíduos até distância k, contribuição máxima por posição inicial, normalização por N−1; 400 atributos. |
+| CKSAAGP:k | Mesma regra para cinco grupos de resíduos; 25 atributos. |
 
-## Limpeza e justificativa das remoções
+Os descritores CK aceitam k de 1 a 5. Essa definição implementa as equações do
+projeto; não deve ser substituída por outra fórmula homônima. A ordem dos atributos
+é parte do contrato. Há oito matrizes históricas disponíveis para conferência:
+AAC, AAL, CKSNAP:1–5 e CKSAAGP:1. Não há matriz externa para CKSAAGP:2–5.
 
-Antes das exclusões foram procuradas referências com `rg` em fontes, testes e
-documentação. Não foram removidos arquivos completos, dados, modelos ou testes.
+## Modelos e treinamento
 
-- Removida `deduplicate_descriptor_equivalents()` de `experiment.py`: seu único
-  consumidor de produção era a condensação dos rankings em `optimization.py`.
-  O outro consumidor era o teste da regra anterior, substituído por um teste que
-  exige duas linhas para AAG/GAA com descritores/scores idênticos. Não restou uso
-  legítimo dessa condensação na baseline solicitada.
-- Removido `hashlib.blake2b` em `experiment.py`, usado exclusivamente pela função.
-- Removida a construção local de `configurations` em `optimization.py`, usada
-  exclusivamente pela condensação, e seus imports/campos dependentes.
-- Removidos dos novos rankings/relatórios `descriptor_profile_sequences` e
-  `descriptor_profile_occurrences`, que representavam agrupamentos abandonados.
-
-`legacy.py`, `run_reproduction`, `load_data`, funções de seleção histórica,
-reexports de domínio, menu e script interativo foram mantidos: ainda existem
-chamadores funcionais e/ou testes de compatibilidade. APIs públicas sem prova
-de obsolescência não foram removidas por simples ausência de chamadas internas.
-
-## Histórico dos modelos
-
-Os 12 nomes e sua ordem são os da lista explícita do pedido (a referência a
-"11 colunas" nos critérios era inconsistente com essa lista):
-
-```text
-model_id,dataset_id,target_column,objective,algorithm,representation,category,rmse_mean,rmse_std,mae_mean,r2_mean,created_at
-```
-
-As linhas vêm diretamente de `metadata.json`, sem ordenar por mérito, sem
-arredondamento e sem segundo catálogo. O CSV é iniciado com cabeçalho e atualizado
-após cada persistência concluída, inclusive quando uma interrupção ocorre após
-a gravação do bundle e antes do retorno de `save`. Modelos incompletos não são
-considerados modelos concluídos. O checkpoint anterior fica íntegro durante a
-escrita temporária. O resumo de CV mantém sua ordenação e finalidade.
-
-Testes simulam interrupção antes do próximo save, imediatamente após um save
-concluído e durante o treinamento do pipeline. Encerramento forçado do processo,
-queda de energia e falha de disco não foram simulados; a janela entre persistir
-um modelo e substituir o CSV não é uma transação distribuída com o catálogo.
-
-## Validação e comparação determinística
-
-Antes das alterações: `python -m unittest discover -s tests -v` — **28 testes
-passaram**, em 38,684 s.
-
-Após a implementação: o mesmo comando — **41 testes passaram**, em 46,255 s,
-no Windows com a `.venv` existente. O sandbox do Windows bloqueou `os.replace`
-nas pastas temporárias (`WinError 5`); a execução final, autorizada fora do sandbox,
-passou sem mudar o mecanismo de checkpoint atômico.
-
-Foi executado o mesmo pipeline antes/depois, na mesma instalação, com base original,
-AAC, BR/RF/KNN/SVM/MLP, CV 2×1, seed 42, dois AGs por modelo, população 12, torneio 2
-e três gerações. RF usou quatro árvores e MLP uma camada de quatro unidades/duas
-épocas somente nesse teste reduzido; os defaults de produção permanecem intactos.
-
-Artefatos locais em `results/static_baseline_comparison/` (ignorados pelo Git):
-
-- `before/`, `after/`: execuções, catálogos, dados, previsões e CSVs de comparação.
-- `comparison.json`: resultados das asserções de igualdade e contagens.
-- `results/static_baseline_check.py`: script local usado para gerar os dois lados.
-
-| Saída comparada | Resultado |
+| Modelo surrogate | Default |
 | --- | --- |
-| RMSE_mean, RMSE_std, MAE_mean, R²_mean dos cinco algoritmos | Igualdade exata dos DataFrames. |
-| Inferência persistida dos cinco modelos em AAG/GAA/WWS/RFGYGYGPY | Igualdade exata dos arrays (20 valores). |
-| `ga_history.csv` | Igualdade exata, retirando apenas IDs de modelos gerados. |
-| `ga_evaluations.csv` | Igualdade exata de scores brutos, fitness e domínio, retirando IDs. |
-| `ga_final_populations.csv` | Igualdade exata, retirando IDs. |
-| Candidatos por modelo | 122 → 126; o novo conjunto coincide exatamente com todos os pares configuração/sequência elegíveis distintos presentes nas avaliações. |
-| Ranking geral | 122 → 126 sequências. |
-| Top 10 combinado | 46 → 46 linhas; continua limitado aos candidatos elegíveis por modelo. |
+| BR | BayesianRidge com centralização e norma L2 legadas por atributo, em Pipeline. |
+| RF | 200 árvores, `n_jobs=1`, seed do experimento. |
+| KNN | 10 vizinhos. |
+| SVM/SVR | Kernel polinomial, grau 3, C=1; os dois nomes são aceitos. |
+| MLP | Camadas (100,300,500), tanh, máximo de 300 épocas. |
 
-As diferenças esperadas nos rankings decorrem da preservação de sequências antes
-agrupadas por descritores; as entradas da evolução, fitness e trajetórias não mudam.
-Sementes, versões e métricas também são cobertas pelos testes existentes, incluindo
-a trajetória legada BR/AAL e comparação das oito matrizes históricas.
+A CV padrão usa 10 partições × 10 repetições, seed 42, com RMSE, MAE e R² fora
+da dobra. O desvio entre dobras é amostral e não é intervalo de confiança. Avisos
+de convergência são registrados, sem alterar automaticamente os hiperparâmetros.
+O teste reservado é opcional e desligado por padrão; quando usado, fica fora da
+CV e não participa da seleção. O ajuste final para o AG utiliza toda a base.
 
-## Validação externa de integração
+A grade principal tem quatro representações simples e seus seis pares híbridos.
+Com as varreduras de k são 18 representações únicas × BR/RF/KNN/SVM = 72 modelos.
+MLP permanece disponível por escolha explícita. O menu personalizado permite
+selecioná-lo; não é incluído silenciosamente na grade padrão da CLI.
 
-A suíte verifica 100 poses, ranks/contagens inválidos, duplicatas, scores não
-finitos, correspondência de sequência/IDs, formatos brutos e pacote sem extração.
-Verifica fórmulas de RMSE/MAE/bias/R²/correlações/regret/Precision@K em minimização
-e maximização, NaN para métricas indefinidas, rank 1 preservado mesmo com scores
-não monotônicos e estatísticas das poses. A integração bloqueia chamadas de ajuste,
-reavaliação por `ModelBundle.predict` e ajuste de domínio, e compara hashes dos
-artefatos originais antes/depois. Rejeitados não participam das métricas principais.
+A seleção padrão usa dois simples e dois híbridos do mesmo treinamento, ordenados
+por RMSE médio, STD e nome. A seleção de todos usa o treinamento compatível mais
+recente, preservando sua separação de outros treinamentos. Cada bundle registra
+dados, atributos, AD, seeds, versões, hiperparâmetros e métricas.
 
-O comando CLI também foi executado sobre o experimento real `after/`, usando
-**scores artificiais apenas para verificação do software**, dez poses por peptídeo:
+## Algoritmo Genético e AD
 
-```powershell
-python -m sagapep validate-external --experiment results/static_baseline_comparison/after/pipeline_20261020T180139_c658603532e5 --files results/static_baseline_comparison/synthetic_docking.csv --protocol results/static_baseline_comparison/synthetic_protocol.json --output results/static_baseline_comparison/external_demo --expected-poses 10 --k 3 --relevance-threshold -140
-```
+Defaults: população 50, torneio 3, 50 gerações, cruzamento 1,0, mutação 0,30,
+comprimentos 2–10, dez execuções e seed 42. A seed por configuração/finalidade/run
+é derivada de assinatura estável. A inicialização usa o alfabeto canônico de 20 resíduos.
 
-Não houve novo docking real nem dados externos reais de HPEPDOCK2 disponibilizados.
-As figuras de previsão/docking e erro/distância dessa integração foram inspecionadas
-visualmente; títulos, eixos e limite do domínio permaneceram legíveis.
-O importador bruto aceita somente os formatos explícitos documentados, não todo
-layout histórico/atual do servidor. A compatibilidade científica do alvo exige
-declaração de protocolo verificada pelo responsável. A grade completa padrão
-72 modelos × CV 10×10 × dez AGs de 50 gerações não foi repetida nesta consolidação.
+O torneio não repõe o vencedor; o cruzamento é de dois pontos; substituição de
+duas posições e permutação são operadores independentes. A reinserção padrão
+ordena pais e filhos. Elitismo explícito, patience, min_delta e target_fitness são
+opções existentes; não foram adicionados operadores nesta consolidação.
 
-## Comandos de uso
+O AD usa StandardScaler e vizinho euclidiano. O limiar é o percentil 95 das
+distâncias de cada amostra ao outro vizinho mais próximo do treinamento; candidatos
+são comparados ao vizinho de treinamento. Distâncias iguais ao limiar são aceitas.
+Fora do AD, o fitness é penalizado no sentido da otimização, preservando o score
+bruto para auditoria. Não se trata de incerteza calibrada.
 
-```powershell
-python -m sagapep train --config examples/quick.json
-python -m sagapep models --catalog results/quick/models
-python -m sagapep ga --config examples/quick.json --model-ids ID_PERSISTIDO --runs 1 --generations 5
-python -m sagapep validate-external --experiment PASTA_DO_AG --catalog results/quick/models --files docking.csv --protocol protocolo_verificado.json --output results/external_validations
-```
+## Seleção e avaliação externa
 
-Consulte [external_validation.md](external_validation.md) para mapeamento,
-compatibilidade, definições de relevância, métricas e limites de inferência.
+Rankings usam apenas candidatos aceitos no AD e todas as avaliações do AG.
+Repetições literais são removidas por modelo; sequências distintas permanecem
+distintas mesmo com os mesmos atributos/scores. O Top 10 não depende apenas da
+população final. O ranking geral retém a previsão mais favorável por sequência
+entre modelos, sem calcular consenso.
 
-## Estado final da entrega
+Docking externo é realizado fora do framework. Sequências exatas são associadas
+às previsões congeladas; uma sequência pode ter sido avaliada por vários modelos.
+A referência é rank 1 quando documentada como comparável ao alvo original.
+Fórmulas e condições de RMSE, MAE, bias, R², correlações, regret e Precision@K estão
+no [contrato de validação externa](external_validation.md).
 
-Alterações implementadas e verificadas em `codex/modular-framework`, com integração
-à branch principal `main` pelo PR #4 e publicação da tag/release `v0.3.0`.
-O commit inicial `266e426d19bff676216bca4f16cbbc7272d0a309` permanece como referência
-anterior à consolidação; o commit publicado pode ser consultado pela tag `v0.3.0`.
-Cada entrega posterior deve receber nova versão, preservando essa referência.
-`git diff --check` passou. Saídas locais de verificação permanecem em `results/`,
-fora do versionamento; dados científicos e artefatos anteriores foram preservados.
+## Limitações e interpretação
+
+- CV aleatória por sequência não controla homologia; seleção pela mesma CV pode
+  produzir otimismo. Previsões repetidas de uma observação não são amostras independentes.
+- O modelo final usa toda a base; o teste opcional avalia um estimador separado.
+  Não se pode apresentar o erro do ajuste final no treino como generalização.
+- O AG explora o surrogate e pode favorecer extremos. O ranking entre modelos
+  também é otimista; diversidade/convergência não demonstram qualidade biológica.
+- AD não elimina todos os erros nem fornece incerteza calibrada. Limitações de
+  descritores e representação permanecem parte da baseline, sem mudanças de método.
+- Docking de candidatos selecionados é uma avaliação parcial e enviesada pela busca.
+  Não permite atribuir degradação a gerações sem amostragem temporal apropriada.
+- ITScore não é energia livre experimental. Scores, poses e evidência biológica
+  têm papéis distintos; não foram realizados síntese ou ensaios biológicos.
+
+Aprendizagem ativa, meta-aprendizado e atualização online pertencem a versões futuras.
+As [evidências executadas](validation.md) e o [relatório de consolidação](consolidation.md)
+delimitam o que foi verificado sem repetir a grade integral nesta revisão.

@@ -253,6 +253,8 @@ class NativeValidationTests(unittest.TestCase):
             self.assertIn("Não significa falha de importação", text)
             self.assertIn("Previsões registradas e scores observados", text)
             self.assertIn(sequences[0], text)
+            self.assertTrue(pd.read_csv(cli / "external_validation_peptides.csv").is_top10_candidate.isna().all())
+            self.assertIn("indisponível", pd.read_csv(cli / "external_validation_jobs.csv").top10_overlap.iloc[0])
             automatic = json.loads((results[2]['output_dir'] / "external_validation.json").read_text(encoding="utf-8"))
             self.assertEqual(automatic['experiment_resolution'], "unique_exact_sequence_match")
 

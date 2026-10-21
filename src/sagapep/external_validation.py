@@ -125,6 +125,8 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     history = read_csv(experiment / "ga_history.csv")
     domain = read_csv(experiment / "applicability_domain.csv")
     protocol = json.loads(Path(protocol_path).read_text(encoding="utf-8")) if protocol_path else {}
+    if not isinstance(protocol, dict):
+        raise ValueError("O protocolo JSON deve conter um objeto.")
     if k < 1 or (relevance_threshold is not None and not np.isfinite(relevance_threshold)):
         raise ValueError("K deve ser positivo e limiar de relevância finito.")
     if set(selected.model_id) != set(metadata["model_ids"]) or selected.model_id.duplicated().any():
@@ -240,11 +242,12 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         raise ValueError("Mapeamento de modelo/sequência não corresponde às avaliações.")
     metrics = pd.DataFrame(metrics_rows)
     top_path = experiment / "top10_by_model.csv"
-    top_pairs = set()
+    top_pairs = None
     if top_path.is_file():
         top = read_csv(top_path)
         top_pairs = set(zip(top.model_id, top.peptide))
-    peptides["is_top10_candidate"] = [(m, s) in top_pairs for m, s in zip(peptides.model_id, peptides.peptide)]
+    peptides["is_top10_candidate"] = [(m, s) in top_pairs if top_pairs is not None else pd.NA
+                                    for m, s in zip(peptides.model_id, peptides.peptide)]
     association_counts = peptides.groupby("peptide").model_id.nunique()
     peptides["matched_model_count"] = peptides.peptide.map(association_counts)
     if association_counts.gt(1).any():
@@ -301,8 +304,9 @@ def _job_summary(poses, peptides, top_pairs):
         paired = peptides.loc[peptides.peptide.isin(sequences)]
         labels = []
         for model_id, frame in paired.groupby("model_id", sort=True):
-            count = sum((model_id, s) in top_pairs for s in frame.peptide)
-            labels.append(f"{model_id}: {count}/{len(sequences)}")
+            overlap = (f"{sum((model_id, s) in top_pairs for s in frame.peptide)}/{len(sequences)}"
+                       if top_pairs is not None else "indisponível")
+            labels.append(f"{model_id}: {overlap}")
         rank1 = group.loc[group['rank'].eq(1)]
         records.append(dict(source=source, n_peptides=len(sequences), n_poses=len(group),
             matched_model_ids=";".join(sorted(paired.model_id.unique())),

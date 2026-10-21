@@ -2,58 +2,46 @@
 
 Cada versão publicada corresponde a uma tag Git imutável e uma release no GitHub.
 
-## Unreleased
+## Unreleased — candidata 0.5.0
 
-Desenvolvimento em `codex/interactive-validation`, a partir da main v0.4.0.
-Esta etapa mantém a versão 0.4.0; consolidação, merge, tag e release dependem de
-solicitação posterior explícita.
+Consolidação preparada em `codex/interactive-validation`, a partir de v0.4.0.
+A versão do pacote, da CLI e dos novos metadados é 0.5.0; integração e publicação
+dependem do PR. Nenhuma tag/release anterior foi movida. Após integrar, esta
+entrada deve receber a versão e a data efetiva de publicação.
 
-- Torna padrão na opção 6 informar apenas o retorno do HPEPDOCK. Descobre
-  experimentos completos em `results` por sequências/IDs exatos; múltiplas
-  correspondências exigem escolha. CLI aceita `--files` sem `--experiment` e
-  permite `--search-root`. Nomes de pacotes e datas não determinam a origem.
-- Mantém configuração avançada para experimento, vários arquivos e protocolo.
-  Sem evidência de comparabilidade, gera scores, previsões registradas, domínio,
-  sobreposição com Top 10 e gráficos somente de docking. Métricas comparativas
-  continuam indefinidas; `validation_status` explica cada condição.
-- Acrescenta tabela de fontes/jobs, contagens de pares e modelos, marcação de
-  associações múltiplas e hash do Top 10; destaca modelos com docking no relatório.
-  Preserva métricas, rank 1, domínio, modelos e artefatos originais.
-- Vetoriza a conferência de consistência entre execuções e agrupa os runs apenas
-  dos pares associados; preserva os valores e reduz a validação real de sete
-  pacotes de cerca de 4min30s para 43,98 s nesta máquina.
-- Validação desta etapa: 76 testes aprovados em 54,499 s; sete pacotes reais
-  (7.000 poses, 70 peptídeos, 72 pares em sete modelos), igualdade exata das
-  colunas preexistentes e preservação de 239 fontes por SHA-256. Auditoria dos
-  50 modelos/5.000 folds e diagnóstico em docs/hpepdock_diagnostico_2026-10-21.md.
+- Integra validação externa ao menu (opção 6), com modo simples por retorno
+  HPEPDOCK, descoberta por sequências/IDs exatos e escolha explícita em ambiguidades.
+  CLI aceita `--files` sem experimento e `--search-root`; mantém modo avançado,
+  múltiplos arquivos, protocolo, resumo, confirmação e correção de erros.
+- Amplia AG com catálogo (opção 4): seleção 2+2, IDs normalizados ou todos do
+  treinamento compatível mais recente via `--all-trained`, com preview e confirmação.
+- Relatórios externos mostram scores, previsões congeladas, domínio, fontes,
+  sobreposição com Top 10, associações múltiplas e gráficos descritivos sem protocolo.
+  Métricas comparativas continuam condicionadas à comprovação de comparabilidade.
+- Identifica métricas pendentes por status e Top 10 ausente como indisponível;
+  aplica escopo e contagem declarados no mapeamento CSV, rejeitando conflitos.
+- Corrige índices inválidos, aspas de caminhos, navegação/mensagens e diagnóstico
+  de JSON não-objeto; reutiliza constantes existentes em vez de duplicar definições.
+- Preserva literais canônicos NA/NaN nos dados/cache. Somente fontes afetadas
+  recebem revisão 2 de limpeza; a base UESB conserva sua identidade anterior.
+- Explicita previsão bruta, fitness e domínio na população final com colunas
+  adicionais, mantendo os valores e nomes históricos para compatibilidade.
+- Corrige sobreposição de cabeçalhos nas figuras com vários modelos, sem mudar
+  os dados plotados ou resultados numéricos.
+- Vetoriza a conferência entre execuções, restringe agrupamentos aos pares
+  associados e calcula hashes em blocos, preservando os valores científicos.
+- Reorganiza README e documentos por finalidade; preserva registros anteriores
+  em docs/history e diferencia testes, smoke tests e evidências científicas.
+- Acrescenta comparação reproduzível com v0.4.0 e CI em Linux/Windows Python 3.11.
+  Dados versionados, descritores, modelos, defaults, operadores, AD, seeds,
+  rankings por sequência exata e fórmulas das métricas permanecem preservados.
 
-- Amplia a opção 4 (AG com catálogo) com três modos: seleção automática 2+2,
-  IDs explícitos normalizados/sem repetições e todos os modelos do treinamento
-  compatível mais recente via `--all-trained`, sem mistura automática de grupos.
-- No modo “todos”, reutiliza preparação auditada e `ModelCatalog.select(default=False)`
-  para mostrar quantidade efetiva, treinamento, catálogo e execuções por modelo;
-  solicita confirmação e encaminha à CLI a mesma base via `--prepared`, sem IDs.
-- Cancelamento não inicia o AG; entradas inválidas permitem nova escolha. Regras
-  de compatibilidade, algoritmos, configuração científica e opção 6 são preservados.
-- Acrescenta `6 — Validação externa (HPEPDOCK / CSV)` ao menu interativo, mantendo
-  as cinco opções anteriores e encaminhando argumentos à CLI existente.
-- Solicita experimento já realizado, um arquivo por vez, protocolo opcional,
-  mapeamento, catálogo, poses esperadas, K, relevância e saída. Preserva espaços
-  nos caminhos e os defaults da CLI, sem presumir 100 poses ou comparabilidade.
-- Apresenta resumo e confirmação; permite cancelar sem executar e corrigir
-  caminhos/parâmetros. Falhas da CLI permanecem visíveis e permitem editar a
-  configuração sem repetir os campos que não precisam de correção.
-- Exibe pasta de resultados e relatório ao concluir a validação pela CLI/menu.
-- Testes de interação cobrem encaminhamento, cancelamento, erros, defaults e
-  preservação das opções anteriores; integração verifica igualdade exata de CSVs
-  e figuras com a CLI, sem treinamento, novas previsões ou execução do AG/docking.
-- Preserva importador, validação científica, métricas, modelos e artefatos anteriores.
-- Validação local acumulada: `python -m unittest discover -s tests -v` — 68 testes
-  aprovados (60 anteriores e 8 novos da opção 4). A cobertura verifica os três modos,
-  IDs normalizados, confirmação/cancelamento, seleção efetiva de 50 modelos,
-  exclusão de incompatíveis e ausência de mistura entre treinamentos, usando a
-  seleção existente do catálogo e comparando com a CLI. A equivalência dos CSVs e
-  figuras da opção 6 continua coberta pelos testes anteriores.
+Evidências e limites: [relatório de consolidação](docs/consolidation.md) e
+[registro de validação](docs/validation.md). A grade experimental integral e novo
+docking não foram executados nesta revisão. A auditoria anterior dos sete retornos
+permanece identificada como registro histórico, sem declarar repetição nesta etapa.
+Validação local: 85 testes aprovados, 11 tabelas/previsões equivalentes à v0.4.0
+no ensaio reduzido, smoke quick/alternativo e CLI concluídos, links/diff conferidos.
 
 ## 0.4.0 — 2026-10-20
 

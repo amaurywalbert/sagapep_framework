@@ -1,7 +1,7 @@
-# Auditoria dos retornos HPEPDOCK — desenvolvimento Unreleased
+# Auditoria dos retornos HPEPDOCK — registro histórico de 21/10/2026
 
 Auditoria local dos artefatos existentes, sem novo treinamento, AG ou docking.
-Branch `codex/interactive-validation`, versão de desenvolvimento 0.4.0.
+Auditoria anterior à consolidação 0.5.0, executada em `codex/interactive-validation` com pacote 0.4.0. Os resultados abaixo são históricos; não representam uma nova execução na revisão de consolidação.
 
 ## Treinamento e algoritmo genético
 

@@ -29,7 +29,7 @@ def _axes_for_selected(selected: pd.DataFrame) -> tuple[plt.Figure, np.ndarray]:
 
 
 def _save(figure: plt.Figure, path: Path) -> None:
-    figure.tight_layout()
+    figure.tight_layout(rect=(0, 0, 1, .94))
     figure.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(figure)
 
@@ -87,7 +87,7 @@ def create_experiment_figures(
             alpha=0.2,
             label="média ± dp",
         )
-        axis.set(title=f"{selection.selection_group}: {selection.config}", xlabel="Geração", ylabel="Melhor fitness previsto")
+        axis.set(title=f"{selection.selection_group}: {selection.config}", xlabel="Geração", ylabel="Melhor fitness do AG")
         axis.grid(alpha=0.25)
         axis.legend(loc="best")
     figure.suptitle("Figura 15 - Convergência do algoritmo genético", fontsize=14, fontweight="bold")

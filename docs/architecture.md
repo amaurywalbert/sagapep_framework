@@ -1,152 +1,118 @@
-# Arquitetura e compatibilidade científica
+# Arquitetura do SAGAPEP
 
-## Análise anterior à implementação
+O framework organiza a baseline estática em quatro módulos independentes. O
+pipeline compõe os três primeiros; o docking é realizado externamente e o quarto
+módulo avalia retornos já disponíveis. CLI e menu são interfaces para esses contratos.
 
-A análise cobriu todos os scripts de `src/sagapep`, os dois pontos de entrada,
-os testes, `pyproject.toml`, a base original, os oito CSVs de descritores e os
-resultados locais anteriores. Foram lidas as páginas 45–58 da numeração impressa
-da monografia, incluindo a Figura 7 (página 46, página 48 do PDF), as Eqs. 8–12,
-o protocolo de CV e as seções 3.3.1–3.3.7 sobre os operadores.
+## Responsabilidades e dependências
 
-A Figura 7 apresenta avaliação peptídica (dados observados, extração e treinamento)
-seguida de descoberta (avaliação do surrogate intercalada com operadores do AG).
-Os três módulos novos tornam a extração independente, sem modificar esse fluxo.
-Docking, modelagem tridimensional e avaliação por especialistas continuam externos.
+| Módulo | Implementação | Entrada | Saída |
+| --- | --- | --- | --- |
+| 1 — Preparação e descritores | `data.py`, `descriptors.py` | CSV e `DataConfig` | Dataset auditado, manifestos e cache de atributos. |
+| 2 — Treinamento e catálogo | `surrogates.py`, `training.py`, `registry.py` | `PreparedDataset`, `TrainingConfig` | CV, histórico, relatório e bundles finais. |
+| 3 — Otimização genética | `ga.py`, `domain.py`, `optimization.py` | Dataset, catálogo e `GAConfig` | Avaliações, populações, rankings e relatório. |
+| 4 — Validação externa | `external_import.py`, `external_discovery.py`, `external_validation.py` | Docking e experimento congelado | Scores associados, métricas, figuras e proveniência. |
 
-Componentes preservados:
+`config.py` define configurações, grade e categorias. `artifacts.py` fornece IDs,
+hashes, versões e JSON. `workflow.py` compõe preparação, treinamento e otimização.
+`reporting.py` e `figures.py` geram saídas a partir dos registros, sem alterar os
+estimadores. `cli.py` e `interactive.py` encaminham parâmetros aos mesmos módulos.
 
-- AAC, AAL, CKSNAP e CKSAAGP: mesma implementação matemática, nomes e ordem;
-  AAL usa contagem bruta; CK usa presença máxima por posição inicial e divisão
-  por N−1. Não foi adotada outra definição de descritores homônimos.
-- BR com normalização L2 legada, RF com 200 árvores, KNN com 10 vizinhos,
-  SVM polinomial grau 3/C=1 e MLP (100,300,500)/tanh/300 épocas.
-- CV repetida 10×10, métricas RMSE/MAE/R² e registro de convergência do MLP.
-- Inicialização uniforme no alfabeto de 20 aminoácidos, torneio sem reposição do
-  vencedor, cruzamento de dois pontos, duas mutações independentes e reinserção
-  ordenada original como padrão.
-- Sementes derivadas por assinatura de configuração, separadas para ajuste e AG.
-- Domínio de aplicabilidade previamente adotado pelo repositório: vizinhança
-  no espaço padronizado e limiar no percentil 95.
-- Ranking global pela melhor previsão elegível por sequência. Na Static Baseline,
-  sequências distintas permanecem distintas mesmo com descritores ou scores iguais.
+`experiment.py` preserva APIs de reprodução, auditoria e rankings, incluindo
+reexports históricos de domínio. `legacy.py` mantém o caminho explícito
+`--skip-cv`. `scripts/run_interactive_experiments.py` é um ponto de entrada sem
+instalação prévia. Esses mecanismos têm consumidores/testes e não são código morto.
 
-Acoplamentos removidos: colunas fixas na entrada principal, treinamento obrigatório
-antes de cada AG, reconstrução do domínio na inferência, duplicação da orquestração
-entre execução integral e menu, e dependência da população final para os rankings.
-As funções públicas antigas são adaptadores para os módulos novos.
+## Módulo 1 — dados auditados
 
-## Responsabilidades
+`prepare_data(DataConfig, root, descriptor_sets)` retorna `PreparedDataset`.
+O fingerprint inclui hash da fonte, colunas, objetivo, políticas de limpeza e
+assinatura do extrator. A representação ordenada e os nomes dos atributos entram
+na identidade do cache de features. A implementação única dos descritores atende
+preparação, treinamento e inferência.
 
-| Arquivo | Responsabilidade |
-| --- | --- |
-| `config.py` | Configurações dataclass/JSON, grade padrão e categorias legadas. |
-| `data.py` | Leitura, auditoria, limpeza explícita, extração e cache com hash. |
-| `descriptors.py` | Fonte única de atributos para preparação, treinamento e AG. |
-| `surrogates.py` | Construção, ajuste e avaliação fora da dobra dos cinco algoritmos. |
-| `training.py` | Separação desenvolvimento/teste, CV, ajuste final e persistência. |
-| `registry.py` | Contrato de inferência, catálogo, compatibilidade e carregamento. |
-| `domain.py` | Domínio de aplicabilidade original e API de compatibilidade. |
-| `ga.py` | Operadores originais, objetivo configurável, elitismo e parada. |
-| `optimization.py` | Inferência persistida, execuções do AG e rankings do histórico. |
-| `reporting.py`, `figures.py` | Relatórios científicos, tabelas e figuras derivadas. |
-| `workflow.py` | Composição sequencial dos três módulos e artefatos de compatibilidade. |
-| `cli.py`, `interactive.py` | CLI independente e menu de terminal. |
-| `experiment.py`, `legacy.py` | Grade/APIs históricas e smoke explicitamente sem CV. |
-| `artifacts.py` | Identificadores, hashes, versões e serialização JSON comum. |
+`PreparedDataset.load(path)` verifica o manifesto e o hash dos dados limpos sem
+exigir a fonte original. `.features(descriptors)` valida cache, sequência e ordem
+de colunas; inconsistências produzem erro explícito. O objetivo e o alvo são parte
+da identidade: não é possível selecionar silenciosamente modelos de outro contrato.
 
-Não há nova interface gráfica nem novos serviços externos. A única dependência
-direta declarada adicional é joblib, já dependência transitiva do scikit-learn.
+Literais canônicos como `NA` não podem virar valores ausentes do leitor CSV.
+Fontes afetadas por essa colisão utilizam `cleaning_version=2`; fontes não afetadas,
+incluindo a base UESB, conservam a identidade da revisão 1. Caches antigos permanecem
+intactos e podem ser carregados explicitamente. Não há migração destrutiva.
 
-## Contratos dos módulos
+## Módulo 2 — avaliação e persistência
 
-1. `prepare_data(DataConfig, root, descriptor_sets)` retorna `PreparedDataset`.
-   Seu `dataset.json` registra fonte, colunas, objetivo, política, fingerprint e
-   versões. `PreparedDataset.load(path)` valida a integridade sem exigir a fonte.
-   `.features(descriptors)` calcula ou carrega atributos na ordem solicitada.
-2. `train_models(dataset, TrainingConfig, ModelCatalog, output_root)` avalia cada
-   configuração e registra um `ModelBundle` por modelo final. A Pipeline, domínio,
-   nomes/ordem, dados de referência, hiperparâmetros, seeds e métricas seguem juntos.
-3. `optimize(dataset, catalog, output_root, model_ids=..., ga_config=...)` apenas
-   carrega modelos. O domínio persistido é consultado, sem novo ajuste; todas as
-   sequências avaliadas pelo AG são rastreadas, mesmo que rejeitadas ou eliminadas.
+`train_models(dataset, config, catalog, output_root)` separa teste opcional antes
+da CV. A normalização do BR é ajustada dentro de cada dobra. O estimador de teste
+usa apenas desenvolvimento; o estimador final persistido é ajustado novamente
+em toda a base e não fornece as métricas de avaliação.
 
-`run_pipeline(FrameworkConfig)` conecta esses contratos. Cada execução cria uma
-pasta única. Caches são endereçados pelo conteúdo da fonte e suas configurações;
-os CSVs de atributos incluem também representação ordenada e assinatura do extrator.
-Corrupção ou alterações no extrator produzem erro explícito, sem reutilização
-silenciosa. Dados da mesma base com outro alvo ou sentido têm outro fingerprint.
+Cada `ModelBundle` reúne estimador, representação ordenada, AD, dados de referência
+e metadados. O catálogo verifica hash, correspondência dos metadados, nomes e
+quantidade de atributos, extrator e versão de scikit-learn. Hashes não autenticam
+arquivos externos: joblib/pickle requer artefatos confiáveis.
 
-O contrato exige scikit-learn da mesma versão para carregar modelos; a versão
-de Python, NumPy e pandas também fica registrada. Hash de artefato não autentica
-uma origem externa: joblib deve ser usado apenas com artefatos confiáveis.
+`trained_models.csv` projeta exatamente os 12 campos de `MODEL_TABLE_COLUMNS`,
+na ordem dos saves concluídos. Checkpoints usam arquivo temporário e substituição
+atômica; o pipeline copia o histórico mesmo ao propagar uma interrupção. Não é
+uma transação contra queda de energia entre salvar o bundle e atualizar o CSV.
 
-## Avaliação e seleção
+A seleção 2+2 usa RMSE médio de CV, STD e nome. O catálogo escolhe um único
+treinamento compatível que atenda ao critério. `--all-trained` escolhe todo o
+treinamento compatível mais recente, sem exigir 2+2. IDs permitem escolha explícita.
+O pipeline limita sua seleção aos modelos recém-treinados, evitando misturar uma
+execução concorrente. Métricas de teste não participam da seleção.
 
-O padrão conserva o protocolo original sem holdout. Um holdout opcional é separado
-antes da CV; suas linhas nunca aparecem nas previsões fora da dobra. O BR é
-centralizado e normalizado em cada subconjunto de treinamento por Pipeline.
-O estimador experimental de holdout usa apenas o desenvolvimento. O estimador
-final é ajustado em toda a base e recebe outro papel: inferência para o AG.
+## Módulo 3 — inferência congelada e AG
 
-A grade principal mantém quatro representações simples e seis pares híbridos.
-As duas varreduras de k preservam tabelas próprias. Configurações sobrepostas
-recebem uma única avaliação/modelo, compartilhada pelas famílias correspondentes:
-72 modelos únicos no padrão em vez de 80 avaliações com repetições redundantes.
-Não se inclui o MLP silenciosamente na grade integral, pois ela já o excluía;
-o algoritmo permanece disponível na CLI/JSON/menu.
+`optimize(dataset, catalog, root, ...)` carrega os modelos existentes. Não ajusta
+estimadores nem o AD. `PersistedPredictor` mantém previsão bruta, distância,
+percentil, aceitação e fitness; `GeneticAlgorithm` avalia sequências em lote e
+mantém cache por execução. A seed deriva da configuração e da finalidade, sem
+depender da ordem de seleção do menu.
 
-A seleção automática 2+2 usa a menor média de RMSE de validação, depois STD e nome.
-O catálogo não mistura treinamentos com seeds, divisões ou protocolos diferentes.
-Ele procura o treinamento compatível mais recente com dois elegíveis por categoria.
-O pipeline restringe a seleção aos IDs que acabou de treinar. Variantes de k fora
-das quatro representações principais e combinações com mais de dois descritores
-permanecem personalizadas, disponíveis explicitamente. Pares informados em ordem
-inversa continuam híbridos; sua ordem de colunas é preservada.
+O objetivo do dataset/modelo governa busca, penalização e ranking. O AD é consultado
+no espaço padronizado com o limiar persistido. Os critérios e operadores estão
+descritos na [baseline estática](static_baseline.md).
 
-Usar CV para seleção também introduz otimismo na estimativa escolhida. O holdout
-permite uma avaliação posterior que não participa da seleção; não foi adicionado
-GridSearch ou ajuste automático de hiperparâmetros nesta refatoração.
+`ga_evaluations.csv` conserva todas as avaliações, inclusive rejeitadas.
+`ga_candidates_by_model.csv` remove repetições literais apenas após o filtro de AD.
+O Top 10 usa todo o histórico; o ranking geral mantém a melhor previsão elegível
+por sequência entre modelos, sem média ou consenso. Candidatos com descritores
+iguais continuam distintos. Ausência de elegíveis gera tabelas vazias auditáveis.
 
-## Busca, ranks e correções justificadas
+Na população final, `predicted_score` é o nome histórico do fitness retornado pelo
+AG e permanece compatível. `fitness_used`, `surrogate_predicted_score` e
+`within_applicability_domain` tornam os papéis explícitos sem mudar esse valor.
+Isso difere de `ga_evaluations.csv`, onde `predicted_score` é a previsão bruta.
 
-O objetivo salvo com dataset/modelo governa torneio, reinserção, parada e ranking.
-Uma penalidade ruim é construída no sentido correspondente. Não se deduz o
-objetivo de scores negativos ou positivos. `elitism=null` conserva a reinserção
-ordenada antiga; um número inteiro reserva explicitamente os melhores pais.
+## Módulo 4 — docking e validação externa
 
-A mudança deliberada dos rankings resolve a limitação anterior de guardar apenas
-dez indivíduos da população final. Agora `ga_evaluations.csv` guarda todas as
-sequências avaliadas por modelo/execução, com score bruto, aptidão usada e domínio.
-A filtragem do domínio ocorre antes da remoção de sequências literalmente repetidas por modelo.
-`ga_candidates_by_model.csv` conserva todas as sequências elegíveis distintas por modelo; o Top 10 é recortado
-depois dessa operação. `ga_final_populations.csv` conserva a saída populacional.
+O importador valida sequências, poses, fontes e duplicatas, sem executar docking
+ou extrair arquivos no disco. A descoberta procura experimentos completos por
+sequências/IDs exatos; não usa o nome do pacote nem escolhe o mais recente em
+caso de ambiguidade. A validação usa previsões registradas e verifica os bundles,
+sem recalcular previsões ou ajustar modelos/AD.
 
-O ranking geral mantém a previsão mais favorável por sequência, sem ensemble ou
-consenso. Essa regra otimista é declarada nos relatórios. Scores do AG são sempre
-rotulados como previsão; não há inferência de afinidade real a partir deles.
-Quando todos os candidatos são rejeitados, o relatório explica a ausência em vez
-de selecionar incompatíveis, extrapolar ou inventar dez linhas.
+Métricas comparativas exigem protocolo documentado e domínio elegível. Sem essa
+evidência, scores, associações e gráficos descritivos continuam disponíveis.
+As saídas ficam em uma pasta nova, fora dos artefatos originais. Formatos, métricas,
+condições de indefinição e limites estão em [external_validation.md](external_validation.md).
 
-Resultados anteriores não são sobrescritos. O CSV original contém 295 observações
-nesta cópia do repositório; a monografia descreve 296. A implementação documenta
-o arquivo efetivamente disponível e não acrescenta uma observação artificial.
+## Configuração, execução e compatibilidade
 
-Interfaces persistidas e configurações deixam pontos de extensão para futuros
-algoritmos e protocolos de avaliação. Aprendizagem ativa, meta-aprendizado e
-atualização online permanecem fora do escopo.
+JSON fornece a configuração base; flags explícitas da CLI a sobrescrevem. Comandos
+independentes podem reutilizar `--prepared` e `--catalog`; o pipeline prepara dados
+e usa `OUTPUT/models`. Novas execuções recebem IDs únicos. Uma pasta explicitamente
+registrada não deve ser reutilizada para outra execução.
 
+As flags legadas continuam acessíveis por `legacy_main`; opções compartilhadas
+aceitas em comandos que não as utilizam foram mantidas por compatibilidade. Por
+exemplo, `models` apenas lista o catálogo e não prepara dados; o sentido declarado
+em `ga.objective` é substituído pelo contrato do dataset/modelo. Os exemplos de
+uso apresentam somente parâmetros efetivos em cada fluxo.
 
-## Extensão independente: validação externa
-
-`external_import.py` faz leitura conservadora e auditada de scores/poses externos;
-`external_validation.py` associa sequências exatas a avaliações congeladas e modelos
-persistidos, calcula métricas e produz artefatos em uma nova pasta. A CLI
-`validate-external` não passa por preparação, treinamento ou otimização.
-O contrato completo está em [external_validation.md](external_validation.md).
-SciPy, já requerida pelo scikit-learn, passa a ser declarada diretamente para as
-correlações de Pearson, Spearman e Kendall. Não há nova biblioteca de docking.
-
-`ModelCatalog.table(model_ids)` projeta os mesmos metadados em ordem explícita.
-O treinamento usa essa projeção para checkpoints atômicos de `trained_models.csv`;
-o resumo de CV e a seleção de modelos preservam seus critérios anteriores.
-A identificação desta baseline e a limpeza estão em [static_baseline.md](static_baseline.md).
+Não foram criadas interfaces especulativas para pesquisa adaptativa. Extensões
+futuras podem consumir `PreparedDataset`, `ModelBundle` e os artefatos auditados,
+preservando a baseline e adicionando versões/protocolos explicitamente distintos.

@@ -97,6 +97,8 @@ class FrameworkConfig:
     @classmethod
     def load(cls, path: Path) -> "FrameworkConfig":
         raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("A configuração JSON deve conter um objeto.")
         training = raw.pop("training", {})
         if "seed" in raw and "seed" not in training:
             training["seed"] = raw["seed"]

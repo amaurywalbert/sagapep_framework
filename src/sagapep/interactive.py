@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from itertools import combinations
 import json
 import math
 from pathlib import Path
 from typing import Callable
 
 from .ga import GAConfig
-from .config import PRIMARY_DESCRIPTORS, ALL_DESCRIPTORS
+from .config import PRIMARY_SETS, ALL_DESCRIPTORS
+from .external_discovery import REQUIRED_ARTIFACTS
 
 # O texto do menu usa SVR, o nome usual do estimador. ``build_model`` aceita
 # SVM como alias para manter compatibilidade com configurações existentes.
@@ -25,9 +25,7 @@ GA_PRESETS: dict[str, GAConfig] = {
 
 def descriptor_sets_for_all_combinations() -> tuple[tuple[str, ...], ...]:
     """Retorna quatro representações primárias e seus seis híbridos."""
-    return tuple((descriptor,) for descriptor in PRIMARY_DESCRIPTORS) + tuple(
-        tuple(pair) for pair in combinations(PRIMARY_DESCRIPTORS, 2)
-    )
+    return PRIMARY_SETS
 
 
 def _validate_selection(models: tuple[str, ...], descriptor_sets: tuple[tuple[str, ...], ...]) -> None:
@@ -131,13 +129,16 @@ def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
             raw = _ask("Par(es) separados por ponto e vírgula (ex.: 1,2; 7,8)")
         try:
             if choice == "1":
-                selected = tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[int(item.strip()) - 1] for item in raw.split(",")))
+                indices = [int(item.strip()) for item in raw.split(",")]
+                if any(not 1 <= index <= len(DESCRIPTOR_OPTIONS) for index in indices):
+                    raise ValueError
+                selected = tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[index - 1] for index in indices))
                 if selected:
                     return tuple((descriptor,) for descriptor in selected)
-            selected_sets = tuple(
-                tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[int(item.strip()) - 1] for item in pair.split(",")))
-                for pair in raw.split(";")
-            )
+            pairs = [[int(item.strip()) for item in pair.split(",")] for pair in raw.split(";")]
+            if any(not 1 <= index <= len(DESCRIPTOR_OPTIONS) for pair in pairs for index in pair):
+                raise ValueError
+            selected_sets = tuple(tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[index - 1] for index in pair)) for pair in pairs)
             if selected_sets and all(1 <= len(pair) <= 2 for pair in selected_sets):
                 return selected_sets
         except (IndexError, ValueError):
@@ -209,9 +210,7 @@ def _external_path(prompt: str, *, kind: str = "file", optional: bool = False) -
             elif kind == "experiment":
                 if not path.is_dir():
                     raise ValueError("Pasta de experimento inexistente.")
-                required = ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv",
-                            "ga_history.csv", "applicability_domain.csv")
-                missing = [name for name in required if not (path / name).is_file()]
+                missing = [name for name in REQUIRED_ARTIFACTS if not (path / name).is_file()]
                 if missing:
                     raise ValueError("Pasta de experimento incompatível; arquivos ausentes: " + ", ".join(missing))
             elif not path.is_file():
@@ -272,7 +271,7 @@ def _external_options() -> dict:
 
 
 def _interactive_external_validation() -> None:
-    print("\nValidação externa: 1=Somente arquivo do HPEPDOCK (padrão), 2=Configuração avançada, 0=Voltar")
+    print("\nValidação externa: 1=Somente arquivo do HPEPDOCK (padrão), 2=Configuração avançada, 0=Encerrar")
     while True:
         mode = _ask("Modo de validação", default="1")
         if mode == "0":
@@ -439,13 +438,15 @@ def main() -> None:
     print("SAGAPEP - executor interativo de experimentos")
     print("1=Pipeline personalizado, 2=Preparar CSV, 3=Treinar, 4=AG com catálogo, 5=Experimento padrão")
     print("6 — Validação externa (HPEPDOCK / CSV)")
-    module = _ask("Módulo", default="1")
-    if module not in {"1", "2", "3", "4", "5", "6"}:
-        raise ValueError("Escolha um módulo de 1 a 6.")
+    while True:
+        module = _ask("Módulo", default="1")
+        if module in {"1", "2", "3", "4", "5", "6"}:
+            break
+        print("Escolha um módulo de 1 a 6.")
     if module == "6":
         _interactive_external_validation()
         return
-    data_path = Path(_ask("CSV de entrada", default="data/base_uesb.csv"))
+    data_path = _input_path(_ask("CSV de entrada", default="data/base_uesb.csv"))
     sequence_column = _ask("Coluna de sequência", default="peptide_fasta_sequence")
     target_column = _ask("Coluna-alvo", default="best_docking_score")
     dataset_id = _ask("Identificador da base", default=data_path.stem)

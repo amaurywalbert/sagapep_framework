@@ -217,6 +217,19 @@ def import_poses(paths, *, mapping_path=None, expected_poses=None) -> tuple[pd.D
                 for row in frame.itertuples():
                     if mapped(row.peptide_id, "peptide_id")["peptide"] != row.peptide:
                         raise ValueError("Sequência do CSV diverge do mapeamento.")
+            if "peptide_id" in frame and mapping_path:
+                for key in ("model_id", "experiment_id", "expected_poses"):
+                    inherited = [mapped(identity, "peptide_id").get(key, "") for identity in frame.peptide_id]
+                    if key in frame:
+                        for explicit, declared in zip(frame[key], inherited):
+                            if str(explicit) and str(declared):
+                                equal = (float(explicit) == float(declared) if key == "expected_poses"
+                                         else str(explicit) == str(declared))
+                                if not equal:
+                                    raise ValueError(f"{key} do CSV diverge do mapeamento.")
+                        frame[key] = [explicit if str(explicit) else declared for explicit, declared in zip(frame[key], inherited)]
+                    elif any(str(value) for value in inherited):
+                        frame[key] = inherited
             if "rank" not in frame:
                 if frame.peptide.duplicated().any():
                     raise ValueError("Múltiplas poses exigem ranks explícitos.")
