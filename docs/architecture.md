@@ -1,5 +1,10 @@
 # Arquitetura do SAGAPEP
 
+Contrato arquitetural da **SAGAPEP v0.6.0 — Thesis Static Baseline**, referência
+oficial da tese. Identidade de publicação, reprodução e limites em
+[thesis_baseline.md](thesis_baseline.md). Os quatro módulos científicos permanecem
+estáticos; o repositório de docking é um serviço transversal, sem retreinamento.
+
 O framework organiza a baseline estática em quatro módulos independentes. O
 pipeline compõe os três primeiros; o docking é realizado externamente e o quarto
 módulo avalia retornos já disponíveis. CLI e menu são interfaces para esses contratos.

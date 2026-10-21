@@ -1,5 +1,10 @@
 # Validação do repositório de docking — desenvolvimento
 
+Registro histórico anterior à publicação da v0.6.0. As versões, contagens e
+referências Git abaixo descrevem aquele estágio de desenvolvimento. A auditoria
+de publicação e a referência vigente estão em [thesis_baseline.md](thesis_baseline.md)
+e [validation.md](validation.md), sem substituir estas evidências anteriores.
+
 Registro de 21/10/2026, branch `codex/docking-registry`, pacote/CLI/metadados 0.5.0.
 Mudanças em Unreleased; não constitui publicação de 0.6.0. A referência `main` e
 o commit da tag `v0.5.0` permanecem `621fdf86ac2e0f56ff666e9dd9b8221c5be02430`.

@@ -4,6 +4,29 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+## 0.6.0 — 2026-10-21
+
+**SAGAPEP v0.6.0 — Thesis Static Baseline**. Consolidação pelo PR #7 dos oito
+commits de desenvolvimento posteriores à v0.5.0, mais versionamento e
+documentação de estabilização. Pacote, CLI e metadados passam a 0.6.0.
+Durante a revisão, esta entrada é candidata; o commit e a data efetiva de
+publicação são confirmados pela tag anotada e pelas notas da release.
+
+- Estabelece a baseline estática oficial da tese em `docs/thesis_baseline.md`:
+  contratos implementados, reprodução, dados/fixtures, evidências e limitações.
+- Integra os componentes de docking e interface descritos abaixo, preservando
+  dados, descritores, modelos, hiperparâmetros, CV, seeds, fitness, operadores do
+  AG, domínio, seleção e fórmulas das métricas da v0.5.0. Não implementa componentes
+  de meta-aprendizado, aprendizagem ativa ou atualização adaptativa.
+- Preserva as tags/releases anteriores; v0.5.0 continua identificando
+  `621fdf86ac2e0f56ff666e9dd9b8221c5be02430`. A identidade da v0.6.0 é publicada
+  nas notas e no manifesto externo, sem modificar a tag após a publicação.
+- Auditoria da candidata: 179 testes (178 aprovados, um ignorado localmente por
+  permissão de links, zero falhas), comparação exata de 11 tabelas/previsões com
+  v0.5.0 e smoke tests quick, alternativo e docking/SQLite. Auditoria de 316
+  arquivos preexistentes e pacote real de 10 sequências/1.000 poses. Não repete
+  a grade científica integral ou novo docking; detalhes em `docs/validation.md`.
+
 - Corrige a exportação por modelo para gerar TXT somente quando houver peptídeos
   realmente pendentes. Omite arquivos vazios e a pasta quando não houver TXT;
   manifesto, relatório e terminal refletem apenas as exportações efetivas.
@@ -57,8 +80,8 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
   snapshots imutáveis; conserva importação por arquivos e os cálculos científicos.
 - Adiciona comandos docking-*, opção 7 do menu, backup online, exportação e manual.
 - Preserva treinamento, modelos, descritores, AD, operadores, defaults, seeds e dados
-  científicos. Versão permanece 0.5.0 durante desenvolvimento/revisão; futura MINOR
-  depende de aprovação. Não publica tag/release nem integra automaticamente à main.
+  científicos. Os registros de desenvolvimento usaram 0.5.0; a publicação
+  consolidada passa a 0.6.0 após auditoria e validação.
 - Evidências e limitações: [validação do repositório](docs/docking_registry_validation.md).
 
 ## 0.5.0 — 2026-10-21

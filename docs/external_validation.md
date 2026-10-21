@@ -1,5 +1,9 @@
 # Validação externa de modelos surrogate estáticos
 
+Contrato da **v0.6.0 — Thesis Static Baseline**. A referência oficial da tese e as
+evidências executadas estão em [thesis_baseline.md](thesis_baseline.md). Novos
+retornos de docking atualizam os dados operacionais; não ajustam os modelos ou AD.
+
 ## Fonte alternativa: SQLite
 
 ```powershell

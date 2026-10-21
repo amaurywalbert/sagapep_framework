@@ -1,5 +1,9 @@
 # SAGAPEP Static Baseline
 
+A **v0.6.0 — Thesis Static Baseline** fixa estes contratos como baseline estática
+oficial da tese. A [referência da tese](thesis_baseline.md) reúne instalação,
+identidade da tag, dados e evidências; este documento detalha a metodologia.
+
 A baseline estática é a referência computacional para comparar futuras estratégias
 adaptativas. O estimador final e seu Domínio de Aplicabilidade (AD) permanecem
 congelados durante o AG; a validação externa não retroalimenta o modelo.

@@ -1,4 +1,11 @@
-# SAGAPEP — Static Baseline
+# SAGAPEP v0.6.0 — Thesis Static Baseline
+
+A **SAGAPEP v0.6.0 é a baseline estática oficial da tese**. Sua referência de
+reprodução é a tag anotada `v0.6.0`, e não a ponta móvel de `main`. O
+[documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
+evidências e limites. O commit e a data efetiva de publicação são registrados nas
+[notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.6.0)
+e no manifesto anexado; durante a revisão do PR #7 a versão é candidata.
 
 O SAGAPEP é um framework científico modular para descoberta computacional de
 peptídeos. Modelos surrogate de regressão estimam uma variável-alvo e orientam um
@@ -31,6 +38,8 @@ históricos acessam os mesmos componentes. Estão implementados:
 - AG com sementes reproduzíveis, avaliação em lote, domínio e rankings por sequência exata.
 - Importação nativa de retornos HPEPDOCK, métricas condicionadas à comparabilidade,
   relatórios, figuras e manifestos com hashes.
+- Repositório SQLite incremental, planejamento de submissões e referências
+  auditáveis; FASTA geral único e TXT somente para modelos com docking pendente.
 
 Detalhes e contratos: [arquitetura](docs/architecture.md) e
 [baseline estática](docs/static_baseline.md).
@@ -191,13 +200,14 @@ o pacote HPEPDOCK usado na integração são versionados intencionalmente.
 
 O [registro de validação](docs/validation.md) diferencia testes automatizados,
 smoke tests, comparações determinísticas e auditorias de resultados externos.
-A [revisão de consolidação](docs/consolidation.md) registra problemas, correções,
-contratos preservados e situação da integração.
+O [relatório da v0.5.0](docs/consolidation.md) preserva a auditoria anterior;
+as evidências e a identidade atuais estão na [baseline da tese](docs/thesis_baseline.md).
 
 ## Documentação complementar
 
 | Documento | Finalidade |
 | --- | --- |
+| [Thesis Static Baseline v0.6.0](docs/thesis_baseline.md) | Referência oficial da tese, reprodução e identidade de publicação. |
 | [Arquitetura](docs/architecture.md) | Módulos, dependências e contratos de persistência. |
 | [Baseline estática](docs/static_baseline.md) | Protocolo científico atual e limitações. |
 | [Validação externa](docs/external_validation.md) | Docking, comparabilidade, métricas e uso. |
@@ -224,5 +234,6 @@ com esta baseline sem alterar retrospectivamente seus dados ou protocolo.
 `v0.3.0` identifica a baseline modular inicial; `v0.4.0` acrescenta importação nativa
 HPEPDOCK. A [v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0)
 consolida as interfaces, as correções de engenharia e a documentação, preservando
-as tags anteriores. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
+as tags anteriores. A v0.6.0 integra o banco de docking, o planejamento e as
+interfaces consolidadas como referência da tese. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
 [relatório de consolidação](docs/consolidation.md).

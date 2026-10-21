@@ -2,8 +2,13 @@
 
 Execute `python -m sagapep interactive`. A CLI continua disponível integralmente
 para automação; o menu apresenta escolhas e encaminha às mesmas operações.
-Esta revisão é desenvolvimento em `codex/docking-registry`, com versão 0.5.0 e
-alterações em Unreleased. Não publica versão nem altera a baseline científica.
+Interface consolidada na **v0.6.0 — Thesis Static Baseline**, descrita em
+[thesis_baseline.md](thesis_baseline.md). Os registros de desenvolvimento abaixo
+conservam versões, contagens e limitações da época, sem representar nova execução.
+
+No planejamento 7 → 3, FASTA e CSVs permanecem globais; TXT é adicional e só é
+gerado para modelos com docking realmente pendente. Sem pendências não há pasta
+de TXT. Os detalhes e os hashes estão no [manual do banco](docking_repository.md).
 
 ## Diagnóstico e cobertura das operações
 
