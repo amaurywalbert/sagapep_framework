@@ -4,9 +4,19 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+- Corrige a exportação por modelo para gerar TXT somente quando houver peptídeos
+  realmente pendentes. Omite arquivos vazios e a pasta quando não houver TXT;
+  manifesto, relatório e terminal refletem apenas as exportações efetivas.
+  Cada execução preserva os planejamentos anteriores. FASTA, CSVs, classificação
+  e SQLite permanecem preservados.
+  Validação: 179 testes (178 aprovados e um ignorado por permissão de links no
+  Windows), incluindo ausência de TXT/pasta sem pendências, um único modelo e
+  preservação de execuções anteriores. CSVs e FASTA idênticos ao commit anterior.
+  Log local: `results/pending-models-only-full-tests.log`.
+
 - Acrescenta TXT de peptídeos pendentes por modelo em `docking_pending_by_model/`
   no planejamento existente (menu 7 → 3 e `docking-plan`), sem nova pergunta ou
-  opção. Conserva ranks do Top 10, arquivos vazios, associações compartilhadas e
+  opção. Conserva ranks do Top 10, associações compartilhadas e
   seleção global existente; mantém CSVs, FASTA deduplicado e SQLite. Acrescenta
   nomes seguros sem colisões, contagens, hashes no manifesto e tabela no relatório.
   Validação: 176 testes (175 aprovados e um ignorado por permissão de links no

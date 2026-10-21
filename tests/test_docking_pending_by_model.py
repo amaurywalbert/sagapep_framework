@@ -60,15 +60,15 @@ class PendingByModelTests(unittest.TestCase):
         return {item['model_id']: (output / item['path']).read_text(encoding='utf-8').splitlines()
                 for item in manifest['pending_by_model']}
 
-    def test_one_plain_utf8_txt_per_model_in_rank_order_with_empty_files(self):
+    def test_only_pending_models_have_nonempty_plain_utf8_txt_in_rank_order(self):
         result = self.plan()
         exports = self.read_exports(result)
-        self.assertEqual(exports, {'m_alpha': ['AAG', 'GAA', 'AAC'], 'm_beta': ['GAA', 'AAC', 'AAG'],
-                                   'm_empty': [], 'm_without_top': []})
+        self.assertEqual(exports, {'m_alpha': ['AAG', 'GAA', 'AAC'], 'm_beta': ['GAA', 'AAC', 'AAG']})
         paths = list((result['output_dir'] / 'docking_pending_by_model').glob('*.txt'))
-        self.assertEqual(len(paths), len(self.models))
+        self.assertEqual(len(paths), 2)
         for path in paths:
             data = path.read_bytes()
+            self.assertTrue(data)
             text = data.decode('utf-8')
             self.assertNotIn(b'\xef\xbb\xbf', data)
             self.assertTrue(all(re.fullmatch('[ACDEFGHIKLMNPQRSTVWY]+', line) for line in text.splitlines()))
@@ -103,7 +103,8 @@ class PendingByModelTests(unittest.TestCase):
         self.assertEqual(manifest['protocol'], self.document)
         self.assertEqual(manifest['pending_by_model'], result['pending_by_model'])
         self.assertEqual(result['pending_count'], 3)
-        expected = {'m_alpha': 3, 'm_beta': 3, 'm_empty': 0, 'm_without_top': 0}
+        expected = {'m_alpha': 3, 'm_beta': 3}
+        self.assertEqual({item['model_id'] for item in manifest['pending_by_model']}, set(expected))
         report = (output / 'docking_plan_report.md').read_text(encoding='utf-8')
         for item in manifest['pending_by_model']:
             self.assertEqual(item['n_sequences'], expected[item['model_id']])
@@ -112,6 +113,8 @@ class PendingByModelTests(unittest.TestCase):
             self.assertIn(f"| {item['model_id']} | {item['n_sequences']} | `{item['path']}` |", report)
         for name, digest in manifest['files'].items():
             self.assertEqual(file_digest(output / name), digest)
+        self.assertNotIn('m_empty.txt', report)
+        self.assertNotIn('m_without_top.txt', report)
         self.assertIn('use docking_pending.fasta', report)
 
     def test_planning_preserves_database_and_original_experiment_bytes(self):
@@ -136,12 +139,46 @@ class PendingByModelTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding='utf-8'), 'AAG\nGAA\n')
         self.assertIn('docking_pending_by_model/BR_AAL.txt', paths)
 
-    def test_no_pending_candidates_still_produces_all_empty_txt_files(self):
+    def test_no_pending_candidates_produces_no_txt_or_directory(self):
         self.write_experiment(self.models, [(model, 1, 'PYRYFRYFPF') for model in self.models])
         result = self.plan()
         self.assertEqual(result['pending_count'], 0)
-        self.assertTrue(all(not values for values in self.read_exports(result).values()))
+        self.assertEqual(result['pending_by_model'], [])
+        self.assertEqual(self.read_exports(result), {})
+        self.assertFalse((result['output_dir'] / 'docking_pending_by_model').exists())
+        manifest = json.loads((result['output_dir'] / 'docking_plan_manifest.json').read_text(encoding='utf-8'))
+        self.assertFalse(any(name.endswith('.txt') for name in manifest['files']))
+        self.assertIn('Nenhum modelo possui peptídeos pendentes de docking.', result['report'].read_text(encoding='utf-8'))
         self.assertEqual((result['output_dir'] / 'docking_pending.fasta').read_bytes(), b'')
+
+    def test_exactly_one_pending_model_creates_only_its_txt(self):
+        self.write_experiment(self.models, [('m_alpha', 2, 'GAA'), ('m_alpha', 1, 'AAG'),
+                                          ('m_beta', 1, 'PYRYFRYFPF'), ('m_empty', 1, 'ACA')])
+        result = self.plan()
+        self.assertEqual(self.read_exports(result), {'m_alpha': ['AAG', 'GAA']})
+        self.assertEqual([p.name for p in (result['output_dir'] / 'docking_pending_by_model').iterdir()], ['m_alpha.txt'])
+
+    def test_rerun_in_same_output_root_leaves_history_and_no_obsolete_txt(self):
+        first = self.plan()
+        historical = {p: file_digest(p) for p in first['output_dir'].rglob('*') if p.is_file()}
+        self.write_experiment(self.models, [('m_beta', 1, 'AAG')])
+        second = self.plan()
+        self.assertNotEqual(first['output_dir'], second['output_dir'])
+        self.assertEqual(self.read_exports(second), {'m_beta': ['AAG']})
+        self.assertEqual([p.name for p in (second['output_dir'] / 'docking_pending_by_model').iterdir()], ['m_beta.txt'])
+        self.assertEqual(historical, {p: file_digest(p) for p in historical})
+
+    def test_cli_without_pending_candidates_reports_zero_exports_and_no_directory(self):
+        self.write_experiment(self.models, [(model, 1, 'PYRYFRYFPF') for model in self.models])
+        with redirect_stdout(StringIO()) as output:
+            main(['docking-plan', '--experiment', str(self.experiment), '--database', str(self.database),
+                  '--protocol', str(self.protocol_path), '--output', str(self.root / 'cli_empty')])
+        directory = next((self.root / 'cli_empty').iterdir())
+        self.assertFalse((directory / 'docking_pending_by_model').exists())
+        self.assertIn('Arquivos TXT gerados: 0', output.getvalue())
+        self.assertIn('Nenhum modelo possui peptídeos pendentes de docking.', output.getvalue())
+        self.assertIn('Não foi necessário gerar arquivos TXT.', output.getvalue())
+        self.assertNotIn('TXT por modelo:', output.getvalue())
 
     def test_missing_database_is_not_created_and_cli_outputs_the_additional_lists(self):
         missing = self.root / 'missing.sqlite'
@@ -150,11 +187,12 @@ class PendingByModelTests(unittest.TestCase):
                   '--protocol', str(self.protocol_path), '--output', str(self.root / 'cli_plans')])
         self.assertFalse(missing.exists())
         directory = next((self.root / 'cli_plans').iterdir())
-        self.assertEqual(len(list((directory / 'docking_pending_by_model').glob('*.txt'))), 4)
-        self.assertIn('Modelos: 4; peptídeos pendentes distintos: 6', output.getvalue())
+        self.assertEqual(len(list((directory / 'docking_pending_by_model').glob('*.txt'))), 3)
+        self.assertIn('Arquivos TXT gerados: 3 modelos com candidatos pendentes.', output.getvalue())
+        self.assertIn('Peptídeos pendentes distintos: 6', output.getvalue())
         self.assertIn('FASTA de novas submissões:', output.getvalue())
         self.assertIn('TXT por modelo:', output.getvalue())
-        self.assertIn('m_without_top: 0', output.getvalue())
+        self.assertNotIn('m_without_top:', output.getvalue())
 
 
 if __name__ == '__main__':

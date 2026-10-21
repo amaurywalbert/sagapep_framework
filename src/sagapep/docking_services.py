@@ -44,15 +44,20 @@ def candidates(experiment):
 def _export_pending_by_model(output, model_ids, origins, pending):
     """Filter the existing pending set by recorded Top 10 associations, never reclassify."""
     directory = output / 'docking_pending_by_model'
-    directory.mkdir()
     models = dict.fromkeys(model_ids)
     sequences = {model_id: {} for model_id in models}
     for origin in sorted(origins, key=lambda item: item['rank']):
         if origin['peptide'] in pending:
             sequences[origin['model_id']].setdefault(origin['peptide'], None)
+    if not any(sequences.values()):
+        return []
+    directory.mkdir()
     reserved = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
     used, exports = set(), []
     for model_id in models:
+        selected = list(sequences[model_id])
+        if not selected:
+            continue
         stem = re.sub(r'[^A-Za-z0-9_-]+', '_', model_id).strip('_')[:100] or 'model'
         if stem.upper() in reserved:
             stem = '_' + stem
@@ -64,7 +69,6 @@ def _export_pending_by_model(output, model_ids, origins, pending):
             name = f'{stem}__{suffix}' + (f'_{counter}' if counter > 1 else '')
         used.add(name.casefold())
         path = directory / (name + '.txt')
-        selected = list(sequences[model_id])
         path.write_text(''.join(peptide + '\n' for peptide in selected), encoding='utf-8', newline='\n')
         exports.append({'model_id': model_id, 'path': path.relative_to(output).as_posix(),
                         'n_sequences': len(selected), 'sha256': file_digest(path)})
@@ -117,14 +121,16 @@ def plan_docking(experiment, database, supplied_protocol, output_root=Path('resu
     # JSON-escaped labels keep unusual persisted IDs from breaking the Markdown table.
     model_table = '\n'.join(f"| {json.dumps(item['model_id'], ensure_ascii=False)[1:-1].replace('|', '&#124;').replace('<', '&lt;').replace('>', '&gt;').replace('`', '&#96;')} | {item['n_sequences']} | `{item['path']}` |"
                             for item in by_model)
+    model_summary = ('| Modelo | Candidatos pendentes | Arquivo TXT |\n| --- | ---: | --- |\n' + model_table
+                     if by_model else 'Nenhum modelo possui peptídeos pendentes de docking.')
     report.write_text('# Planejamento de docking\n\n' +
         f'Experimento: {experiment}\n\nProtocolo: {fingerprint}\n\n' +
         frame.status.value_counts().to_string() + '\n\n' +
         'Exportar não registra submissão. PLANNED também bloqueia exportação repetida e aparece como SUBMITTED com seu estado explícito.\n'
         'Somente NEW e OTHER_PROTOCOL entram no FASTA. Registre o envio com docking-submit.\n\n'
         '## Pendentes por modelo\n\n'
-        '| Modelo | Candidatos pendentes | Arquivo TXT |\n| --- | ---: | --- |\n' + model_table + '\n\n'
-        'Os TXT preservam o ranking Top 10 de cada modelo; modelos sem pendentes têm arquivo vazio.\n'
+        + model_summary + '\n\n'
+        'Os TXT preservam o ranking Top 10 e incluem somente modelos com peptídeos pendentes.\n'
         'Uma sequência compartilhada aparece em cada modelo correspondente. Para submeter candidatos de vários modelos juntos, '
         'use docking_pending.fasta, que mantém as sequências únicas.\n', encoding='utf-8')
     files = {p.name: file_digest(p) for p in sorted(output.iterdir()) if p.is_file()}

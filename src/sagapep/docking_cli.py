@@ -60,8 +60,13 @@ def execute(args):
         result = plan_docking(args.experiment, args.database, args.protocol, args.output)
         print(f"Planejamento: {result['output_dir']}")
         print(f"FASTA de novas submissões: {result['output_dir'] / 'docking_pending.fasta'}")
+        print(f"Peptídeos pendentes distintos: {result['pending_count']}.")
+        count = len(result['pending_by_model'])
+        print(f"Arquivos TXT gerados: {count} modelo{'s' if count != 1 else ''} com candidatos pendentes.")
+        if not result['pending_by_model']:
+            print('Nenhum modelo possui peptídeos pendentes de docking. Não foi necessário gerar arquivos TXT.')
+            return
         print(f"TXT por modelo: {result['output_dir'] / 'docking_pending_by_model'}")
-        print(f"Modelos: {len(result['pending_by_model'])}; peptídeos pendentes distintos: {result['pending_count']}.")
         if len(result['pending_by_model']) <= 10:
             print('Candidatos pendentes por modelo:')
             for item in result['pending_by_model']:
