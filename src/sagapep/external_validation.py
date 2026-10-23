@@ -75,6 +75,7 @@ def _pose_summary(poses, objective):
 
 def _figures(output, peptides):
     from .reporting import plt
+    from .external_labels import wrapped_model_labels
     paths = []
     for index, (model_id, frame) in enumerate(peptides.groupby("model_id", sort=True), 1):
         frame = frame.loc[frame.comparison_eligible].sort_values("peptide", kind="stable")
@@ -104,7 +105,7 @@ def _figures(output, peptides):
                 axis.axvline(frame.domain_threshold.iloc[0], color="black", linestyle="--", label="Limite do domínio")
                 axis.legend()
                 axis.set(xlabel="Distância ao treinamento", ylabel="Erro absoluto")
-            axis.set_title(str(model_id))
+            axis.set_title(wrapped_model_labels(frame.iloc[:1], width=55)[0] + '\nSTRICT — validação externa')
             figure.tight_layout()
             relative = f"figures/model_{index}_{kind}.png"
             figure.savefig(output / relative, dpi=140)
@@ -282,6 +283,10 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     metrics, top_metrics = add_analysis(peptides, metrics, top if top_pairs is not None else None,
         mode=analysis_mode, comparable=comparable, objective=objective, k=k,
         relevance_threshold=relevance_threshold)
+    from .external_labels import annotate_models, model_descriptions, model_reference
+    descriptions = model_descriptions(selected, bundles)
+    for frame in (peptides, metrics, top_metrics):
+        annotate_models(frame, descriptions)
     grouped = grouped_metrics(metrics)
     association_counts = peptides.groupby("peptide").model_id.nunique()
     peptides["matched_model_count"] = peptides.peptide.map(association_counts)
@@ -291,6 +296,11 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     jobs = _job_summary(poses, peptides, top_pairs)
     jobs["analysis_mode"] = analysis_mode
     jobs["interpretation_level"] = interpretation(analysis_mode, comparable)
+    jobs['matched_model_labels'] = jobs.matched_model_ids.map(
+        lambda value: '; '.join(descriptions[model]['model_label'] for model in value.split(';') if model))
+    jobs['matched_model_configs'] = jobs.matched_model_ids.map(lambda value: json.dumps(
+        [{key: descriptions[model][key] for key in ('model_id', 'algorithm', 'representation', 'config')}
+         for model in value.split(';') if model], ensure_ascii=False))
     root = Path(output_root).resolve()
     if root == experiment or experiment in root.parents:
         raise ValueError("Saída deve ficar fora da pasta do experimento original.")
@@ -328,6 +338,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                    "exploratory_pairs": int(metrics.n_exploratory.sum()),
                    "docked_top10_pairs": int(metrics.n_docked_top10.sum()) if top_pairs is not None else None},
         "analysis_mode": analysis_mode, "interpretation_level": interpretation(analysis_mode, comparable),
+        "models": list(descriptions.values()),
         "exploratory_eligibility": "finite recorded raw prediction, finite eligible rank-1 score, exact sequence; includes out-of-domain predictions with explicit domain flag",
         "comparable": comparable, "expected_poses": expected_poses, "k": k, "relevance_threshold": relevance_threshold,
         "sources": [{"path": str(p.resolve()), "sha256": file_digest(p)} for p in source_paths],
@@ -343,11 +354,13 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     status(f'Figuras geradas: {len(figures)}; escrevendo relatório...')
     if analysis_mode == "exploratory":
         report = exploratory_report(output, metadata, protocol, metrics, top_metrics, peptides, grouped,
-                                    warnings, figures, figure_audit)
+                                    warnings, figures, figure_audit, jobs=jobs)
     else:
         report = _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs)
         with report.open('a', encoding='utf-8') as stream:
             stream.write('\nModo: STRICT. Métricas específicas do Top 10: external_validation_top10_metrics.csv.\n')
+    with report.open('a', encoding='utf-8') as stream:
+        stream.write('\n' + model_reference(descriptions) + '\n')
     if database is not None:
         progress.stage(6, 'Preservando snapshot dos dados e das previsões consultadas...')
         # Freeze the exact query, poses, experiment configuration and recorded predictions.
@@ -391,6 +404,8 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         status(f'EXPLORATORY: {int(metrics.n_exploratory.sum())} pares; {calculated} métricas/estatísticas calculadas; '
                f'{undefined} resultados indefinidos (conjuntos A e B); {len(figures)} gráficos gerados.')
         status(f'Métricas: {output / "external_validation_metrics.csv"}; Top 10: {output / "external_validation_top10_metrics.csv"}')
+        status(f'Ranking dos modelos por RMSE exploratório: {output / "external_validation_top10_models_rmse.csv"}; '
+               'figura figures/top10_exploratory_models_rmse.png quando houver modelos elegíveis.')
     status(f'Tempo total de validação: {progress.elapsed()}.')
     status(f"Validação externa: {report}")
     return {"output_dir": output, "report": report}
@@ -432,7 +447,7 @@ def _docking_figures(output, poses, objective):
 
 
 def _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs):
-    from .reporting import table
+    from .external_labels import model_table as table
     top_only = False
     original = Path(json.loads((output / "external_validation.json").read_text(encoding="utf-8"))["experiment"])
     top_path = original / "top10_by_model.csv"

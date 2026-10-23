@@ -6,6 +6,19 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ### 0.7.0 — candidata MINOR, em revisão (sem tag/release)
 
+- Acrescenta `figures/top10_exploratory_models_rmse.png` e o CSV auditável
+  `external_validation_top10_models_rmse.csv`: até dez modelos com menor RMSE
+  exploratório finito e n>0 do conjunto A, com desempate por config e model_id.
+  Esse ranking não é o Top 10 de peptídeos do conjunto B e não altera métricas.
+- Padroniza algoritmo/atributos nos gráficos e tabelas de validação, inclusive
+  strict, com identificador distintivo para configurações repetidas. Preserva
+  model_id/config, registra hiperparâmetros persistidos e associações por fonte.
+  Continua na candidata 0.7.0 e no PR #8, sem novo incremento, merge ou release.
+- Validação da apresentação: 212 testes (211 aprovados e um ignorado localmente
+  por privilégio de links Windows), ranking real de dez modelos entre 50,
+  igualdade exata das colunas anteriores em seis CSVs e 582 arquivos protegidos
+  com hashes idênticos. Nenhum cálculo científico, treinamento ou docking novo.
+
 - Acrescenta `validate-external --analysis-mode strict|exploratory`. A CLI conserva
   `strict` como padrão; os três caminhos do menu 6 oferecem exploração por padrão.
 - Separa cálculos numéricos da comprovação de comparabilidade. Protocolos

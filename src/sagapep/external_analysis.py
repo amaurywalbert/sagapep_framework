@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+from .external_labels import display_model_labels, model_table, wrapped_model_labels
+
 
 ERROR_ATTRIBUTES = ("length", "nearest_feature_distance", "distance_percentile_vs_training",
                     "predicted_score", "domain_margin", "first_recorded_generation")
@@ -166,6 +168,54 @@ def grouped_metrics(metrics):
     return pd.DataFrame(records)
 
 
+TOP_MODEL_COLUMNS = ("rank", "model_id", "algorithm", "representation", "config", "n_exploratory",
+                     "exploratory_rmse", "analysis_mode", "interpretation_level")
+
+
+def top10_exploratory_models(metrics):
+    """Select existing set-A metrics only, without recomputation or imputation."""
+    eligible = (metrics.evaluation_set.eq("all") & metrics.analysis_mode.eq("exploratory") &
+                np.isfinite(pd.to_numeric(metrics.exploratory_rmse, errors="coerce")) &
+                pd.to_numeric(metrics.n_exploratory, errors="coerce").gt(0))
+    ranked = metrics.loc[eligible].sort_values(["exploratory_rmse", "config", "model_id"], kind="stable").head(10).copy()
+    ranked["rank"] = np.arange(1, len(ranked) + 1)
+    return ranked.loc[:, TOP_MODEL_COLUMNS]
+
+
+def top10_models_figure(output, metrics, ranking):
+    from .reporting import plt
+    if ranking.empty:
+        return None
+    # Labels are taken from the complete model map, so duplicates stay distinct
+    # even if only one of the repeated configurations enters this ranking.
+    labels = ranking.model_id.map(dict(zip(metrics.model_id, display_model_labels(metrics))))
+    displayed = ranking.assign(model_label=labels)
+    wrapped = wrapped_model_labels(displayed, width=42)
+    heights = [max(1, label.count("\n") + 1) for label in wrapped]
+    figure, axis = plt.subplots(figsize=(11, max(4.5, 1.8 + sum(heights) * .43)))
+    positions = np.cumsum(heights) - np.asarray(heights) / 2
+    axis.barh(positions, ranking.exploratory_rmse, height=.65, color="#20639B")
+    axis.set_yticks(positions, wrapped)
+    axis.invert_yaxis()
+    for position, row in zip(positions, ranking.itertuples()):
+        axis.annotate(f"{row.exploratory_rmse:.4g}  (n={row.n_exploratory:g})",
+                      (row.exploratory_rmse, position), xytext=(6, 0), textcoords="offset points", va="center", fontsize=9)
+    maximum = float(ranking.exploratory_rmse.max())
+    axis.set_xlim(0, maximum * 1.45 if maximum > 0 else 1)
+    warning = ("EXPLORATORY — comparabilidade com treinamento não comprovada" if not metrics.comparable.all() else
+               "EXPLORATORY — análise numérica; comparabilidade documentada")
+    axis.set(title="Top 10 Exploratory Models — RMSE\n" + warning,
+             xlabel="RMSE exploratório — conjunto A (todos os pares com docking)", ylabel="Algoritmo — atributos")
+    axis.title.set_fontsize(11)
+    figure.text(.5, .015, "Amostras de candidatos podem diferir entre modelos; não comprova superioridade preditiva geral.",
+                ha="center", fontsize=8)
+    figure.tight_layout(rect=(0, .045, 1, 1))
+    path = "figures/top10_exploratory_models_rmse.png"
+    figure.savefig(output / path, dpi=140, bbox_inches="tight")
+    plt.close(figure)
+    return path
+
+
 def exploratory_figures(output, peptides, metrics, grouped, status=None):
     from .reporting import plt
     paths, audit = [], []
@@ -191,7 +241,8 @@ def exploratory_figures(output, peptides, metrics, grouped, status=None):
         raw = peptides.loc[peptides.model_id.eq(model)]
         f = raw.loc[raw.exploratory_eligible].sort_values("peptide", kind="stable")
         constant = "; previsão constante" if len(f) and f.predicted_score.nunique() == 1 else ""
-        title = str(model) + constant
+        identity = metrics.loc[metrics.model_id.eq(model)]
+        title = wrapped_model_labels(identity, width=55)[0] + constant
         base = f"exploratory_model_{index}_"
         missing = "nenhum par exploratório elegível" if f.empty else None
         def scatter(ax, x, y, xlabel, ylabel):
@@ -217,27 +268,35 @@ def exploratory_figures(output, peptides, metrics, grouped, status=None):
     for metric in ("rmse", "mae", "top_k_overlap_fraction"):
         f = metrics.loc[metrics["exploratory_" + metric].notna()]
         render("exploratory_models_" + metric, metric.upper() + " por modelo (todos os pares)",
-               lambda a: (a.barh(f.model_id, f["exploratory_" + metric]), a.set(xlabel=metric, ylabel="Modelo")),
-               "nenhum modelo com métrica definida" if f.empty else None, height=max(5.5, len(f) * .25))
+               lambda a: (a.barh(np.arange(len(f)), f["exploratory_" + metric]), a.set_yticks(np.arange(len(f)), wrapped_model_labels(f)), a.set(xlabel=metric, ylabel="Algoritmo — atributos")),
+               "nenhum modelo com métrica definida" if f.empty else None, height=max(5.5, sum(label.count('\n') + 1 for label in wrapped_model_labels(f)) * .3))
     for kind in ("algorithm", "representation"):
         f = grouped.loc[grouped.group_by.eq(kind)] if not grouped.empty else grouped
         render("exploratory_" + kind, "Comparação por " + kind + " (médias entre modelos)",
                lambda a: (a.barh(f.group, f.mean_model_rmse, label="RMSE médio"), a.barh(f.group, f.mean_model_mae, alpha=.6, label="MAE médio"), a.legend(), a.set(xlabel="Diferenças numéricas em escala original", ylabel=kind)),
                "nenhum modelo elegível" if f.empty else None)
     f = metrics
-    render("exploratory_coverage", "Cobertura de docking por modelo", lambda a: (a.barh(f.model_id, f.coverage, label="Todos avaliados pelo AG"), a.barh(f.model_id, f.top10_coverage, alpha=.6, label="Top 10 final"), a.legend(), a.set(xlabel="Fração coberta", ylabel="Modelo")), "nenhum modelo" if f.empty else None, height=max(5.5, len(f) * .25))
+    render("exploratory_coverage", "Cobertura de docking por modelo", lambda a: (a.barh(np.arange(len(f)), f.coverage, label="Todos avaliados pelo AG"), a.barh(np.arange(len(f)), f.top10_coverage, alpha=.6, label="Top 10 final"), a.set_yticks(np.arange(len(f)), wrapped_model_labels(f)), a.legend(), a.set(xlabel="Fração coberta", ylabel="Algoritmo — atributos")), "nenhum modelo" if f.empty else None, height=max(5.5, sum(label.count('\n') + 1 for label in wrapped_model_labels(f)) * .3))
     # One observed reference per sequence: shared predictions are not independent docking observations.
     f = peptides.loc[peptides.exploratory_eligible].drop_duplicates("peptide")
     render("exploratory_docking_distribution", "Distribuição de docking (sequências únicas)", lambda a: (a.hist(f.observed_docking_score, bins=min(30, max(1, len(f)))), a.set(xlabel="Docking rank 1", ylabel="Sequências únicas")), "nenhuma referência elegível" if f.empty else None)
+    ranking = top10_exploratory_models(metrics)
+    ranking.to_csv(output / "external_validation_top10_models_rmse.csv", index=False)
+    path = top10_models_figure(output, metrics, ranking)
+    if path:
+        paths.append(path)
+        audit.append({"figure": "top10_exploratory_models_rmse", "path": path, "status": "generated", "reason": ""})
+    else:
+        audit.append({"figure": "top10_exploratory_models_rmse", "status": "skipped", "reason": "nenhum modelo do conjunto A com RMSE exploratório finito e n_exploratory>0"})
     return paths, audit
 
 
-def exploratory_report(output, metadata, protocol, metrics, top_metrics, peptides, grouped, warnings, figures, figure_audit):
+def exploratory_report(output, metadata, protocol, metrics, top_metrics, peptides, grouped, warnings, figures, figure_audit, jobs=None):
     from .reporting import table
     def display(frame, columns):
         if frame.empty:
             return "Nenhum par elegível neste conjunto."
-        return table(frame, columns).replace("NaN", "indefinido").replace("nan", "indefinido")
+        return model_table(frame, columns).replace("NaN", "indefinido").replace("nan", "indefinido")
     matched = metrics.loc[metrics.n_docked.gt(0)]
     top_matched = top_metrics.loc[top_metrics.n_docked.gt(0)]
     cols = ["model_id", "n_exploratory", *["exploratory_" + key for key in ("rmse", "mae", "bias", "mse", "r2", "pearson", "spearman", "kendall")]]
@@ -247,8 +306,18 @@ def exploratory_report(output, metadata, protocol, metrics, top_metrics, peptide
              interpretation("exploratory", bool(metrics.comparable.all())),
              "Diferenças numéricas calculáveis não comprovam calibração, equivalência de escala ou validade preditiva. Previsões brutas fora do domínio são identificadas e incluídas apenas na exploração.", "",
              "### Resultados exploratórios — conjunto A (todos os candidatos com docking)", "", display(matched, cols), "",
+             "### Top 10 modelos surrogate — menor RMSE exploratório", "",
+             "Ranking exclusivo do conjunto A: RMSE finito e n_exploratory>0, em ordem crescente de RMSE, config e model_id. "
+             "Não é o Top 10 de peptídeos do conjunto B. Os modelos podem ter amostras diferentes; a ordem não comprova superioridade preditiva geral.", "",
+             "[CSV do ranking](external_validation_top10_models_rmse.csv)", "",
+             display(top10_exploratory_models(metrics), list(TOP_MODEL_COLUMNS)), "",
+             ("![Top 10 Exploratory Models — RMSE](figures/top10_exploratory_models_rmse.png)" if
+              "figures/top10_exploratory_models_rmse.png" in figures else "Nenhum modelo elegível para a figura de ranking."), "",
              "## 2. Experimento e protocolo", "", f"Experimento: `{metadata['experiment_id']}`; fingerprint: `{metadata['dataset_fingerprint']}`.",
              "```json", json.dumps(protocol, ensure_ascii=False, indent=2), "```", "",
+             "### Fontes de docking e modelos associados", "",
+             (model_table(jobs, list(jobs.columns)) if jobs is not None else "Associações: external_validation_jobs.csv."),
+             "Uma fonte pode corresponder a vários surrogates; nenhuma origem única é atribuída por suposição.", "",
              "## 3. Modo e limites de interpretação", "", "EXPLORATORY. Nenhum treinamento, inferência nova, normalização/calibração ou docking é realizado. O protocolo armazenado e suas evidências não são modificados.", "",
              "## 4. Cobertura", "", display(metrics, ["model_id", "n_evaluated_unique", "n_docked_all", "coverage", "n_top10_selected", "n_docked_top10", "top10_coverage", "n_in_domain", "n_exploratory", "n_comparable"]),
              "Cobertura A = sequências com docking / sequências únicas avaliadas pelo AG, por modelo. Cobertura B = candidatos observados do Top 10 salvo / candidatos desse Top 10. Ausência do arquivo não é interpretada como Top 10 vazio. Repetições do AG não multiplicam observações.", "",
@@ -271,10 +340,11 @@ def exploratory_report(output, metadata, protocol, metrics, top_metrics, peptide
         for row in frame.itertuples():
             reasons = json.loads(row.undefined_reasons)
             if reasons:
-                lines.append(f"- Conjunto {label}, `{row.model_id}`: " + "; ".join(f"{key}: {why}" for key, why in reasons.items()))
+                name = getattr(row, 'model_label', row.model_id)
+                lines.append(f"- Conjunto {label}, {name} (`{row.model_id}`): " + "; ".join(f"{key}: {why}" for key, why in reasons.items()))
     lines += ["", "R² exige variância observada e n≥2; previsões constantes ainda permitem RMSE/MAE/Bias e R² quando o observado varia. Correlações com vetores constantes ficam indefinidas. Não se troca NaN por zero. Com n<3, resultados são apenas descritivos.",
               *["- " + w for w in warnings], "", "## 12. Figuras", ""]
-    lines += [f"![{path}]({path})" for path in figures]
+    lines += [f"![{path}]({path})" for path in figures if path != 'figures/top10_exploratory_models_rmse.png']
     lines += ["", "### Figuras não produzidas", ""]
     lines += [f"- {r['figure']}: {r['reason']}" for r in figure_audit if r["status"] == "skipped"] or ["Todas as figuras solicitadas com dados elegíveis foram produzidas."]
     lines += ["", "## 13. Conclusões e limitações", "", "O relatório descreve concordância numérica em candidatos selecionados pelo AG, com cobertura parcial. Não comprova atividade biológica, eficácia, afinidade experimental ou degradação temporal. O score ITScore não é energia livre experimental. Nenhuma linha y=x é usada como evidência de calibração na exploração. Consulte fontes, hashes, poses, jobs, protocolo e snapshots para auditoria."]

@@ -5,6 +5,10 @@ oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo 
 comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece
 exploração como primeira opção. Métricas oficiais permanecem separadas das
 colunas `exploratory_*`; veja o [contrato dos modos](docs/external_validation.md).
+As figuras e tabelas identificam algoritmo e atributos, mantendo os IDs para
+auditoria. A exploração também gera automaticamente o gráfico e o CSV dos até
+dez menores RMSE exploratórios de modelos do conjunto completo, separados do
+Top 10 de peptídeos por modelo; detalhes no mesmo contrato.
 Esta candidata usa `pandas>=2.1,<3.1`; a série 3.1 exige auditoria de compatibilidade
 das rotinas históricas de leitura de sequências antes de ser habilitada.
 

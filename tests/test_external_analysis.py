@@ -101,7 +101,15 @@ class ExploratoryIntegrationTests(unittest.TestCase):
             repo.import_file(cls.source, cls.doc)
         protected = [p for p in cls.root.rglob('*') if p.is_file()]
         cls.before = {p: file_digest(p) for p in protected}
-        with cls.guards(), redirect_stdout(StringIO()):
+        from sagapep.reporting import plt
+        original_close = plt.close
+        cls.figure_labels = []
+        def capture(figure):
+            if hasattr(figure, 'axes') and figure.axes:
+                axis = figure.axes[0]
+                cls.figure_labels.append((axis.get_title(), [t.get_text() for t in axis.get_yticklabels()]))
+            original_close(figure)
+        with cls.guards(), patch.object(plt, 'close', side_effect=capture), redirect_stdout(StringIO()):
             cls.direct = validate_external(cls.exp, [cls.source], cls.root / 'direct', protocol_path=cls.protocol,
                 analysis_mode='exploratory', k=2, status=lambda _: None)['output_dir']
             cls.sql = validate_external(cls.exp, [], cls.root / 'sql', database=cls.database, protocol_path=cls.protocol,
@@ -176,10 +184,10 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         for path in (self.direct / 'figures').glob('*.png'):
             self.assertEqual(path.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
             self.assertGreater(path.stat().st_size, 1000)
-        self.assertEqual(len(list((self.direct / 'figures').glob('*.png'))), 23)
+        self.assertEqual(len(list((self.direct / 'figures').glob('*.png'))), 24)
 
     def test_sqlite_and_files_match_csvs_and_figures_exactly(self):
-        for name in ('peptides', 'poses', 'metrics', 'top10_metrics', 'groups'):
+        for name in ('peptides', 'poses', 'metrics', 'top10_metrics', 'groups', 'top10_models_rmse'):
             a = pd.read_csv(self.direct / f'external_validation_{name}.csv')
             b = pd.read_csv(self.sql / f'external_validation_{name}.csv')
             if name == 'poses':
@@ -208,6 +216,44 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         self.assertEqual(len(selection['evaluations']), 3)
         self.assertEqual(json.loads(selection['protocol']['parameters_json']), self.doc)
 
+    def test_model_ranking_is_additional_and_uses_only_all_candidate_metrics(self):
+        m = self.metrics()
+        ranked = pd.read_csv(self.direct / 'external_validation_top10_models_rmse.csv')
+        expected = m.sort_values(['exploratory_rmse', 'config', 'model_id'], kind='stable')
+        self.assertEqual(ranked.model_id.tolist(), expected.model_id.tolist())
+        np.testing.assert_array_equal(ranked.exploratory_rmse, expected.exploratory_rmse)
+        np.testing.assert_array_equal(ranked.n_exploratory, [3, 3])
+        peptide_top = pd.read_csv(self.direct / 'external_validation_top10_metrics.csv')
+        self.assertTrue(peptide_top.n_exploratory.eq(2).all())
+        self.assertTrue((self.direct / 'figures/top10_exploratory_models_rmse.png').is_file())
+
+    def test_descriptions_reports_and_strict_mode_preserve_ids(self):
+        for folder in (self.direct, self.sql, self.strict):
+            for name in ('metrics', 'top10_metrics', 'peptides'):
+                frame = pd.read_csv(folder / f'external_validation_{name}.csv')
+                self.assertTrue({'config', 'algorithm', 'representation', 'model_label', 'model_id'} <= set(frame))
+                self.assertEqual(set(frame.model_id), {'m1', 'm2'})
+                self.assertTrue(frame.model_label.str.startswith('BR — AAC').all())
+            report = (folder / 'external_validation_report.md').read_text(encoding='utf-8')
+            self.assertIn('Referência dos modelos', report)
+            self.assertIn('hyperparameters', report)
+            jobs = pd.read_csv(folder / 'external_validation_jobs.csv')
+            self.assertTrue(jobs.matched_model_labels.str.contains('BR — AAC').all())
+        report = (self.direct / 'external_validation_report.md').read_text(encoding='utf-8')
+        self.assertIn('Top 10 modelos surrogate — menor RMSE exploratório', report)
+        self.assertIn('[CSV do ranking](external_validation_top10_models_rmse.csv)', report)
+        self.assertFalse((self.strict / 'external_validation_top10_models_rmse.csv').exists())
+        self.assertFalse((self.strict / 'figures/top10_exploratory_models_rmse.png').exists())
+
+    def test_readable_labels_in_individual_and_aggregated_exploratory_figures(self):
+        individual = [title for title, _ in self.figure_labels if '[m1]' in title or '[m2]' in title]
+        self.assertEqual(len(individual), 32)  # eight per model, in both file and SQLite runs
+        self.assertTrue(all(title.startswith('BR — AAC') for title in individual))
+        aggregates = [labels for title, labels in self.figure_labels if title.startswith(
+            ('RMSE por modelo', 'MAE por modelo', 'TOP_K_OVERLAP_FRACTION por modelo', 'Cobertura de docking por modelo'))]
+        self.assertEqual(len(aggregates), 8)
+        self.assertTrue(all(label.startswith('BR — AAC') for labels in aggregates for label in labels))
+
     def test_provenance_is_preserved_without_repeated_pandas_deepcopy(self):
         class Audit(dict):
             def __deepcopy__(self, memo):
@@ -232,6 +278,8 @@ class ExploratoryIntegrationTests(unittest.TestCase):
             database_validation()
         output = next(menu_root.iterdir())
         pd.testing.assert_frame_equal(self.metrics(output), self.metrics(self.sql), check_exact=True)
+        ranking = 'external_validation_top10_models_rmse.csv'
+        pd.testing.assert_frame_equal(pd.read_csv(output / ranking), pd.read_csv(self.sql / ranking), check_exact=True)
         self.assertIn('Único protocolo cadastrado', printed.getvalue())
         self.assertIn('pares modelo/sequência recuperáveis: 6', printed.getvalue())
         self.assertIn('gráficos gerados', printed.getvalue())

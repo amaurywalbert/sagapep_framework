@@ -100,6 +100,45 @@ A conclusão no terminal informa contagens de cálculos definidos/indefinidos
 Snapshots SQLite preservam entradas, referências, modo, K, limiar, poses esperadas
 e hashes. Não executam treinamento, inferência nova, docking ou calibração.
 
+## Identificação dos modelos e Top 10 por RMSE exploratório
+
+As tabelas por modelo e os títulos/eixos das figuras usam rótulos como
+`BR — AAC`, `RF — AAC+AAL` e `SVR — AAC+CKSNAP_k5`, obtidos dos metadados
+persistidos. `algorithm` identifica o algoritmo; `representation` é a composição
+dos atributos; `config` conserva o nome de configuração salvo no experimento ou
+catálogo; `training_config` conserva a configuração do treinamento quando
+disponível. Não se deduzem atributos nem hiperparâmetros do `model_id`.
+
+Os IDs originais são mantidos. Configurações visuais repetidas recebem um
+identificador distintivo; a referência dos modelos no Markdown e no JSON relaciona
+nome legível, algoritmo, atributos, config, ID e hiperparâmetros/parametrização
+persistida. Campos desconhecidos permanecem não informados. Fontes de docking
+com vários modelos mostram as associações, sem escolher uma origem arbitrária.
+O CSV de jobs mantém `matched_model_ids` e acrescenta `matched_model_labels` e
+`matched_model_configs` (lista JSON com algoritmo, atributos, config e ID).
+Essa apresentação também se aplica ao modo strict, sem habilitar exploração.
+
+No modo exploratory são acrescentados automaticamente:
+
+- `figures/top10_exploratory_models_rmse.png`: barras horizontais dos até dez
+  modelos com menores RMSE exploratórios, melhor na primeira linha, valor e
+  `n_exploratory` por barra, rótulos legíveis e advertência de interpretação.
+- `external_validation_top10_models_rmse.csv`: `rank`, `model_id`, `algorithm`,
+  `representation`, `config`, `n_exploratory`, `exploratory_rmse`, `analysis_mode`
+  e `interpretation_level`, na mesma ordem da figura.
+
+A origem é exclusivamente `external_validation_metrics.csv`, com
+`evaluation_set=all` (conjunto A). Entram somente RMSEs finitos e n>0; a ordenação
+é crescente por RMSE, config e model_id. A métrica não é recalculada. Se houver
+menos de dez elegíveis, são usados os disponíveis; sem elegíveis, o CSV mantém
+seu cabeçalho e a ausência da figura é justificada no manifesto/relatório.
+
+O relatório contém uma seção própria com a figura, tabela e links relativos ao
+PNG/CSV. O ranking de **modelos** não substitui
+`external_validation_top10_metrics.csv`, que avalia os **peptídeos** do conjunto B.
+Os modelos podem ter amostras de candidatos diferentes: a ordenação não comprova
+superioridade preditiva geral nem altera a seleção de modelos do treinamento/AG.
+
 ## Fonte alternativa: SQLite
 
 ```powershell
