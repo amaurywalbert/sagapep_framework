@@ -1,11 +1,17 @@
-# SAGAPEP v0.6.0 — Thesis Static Baseline
+# SAGAPEP — desenvolvimento da v0.7.0
+
+Candidata MINOR em revisão, sem nova release publicada. A validação externa agora
+oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo sem
+comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece
+exploração como primeira opção. Métricas oficiais permanecem separadas das
+colunas `exploratory_*`; veja o [contrato dos modos](docs/external_validation.md).
 
 A **SAGAPEP v0.6.0 é a baseline estática oficial da tese**. Sua referência de
 reprodução é a tag anotada `v0.6.0`, e não a ponta móvel de `main`. O
 [documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
 evidências e limites. O commit e a data efetiva de publicação são registrados nas
 [notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.6.0)
-e no manifesto anexado; durante a revisão do PR #7 a versão é candidata.
+e no manifesto anexado àquela release. Essa tag permanece imutável.
 
 O SAGAPEP é um framework científico modular para descoberta computacional de
 peptídeos. Modelos surrogate de regressão estimam uma variável-alvo e orientam um
@@ -36,7 +42,7 @@ históricos acessam os mesmos componentes. Estão implementados:
 - BR, RF, KNN, SVM/SVR e MLP; CV repetida, teste reservado opcional e ajuste final separado.
 - Persistência de modelos/AD, histórico de treinamento e seleção por RMSE de validação.
 - AG com sementes reproduzíveis, avaliação em lote, domínio e rankings por sequência exata.
-- Importação nativa de retornos HPEPDOCK, métricas condicionadas à comparabilidade,
+- Importação nativa de retornos HPEPDOCK, métricas formais condicionadas à comparabilidade e análise numérica exploratória separada,
   relatórios, figuras e manifestos com hashes.
 - Repositório SQLite incremental, planejamento de submissões e referências
   auditáveis; FASTA geral único e TXT somente para modelos com docking pendente.

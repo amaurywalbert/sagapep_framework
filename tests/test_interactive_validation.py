@@ -32,7 +32,7 @@ def experiment_stub(root):
 
 def answers(experiment, docking, *, protocol="", options=None, confirm="s"):
     advanced = ['n'] if options is None else ['s', *options]
-    return ["6", "2", str(experiment), str(docking), "n", str(protocol), *advanced, confirm]
+    return ["6", "2", str(experiment), str(docking), "n", str(protocol), '2', *advanced, confirm]
 
 
 class InteractiveExternalTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class InteractiveExternalTests(unittest.TestCase):
             with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE))) as inputs, patch(
                     "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
-            execute.assert_called_once_with(["validate-external", "--experiment", str(experiment), "--files", str(REFERENCE)])
+            execute.assert_called_once_with(["validate-external", "--experiment", str(experiment), "--files", str(REFERENCE), '--analysis-mode', 'strict'])
             text = output.getvalue()
             for label in ("1 — Executar pipeline completo", "2 — Preparar dados e descritores", "3 — Treinar modelos surrogate", "4 — Executar AG com modelos treinados", "5 — Experimento padrão", "6 — Validar surrogates (HPEPDOCK, CSV ou SQLite)"):
                 self.assertIn(label, text)
@@ -68,11 +68,11 @@ class InteractiveExternalTests(unittest.TestCase):
             catalog, output = root / "catálogo de modelos", root / "novos resultados"
             catalog.mkdir()
             values = ["6", "2", f'"{experiment}"', f'"{first}"', "s", f"'{second}'", "n", f'"{protocol}"',
-                      's', f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
+                      '2', 's', f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
             with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as printed:
                 main()
             execute.assert_called_once_with(["validate-external", "--experiment", str(experiment), "--files", str(first), str(second),
-                "--protocol", str(protocol), "--mapping", str(mapping), "--catalog", str(catalog),
+                "--protocol", str(protocol), '--analysis-mode', 'strict', "--mapping", str(mapping), "--catalog", str(catalog),
                 "--expected-poses", "100", "--k", "3", "--relevance-threshold", "-180.25", "--output", str(output)])
             self.assertIn(str(protocol), printed.getvalue())
             self.assertIn(str(mapping), printed.getvalue())
@@ -109,7 +109,7 @@ class InteractiveExternalTests(unittest.TestCase):
             catalog.mkdir()
             destination = root / "output"
             values = ["6", "2", str(root / "missing"), str(incomplete), str(experiment), str(root / "missing.csv"), str(REFERENCE),
-                      "maybe", "n", str(malformed), "", 's', str(root / "bad_mapping.csv"), str(mapping),
+                      "maybe", "n", str(malformed), "", '2', 's', str(root / "bad_mapping.csv"), str(mapping),
                       str(root / "bad_catalog"), str(catalog), "0", "101", "invalid", "2", "0", "invalid", "10",
                       "nan", "inf", "invalid", "-2.5", str(mapping), str(destination), "maybe", "n"]
             with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
@@ -131,8 +131,8 @@ class InteractiveExternalTests(unittest.TestCase):
             with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main", side_effect=[SystemExit(2), None]) as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
             self.assertEqual(execute.call_count, 2)
-            self.assertEqual(execute.call_args_list[0].args[0][-1], str(REFERENCE))
-            self.assertEqual(execute.call_args_list[1].args[0], ["validate-external", "--experiment", str(experiment), "--files", str(replacement)])
+            self.assertEqual(execute.call_args_list[0].args[0][4], str(REFERENCE))
+            self.assertEqual(execute.call_args_list[1].args[0], ["validate-external", "--experiment", str(experiment), "--files", str(replacement), '--analysis-mode', 'strict'])
             self.assertIn("não concluída", output.getvalue())
 
     def test_cli_scientific_errors_remain_visible_and_can_be_abandoned(self):
@@ -153,7 +153,7 @@ class InteractiveExternalTests(unittest.TestCase):
                     "sys.stdout", new_callable=StringIO) as output:
                 main()
             self.assertEqual(validate.call_args.args, (experiment, [REFERENCE], Path("results/external_validations")))
-            self.assertEqual(validate.call_args.kwargs, dict(catalog=None, mapping_path=None, protocol_path=None, expected_poses=None, k=10, relevance_threshold=None, search_root=Path("results")))
+            self.assertEqual(validate.call_args.kwargs, dict(catalog=None, mapping_path=None, protocol_path=None, expected_poses=None, k=10, relevance_threshold=None, search_root=Path("results"), analysis_mode='strict'))
             self.assertIn(f"Pasta de resultados: {result['output_dir']}", output.getvalue())
             self.assertIn(f"Relatório: {result['report']}", output.getvalue())
 

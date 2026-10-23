@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.6.0")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.7.0")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -71,6 +71,8 @@ def main(argv: list[str] | None = None) -> None:
     external.add_argument("--expected-poses", type=int)
     external.add_argument("--k", type=int, default=10)
     external.add_argument("--relevance-threshold", type=float)
+    external.add_argument("--analysis-mode", choices=("strict", "exploratory"), default="strict",
+                          help="Strict preserva a baseline; exploratory calcula diferenças numéricas sem certificar comparabilidade.")
     from .docking_cli import add_commands
     add_commands(commands)
     args = parser.parse_args(argv or ["pipeline"])
@@ -89,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
                 catalog=ModelCatalog(args.catalog) if args.catalog else None,
                 mapping_path=args.mapping, protocol_path=args.protocol, expected_poses=args.expected_poses,
                 k=args.k, relevance_threshold=args.relevance_threshold, search_root=args.search_root,
+                analysis_mode=args.analysis_mode,
                 **({'database': args.database} if args.database is not None else {}))
             print(f"Pasta de resultados: {result['output_dir']}")
             print(f"Relatório: {result['report']}")

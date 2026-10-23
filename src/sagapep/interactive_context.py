@@ -220,9 +220,9 @@ def registered_protocols(database):
         return repo.rows('SELECT * FROM docking_protocols ORDER BY protocol_id')
 
 
-def choose_protocol(database=None, *, optional=False):
+def choose_protocol(database=None, *, optional=False, prefer_single=False):
     from .interactive_protocols import choose_protocol as select
-    return select(database, optional=optional)
+    return select(database, optional=optional, prefer_single=prefer_single)
 
 
 def choose_record(rows, id_key, columns, prompt):

@@ -129,3 +129,50 @@ para consolidar documentação/interfaces. Os smoke tests reduzidos e comparaç�
 determinísticas não substituem essa reprodução integral. Não há novas evidências
 de docking, síntese ou atividade biológica. As limitações de homologia, seleção,
 AD e amostragem externa permanecem descritas na [baseline estática](static_baseline.md).
+## Candidata 0.7.0 — exploração externa (23/10/2026)
+
+Em revisão, sem merge/tag/release. A v0.6.0 continua sendo a baseline oficial da
+tese. O diagnóstico confirmou que `comparable` bloqueava simultaneamente erros,
+métricas e figuras. A extensão separa os cálculos em colunas `exploratory_*`,
+preservando o contrato formal e o padrão strict da CLI; o menu oferece exploração.
+
+Evidências locais ignoradas pelo Git: `results/exploratory_v070_audit_20261023/`.
+Nenhum banco operacional, modelo ou resultado volumoso foi adicionado ao Git.
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Suíte completa | 199 testes: 198 aprovados, um ignorado por privilégio de links simbólicos no Windows; zero falhas. Inclui 20 regressões novas. |
+| Ambientes | Testes: Python 3.11.9, NumPy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1. Integração real: Python 3.11.9, NumPy 2.4.1, pandas 3.0.0, scikit-learn 1.8.0, compatível com os bundles originais. |
+| Banco atual | 510 sequências, 530 avaliações e 52.977 poses; não se presumiram os totais do relatório anterior. |
+| Referências elegíveis do experimento | `optimization_20261021T111142_c2f50525ac13`: 483 sequências, 48.277 poses e 570 pares em 50 modelos. |
+| Exploração real | RMSE exploratório definido para todos os 50 modelos; 500 pares no Top 10 final; 3.654 métricas/estatísticas definidas e 346 indefinidas nos dois conjuntos, com motivos. 561 pares no domínio; nove previsões brutas fora do domínio identificadas. |
+| Figuras reais | 407 PNGs: oito por modelo e sete agregados. Cinco modelos com previsão constante mantêm diagnósticos válidos; correlações não são artificialmente preenchidas. Amostras de figuras foram inspecionadas visualmente. |
+| Comparação estrita real | Mesmas entradas SQLite e código da tag v0.6.0: igualdade exata dos campos anteriores nos quatro CSVs (peptídeos, poses, métricas e jobs) e das 54 figuras. Protocolo real UNVERIFIED, zero pares formalmente comparáveis. |
+| Comparação estrita numérica | Fixture explicitamente sintética com contrato de equivalência documentado: dois modelos, três pares por modelo; igualdade exata dos campos anteriores em quatro CSVs e de oito PNGs contra a v0.6.0. Não declara comparabilidade do docking real. |
+| Preservação real | SHA-256 de 157 arquivos (banco, experimento, modelos e dataset) idênticos antes/depois. Guardas impedem fit, predict, ajuste do AD e execução do AG. Protocolo e referências preservados. |
+| Interfaces/fontes | Testes verificam equivalência dos CSVs e PNGs arquivo/SQLite, seleção exploratória padrão do menu e mesmo backend da CLI; cancelamentos e escopo explícito de modelo preservados. |
+
+`real-summary.json`, `confirmed-equivalence.json`, `protected-before.json` e os
+logs documentam essas conferências; o relatório real fica na subpasta
+`exploratory/external_validation_20261023T144339_345bb4c18d65/` do diretório de
+auditoria. Esses arquivos locais não são necessários para executar a suíte
+versionada e não são distribuídos como dados científicos novos.
+
+A execução inicial dos testes no sandbox encontrou WinError 5 em substituições
+atômicas nos temporários do Windows. A suíte foi repetida com TMP/TEMP em uma
+subpasta de auditoria, sem desativar testes. Uma instalação sem isolamento de build
+não encontrou wheel; a instalação editável normal com build isolado foi concluída,
+mantendo as bibliotecas científicas existentes.
+
+Na integração com pandas 3, um snapshot extenso em `DataFrame.attrs` era copiado
+repetidamente durante agrupamentos. A proveniência foi separada da tabela
+numérica e preservada integralmente no manifesto/snapshot. Uma regressão proíbe
+cópias profundas repetidas desse objeto. No harness de comparação da tag antiga,
+somente a cópia em memória desse atributo de auditoria foi compartilhada para
+viabilizar a execução; o código da tag, os dados e as fórmulas não foram alterados.
+
+Nenhuma análise desta entrega retreina modelos, gera previsões ou executa docking.
+Scores brutos e rank 1 permanecem intactos. Diferenças exploratórias não validam
+equivalência de escala, generalização, degradação temporal ou atividade biológica.
+R²/correlações, desvio amostral, Precision@K e concordância Top-K podem permanecer
+indefinidos pelas condições documentadas em [external_validation.md](external_validation.md).

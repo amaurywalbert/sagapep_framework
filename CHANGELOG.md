@@ -4,6 +4,28 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.7.0 — candidata MINOR, em revisão (sem tag/release)
+
+- Acrescenta `validate-external --analysis-mode strict|exploratory`. A CLI conserva
+  `strict` como padrão; os três caminhos do menu 6 oferecem exploração por padrão.
+- Separa cálculos numéricos da comprovação de comparabilidade. Protocolos
+  UNVERIFIED permitem métricas `exploratory_*`, sem alterar evidências, protocolo,
+  referências, previsões congeladas, banco ou as métricas oficiais da baseline.
+- Avalia separadamente todos os pares modelo/sequência e o Top 10 final salvo;
+  registra cobertura, domínio, elegibilidade, MSE, distribuições, erros por
+  candidato, ranking e concordância Top-K com empates determinísticos. Precision@K
+  continua exigindo limiar explícito; indefinições têm motivos por métrica.
+- Gera diagnósticos por modelo (inclusive previsão constante), gráficos agregados,
+  auditoria de figuras omitidas e relatório com resultados exploratórios antes
+  da situação formal. Snapshots registram modo, K, limiar e poses esperadas.
+- Evita cópias profundas repetidas do snapshot de auditoria pelo pandas, sem
+  perder proveniência. Validação local: 199 testes (198 aprovados, um ignorado
+  por privilégio Windows), igualdade estrita com a v0.6.0 e integração real de
+  50 modelos, 570 pares e 407 gráficos; dados operacionais não versionados.
+- Propõe a próxima MINOR 0.7.0, sincronizada em pacote/CLI/metadados como candidata.
+  A tag v0.6.0 e o método científico estático permanecem preservados. Não há
+  retreinamento, nova inferência, docking, calibração ou estratégias adaptativas.
+
 ## 0.6.0 — 2026-10-21
 
 **SAGAPEP v0.6.0 — Thesis Static Baseline**. Consolidação pelo PR #7 dos oito

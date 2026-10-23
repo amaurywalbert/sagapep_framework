@@ -454,12 +454,12 @@ class DockingInterfaceTests(unittest.TestCase):
             write_json(doc, protocol())
             database, output = root / 'db.sqlite', root / 'output'
             for answer in ('n', 's'):
-                values = ['6', '3', str(database), str(exp), str(doc), 's', '', '', '', '', str(output), answer]
+                values = ['6', '3', str(database), str(exp), str(doc), '2', 's', '', '', '', '', str(output), answer]
                 with patch('builtins.input', side_effect=terminal_answers(values)), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()):
                     interactive_main()
                 if answer == 's':
                     execute.assert_called_once_with(['validate-external', '--experiment', str(exp),
-                        '--database', str(database), '--protocol', str(doc), '--output', str(output)])
+                        '--database', str(database), '--protocol', str(doc), '--analysis-mode', 'strict', '--output', str(output)])
                 else:
                     execute.assert_not_called()
             self.assertFalse(database.exists())
