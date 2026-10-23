@@ -5,6 +5,8 @@ oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo 
 comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece
 exploração como primeira opção. Métricas oficiais permanecem separadas das
 colunas `exploratory_*`; veja o [contrato dos modos](docs/external_validation.md).
+Esta candidata usa `pandas>=2.1,<3.1`; a série 3.1 exige auditoria de compatibilidade
+das rotinas históricas de leitura de sequências antes de ser habilitada.
 
 A **SAGAPEP v0.6.0 é a baseline estática oficial da tese**. Sua referência de
 reprodução é a tag anotada `v0.6.0`, e não a ponta móvel de `main`. O

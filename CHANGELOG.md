@@ -22,6 +22,9 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
   perder proveniência. Validação local: 199 testes (198 aprovados, um ignorado
   por privilégio Windows), igualdade estrita com a v0.6.0 e integração real de
   50 modelos, 570 pares e 407 gráficos; dados operacionais não versionados.
+- Limita pandas a `>=2.1,<3.1`: o CI identificou regressões em duas rotinas
+  históricas de leitura de sequências com pandas 3.1.0. Mantém os testes e o
+  código de preparação/treinamento preservados, usando a faixa compatível.
 - Propõe a próxima MINOR 0.7.0, sincronizada em pacote/CLI/metadados como candidata.
   A tag v0.6.0 e o método científico estático permanecem preservados. Não há
   retreinamento, nova inferência, docking, calibração ou estratégias adaptativas.

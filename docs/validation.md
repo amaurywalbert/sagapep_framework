@@ -164,6 +164,12 @@ subpasta de auditoria, sem desativar testes. Uma instalação sem isolamento de 
 não encontrou wheel; a instalação editável normal com build isolado foi concluída,
 mantendo as bibliotecas científicas existentes.
 
+O primeiro CI da candidata instalou pandas 3.1.0 e detectou dois erros nas rotinas
+históricas de leitura de sequências ausentes/literais (TypeError em `len()` sobre
+float). A dependência foi limitada a `pandas>=2.1,<3.1`, preservando essas rotinas
+e seus testes. Suporte à nova série exige auditoria própria; não foi contornado
+o CI nem alterado o tratamento científico para aprovar esta entrega.
+
 Na integração com pandas 3, um snapshot extenso em `DataFrame.attrs` era copiado
 repetidamente durante agrupamentos. A proveniência foi separada da tabela
 numérica e preservada integralmente no manifesto/snapshot. Uma regressão proíbe
