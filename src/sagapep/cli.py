@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.7.0")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.7.1")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")

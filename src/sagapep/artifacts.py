@@ -37,7 +37,7 @@ def write_json(path: Path, value: object) -> None:
 
 def versions() -> dict[str, str]:
     return {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
-            "scikit-learn": sklearn.__version__, "sagapep": "0.7.0"}
+            "scikit-learn": sklearn.__version__, "sagapep": "0.7.1"}
 
 
 def new_experiment(root: Path, prefix: str) -> Path:

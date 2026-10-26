@@ -37,6 +37,14 @@ computacional e melhora prevista não comprovam atividade biológica ou afinidad
 
 ## Arquitetura e funcionalidades
 
+A análise dos resultados já disponíveis e a seção científica **Resultados e
+Discussão** estão em [analises/resultados_discussao](analises/resultados_discussao/README.md).
+O material reúne inventário, comparação com Silva et al. (2024), cálculos
+reproduzíveis, figuras, rastreabilidade e lacunas experimentais. A entrega de
+documentação 0.7.1 é candidata; preserva a baseline publicada 0.7.0. As evidências
+atuais não demonstram meta-aprendizado, aprendizagem ativa ou superioridade em
+orçamento equivalente, e a análise externa mantém caráter exploratório.
+
 ```mermaid
 flowchart LR
   D[CSV: sequência e alvo observado] --> P[1. Preparação e descritores]

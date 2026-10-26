@@ -1,0 +1,21 @@
+{
+  "counts": {
+    "peptides": 510,
+    "docking_protocols": 1,
+    "docking_jobs": 55,
+    "docking_evaluations": 530,
+    "docking_poses": 52977,
+    "import_history": 153,
+    "evaluation_sources": 530,
+    "reference_selections": 11,
+    "reference_history": 11,
+    "candidate_origins": 0,
+    "submissions": 0,
+    "submission_history": 0
+  },
+  "integrity": [
+    [
+      "ok"
+    ]
+  ]
+}

@@ -4,6 +4,33 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.7.1 candidata — análise científica e documentação
+
+- Acrescenta `analises/resultados_discussao/`: inventário experimental,
+  reconstrução das Tabelas I–II do SAGAPEP/CEC 2024, comparação metodológica,
+  seção acadêmica completa, sete figuras, tabelas reproduzíveis, rastreabilidade
+  quantitativa, lacunas experimentais e revisão crítica.
+- Recalcula somente resultados preservados: CV de 50 configurações, dez
+  execuções do AG por configuração e scores externos exploratórios de 483
+  sequências. Distingue predição, fitness, docking, consultas, poses e réplicas;
+  não declara superioridade entre protocolos não equivalentes nem resultados
+  adaptativos ausentes. Corrige a interpretação dos sinais das médias publicadas
+  por recálculo dos pares, sem modificar o artigo ou os resultados originais.
+- Inclui os PDFs de referência fornecidos em `docs/references/`, conforme
+  solicitação do usuário. Documenta as dependências dos artefatos operacionais
+  locais, sem duplicar o acervo científico em `results/`.
+- Validação: recálculo de métricas contra os CSVs persistidos, verificação das
+  partições/associações e hashes, conferência visual das referências e figuras,
+  212 testes executados na repetição fora da sandbox (211 aprovados, um ignorado
+  por privilégio de links no Windows, zero falhas) e
+  verificador de consistência da entrega; logs e
+  resultados em `analises/resultados_discussao/evidencias/`.
+- Impacto científico: nenhum novo treinamento, busca ou docking; dados, modelos,
+  descritores, hiperparâmetros, AG, fitness e protocolo permanecem preservados.
+  Pacote/CLI/metadados passam conjuntamente à candidata PATCH 0.7.1 após a
+  validação. A troca dos literais de versão é conferida por AST normalizada;
+  nenhuma tag/release anterior é movida e nenhuma publicação é antecipada.
+
 ## 0.7.0 — 2026-10-26
 
 **SAGAPEP v0.7.0 — Complete Thesis Baseline**. PR #8 integrado na `main` em

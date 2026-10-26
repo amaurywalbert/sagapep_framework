@@ -1,0 +1,13 @@
+{
+  "n": 295,
+  "unique": 295,
+  "duplicates": 0,
+  "min_length": 7,
+  "max_length": 46,
+  "mean_length": 15.56271186440678,
+  "target_min": -230.308,
+  "target_max": -126.06,
+  "target_mean": -176.0158033898305,
+  "target_std": 19.365091847634893,
+  "length_below7": 0
+}

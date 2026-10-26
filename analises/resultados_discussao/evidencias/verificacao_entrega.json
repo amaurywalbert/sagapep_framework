@@ -1,0 +1,8 @@
+{
+  "checks": 159,
+  "local_links": 45,
+  "errors": [],
+  "version": "0.7.1",
+  "git_head_before_commit": "365686c16e528a5c5f872703b0298f9929abf41a",
+  "manuscript_sha256": "a99ac6fdb219e1374684b4455f5f861fbeeead863ce079d8a6c5724f396cae32"
+}
