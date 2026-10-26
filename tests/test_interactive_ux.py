@@ -301,7 +301,7 @@ class RegistryUXTests(unittest.TestCase):
 
     def test_sqlite_coverage_preview_and_advanced_parameters_use_existing_cli(self):
         output = self.root / 'validation'
-        values = [str(self.database),str(self.exp),'1','s','','3','2','-240',str(output),'s']
+        values = [str(self.database),str(self.exp),'1','2','s','','3','2','-240',str(output),'s']
         with patch('builtins.input', side_effect=values), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()) as printed:
             database_validation()
         args = execute.call_args.args[0]
@@ -318,7 +318,7 @@ class RegistryUXTests(unittest.TestCase):
         write_json(self.protocol_path, doc)
         menu_root, cli_root = self.root / 'menu_validation', self.root / 'cli_validation'
         models_before = {p:file_digest(p) for p in (self.root/'models').rglob('*') if p.is_file()}
-        values = [str(self.database),str(self.exp),str(self.protocol_path),'s','','3','2','-240',str(menu_root),'s']
+        values = [str(self.database),str(self.exp),str(self.protocol_path),'2','s','','3','2','-240',str(menu_root),'s']
         with patch('sagapep.registry.ModelCatalog.load', side_effect=lambda m: bundle(self.root,m)), patch.object(
                 ModelBundle,'predict',side_effect=AssertionError('prediction')), patch('sagapep.training.fit_surrogate',side_effect=AssertionError('training')), redirect_stdout(StringIO()):
             with patch('builtins.input', side_effect=values):

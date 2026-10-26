@@ -1,6 +1,7 @@
 # Repositório persistente de peptídeos e docking
 
-Serviço integrado à **v0.6.0 — Thesis Static Baseline**. Identidade da publicação,
+Serviço introduzido na **v0.6.0 — Thesis Static Baseline** e consolidado na
+**v0.7.0 — Complete Thesis Baseline**. Identidade da publicação,
 reprodução e limites em [thesis_baseline.md](thesis_baseline.md). O esquema SQLite
 permanece na revisão 1. O banco operacional evolui separadamente do código
 congelado: preserve protocolo, fontes, backup e snapshots de cada comparação.

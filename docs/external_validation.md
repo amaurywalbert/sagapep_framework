@@ -1,8 +1,144 @@
 # Validação externa de modelos surrogate estáticos
 
-Contrato da **v0.6.0 — Thesis Static Baseline**. A referência oficial da tese e as
+Módulo consolidado na **v0.7.0 — Complete Thesis Baseline**, preservando o contrato
+formal da **v0.6.0 — Thesis Static Baseline**, referência histórica.
+A referência oficial da tese e as
 evidências executadas estão em [thesis_baseline.md](thesis_baseline.md). Novos
 retornos de docking atualizam os dados operacionais; não ajustam os modelos ou AD.
+
+## Modos de análise: exploração e validação formal
+
+`--analysis-mode strict` é o padrão da CLI e preserva as fórmulas e os filtros
+oficiais da v0.6.0. `--analysis-mode exploratory` acrescenta cálculos numéricos
+sem tratar a diferença de scores como evidência de validade preditiva.
+No menu **6 → 3**, após banco, experimento e protocolo:
+
+```text
+Modo de análise:
+1 — Exploratória completa (padrão)
+2 — Validação científica confirmada
+Escolha (0=voltar) [1]:
+```
+
+Os caminhos por arquivos também oferecem essa escolha. Um único protocolo
+cadastrado pode ser selecionado com Enter no SQLite, preservando sua definição
+integral. Selecioná-lo não altera `verification_status`, campanha ou evidências.
+A confirmação mostra sequências com referência, modelos e pares recuperáveis;
+é uma prévia, e a execução ainda audita integridade e escopo.
+
+```powershell
+python -m sagapep validate-external --experiment PASTA_DO_AG --database storage/docking_registry.sqlite --protocol protocolo.json --analysis-mode exploratory
+python -m sagapep validate-external --experiment PASTA_DO_AG --files docking.csv --analysis-mode exploratory --k 5 --relevance-threshold -200
+```
+
+Um protocolo UNVERIFIED continua não verificado. A exploração exige previsão
+registrada finita, score rank 1 finito, associação por sequência exata e referência
+elegível pela política existente de escopo/réplicas. Inclui previsões brutas fora
+do AD com sua identificação explícita; não usa fitness penalizado como previsão.
+As colunas oficiais `rmse`, `mae`, `n`, `comparison_eligible` etc. continuam usando
+comparabilidade documentada **e** domínio. Uma campanha não prova equivalência.
+
+Campos novos: `analysis_mode`, `interpretation_level`, `n_exploratory`,
+`n_comparable`, `exploratory_eligible`, `exploratory_eligibility_reason` e
+`undefined_reasons` (objeto JSON por métrica). O rótulo sem comprovação é
+**EXPLORATORY — comparabilidade com treinamento não comprovada**.
+No modo strict, a análise exploratória não solicitada fica indefinida; seus
+campos não substituem os oficiais. `n_in_domain` conserva a contagem do AD.
+
+### Dois conjuntos e fórmulas adicionais
+
+- **A:** todos os candidatos únicos modelo/sequência com docking; repetições do
+  AG não multiplicam observações. `n_docked_all` e `coverage` usam a população
+  distinta avaliada pelo modelo, sem imputar docking aos ausentes.
+- **B:** candidatos identificados exatamente em `top10_by_model.csv`, avaliados
+  somente quando há docking. `n_top10_selected`, `n_docked_top10` e
+  `top10_coverage` distinguem cobertura do Top 10 da população completa. Se o
+  arquivo estiver ausente, `top10_available=false`, contagens/cobertura ficam
+  indisponíveis e não se infere um Top 10 vazio ou a partir do docking.
+
+RMSE, MAE, Bias, R², Pearson, Spearman, Kendall, regret e Precision@K reutilizam
+`predictive_metrics()`; seus valores exploratórios recebem prefixo `exploratory_`.
+MSE é a média de `(previsto − observado)²`. O CSV por candidato acrescenta
+diferença assinada, absoluta e quadrática e ranks separados.
+Estatísticas de previsão, observado e diferença incluem mínimo, máximo, média,
+mediana, desvio amostral (ddof=1), Q25 e Q75. Correlações erro/atributo exigem
+três pares finitos e variabilidade em ambos os vetores.
+
+Ranks e seleção Top-K respeitam o objetivo do experimento. Empates são resolvidos
+por sequência lexicográfica, independentemente da ordem de entrada. Overlap é
+`|TopK previsto ∩ TopK observado|`, fração = `overlap/K`, Jaccard =
+`overlap/(2K−overlap)`. Exigem n≥K: K não é reduzido silenciosamente. Esses
+indicadores não pressupõem equivalência numérica entre escalas. Precision@K
+tradicional continua indefinida sem limiar explícito de relevância.
+
+Previsões constantes permitem erros e R² quando o observado varia; correlações
+ficam indefinidas. R² exige n≥2 e variância observada. Uma observação permite
+erros descritivos, mas não correlações/desvio amostral. Nada troca NaN por zero.
+O motivo específico é registrado por métrica e conjunto. Amostras n<3 recebem
+aviso explícito; candidatos selecionados pelo AG não são amostra populacional.
+
+### Relatórios e gráficos exploratórios
+
+Além dos artefatos anteriores, `external_validation_top10_metrics.csv` separa o
+conjunto B (inclusive suas métricas formais), e `external_validation_groups.csv`
+resume **médias não ponderadas de métricas por modelo** por algoritmo e
+representação. `n_defined_*` informa o denominador; não são métricas agrupadas
+de generalização nem critérios de seleção.
+
+Por modelo: dispersão previsto/observado, distribuição das diferenças, rankings,
+resíduos, erro/distância, erro/comprimento, distribuição dos scores e scores do
+Top 10 na ordem prevista. Agregados: RMSE, MAE e overlap por modelo, comparação
+por algoritmo e representação, cobertura e distribuição de docking com sequências
+únicas. Os títulos identificam o modo e a situação da comparabilidade; marcadores
+distinguem domínio. Não se desenha linha de identidade y=x na exploração.
+Uma previsão constante não impede gráficos descritivos. Figuras não construídas
+têm nome/status/motivo no manifesto e no relatório, sem arquivos vazios.
+
+O relatório começa com números exploratórios calculados; depois apresenta
+Top 10, grupos, rankings, AD, distribuições, situação formal e indefinições.
+A conclusão no terminal informa contagens de cálculos definidos/indefinidos
+(estatísticas e métricas dos conjuntos A e B), figuras e caminhos.
+Snapshots SQLite preservam entradas, referências, modo, K, limiar, poses esperadas
+e hashes. Não executam treinamento, inferência nova, docking ou calibração.
+
+## Identificação dos modelos e Top 10 por RMSE exploratório
+
+As tabelas por modelo e os títulos/eixos das figuras usam rótulos como
+`BR — AAC`, `RF — AAC+AAL` e `SVR — AAC+CKSNAP_k5`, obtidos dos metadados
+persistidos. `algorithm` identifica o algoritmo; `representation` é a composição
+dos atributos; `config` conserva o nome de configuração salvo no experimento ou
+catálogo; `training_config` conserva a configuração do treinamento quando
+disponível. Não se deduzem atributos nem hiperparâmetros do `model_id`.
+
+Os IDs originais são mantidos. Configurações visuais repetidas recebem um
+identificador distintivo; a referência dos modelos no Markdown e no JSON relaciona
+nome legível, algoritmo, atributos, config, ID e hiperparâmetros/parametrização
+persistida. Campos desconhecidos permanecem não informados. Fontes de docking
+com vários modelos mostram as associações, sem escolher uma origem arbitrária.
+O CSV de jobs mantém `matched_model_ids` e acrescenta `matched_model_labels` e
+`matched_model_configs` (lista JSON com algoritmo, atributos, config e ID).
+Essa apresentação também se aplica ao modo strict, sem habilitar exploração.
+
+No modo exploratory são acrescentados automaticamente:
+
+- `figures/top10_exploratory_models_rmse.png`: barras horizontais dos até dez
+  modelos com menores RMSE exploratórios, melhor na primeira linha, valor e
+  `n_exploratory` por barra, rótulos legíveis e advertência de interpretação.
+- `external_validation_top10_models_rmse.csv`: `rank`, `model_id`, `algorithm`,
+  `representation`, `config`, `n_exploratory`, `exploratory_rmse`, `analysis_mode`
+  e `interpretation_level`, na mesma ordem da figura.
+
+A origem é exclusivamente `external_validation_metrics.csv`, com
+`evaluation_set=all` (conjunto A). Entram somente RMSEs finitos e n>0; a ordenação
+é crescente por RMSE, config e model_id. A métrica não é recalculada. Se houver
+menos de dez elegíveis, são usados os disponíveis; sem elegíveis, o CSV mantém
+seu cabeçalho e a ausência da figura é justificada no manifesto/relatório.
+
+O relatório contém uma seção própria com a figura, tabela e links relativos ao
+PNG/CSV. O ranking de **modelos** não substitui
+`external_validation_top10_metrics.csv`, que avalia os **peptídeos** do conjunto B.
+Os modelos podem ter amostras de candidatos diferentes: a ordenação não comprova
+superioridade preditiva geral nem altera a seleção de modelos do treinamento/AG.
 
 ## Fonte alternativa: SQLite
 
@@ -15,7 +151,8 @@ Recupera referências e poses armazenadas, sem reler os arquivos originais. Rép
 ambíguas exigem `docking-select-reference`; protocolos incompletos precisam de uma
 campanha explícita coincidente. Pode validar cobertura parcial: exclusões ficam
 registradas, cobertura por modelo é explícita e ausência total gera mensagem sem
-métricas artificiais. O contrato de comparabilidade abaixo permanece obrigatório.
+métricas artificiais. O contrato de comparabilidade abaixo permanece obrigatório
+para as métricas oficiais; não bloqueia os cálculos exploratórios separados.
 
 As duas fontes usam exatamente as mesmas previsões salvas, métricas e figuras.
 `database_snapshot/` inclui seleção de avaliações, poses, protocolo/fingerprint,
@@ -173,7 +310,7 @@ Esse exemplo é um esquema, não uma declaração pronta de compatibilidade. O s
 confere campos, alvo, objetivo e método/função presentes nos scores; não certifica
 o protocolo experimental. Campos adicionais de receptor, data e versão são preservados.
 
-Sem comprovação, a importação continua: scores, previsões registradas, domínio,
+No modo strict, sem comprovação, a importação continua: scores, previsões registradas, domínio,
 associações e gráficos descritivos são gerados. RMSE, erros, correlações e melhoria
 frente ao treino ficam indefinidos, identificados por `protocol_required`. Isso
 não significa falha de importação. Nenhuma evidência é preenchida automaticamente.
@@ -186,7 +323,7 @@ posteriormente. Estatísticas complementares incluem mínimo/máximo conforme ob
 média, desvio amostral (ddof=1), médias dos melhores 5/10 scores e suas diferenças
 para rank 1; exigem pelo menos 5/10 poses, respectivamente.
 
-As métricas principais incluem apenas pares comparáveis e aceitos no AD, uma vez
+As métricas oficiais incluem apenas pares comparáveis e aceitos no AD, uma vez
 por modelo/sequência, mesmo com várias execuções do AG. Scores brutos rejeitados
 continuam marcados como `rejected_raw_prediction`; fitness penalizado não é previsão.
 
@@ -214,11 +351,13 @@ Cada chamada cria `external_validation_<UTC>_<ID>/`, fora dos artefatos originai
 | --- | --- |
 | `external_validation_peptides.csv` | Um par modelo/sequência: previsão, docking rank 1, domínio, erros, execuções e evidência de associação. |
 | `external_validation_poses.csv` | Poses sem multiplicação por modelo; `matched_model_ids` conserva as correspondências. |
-| `external_validation_metrics.csv` | Todos os modelos, contagens, métricas, status e razões de indefinição. |
+| `external_validation_metrics.csv` | Conjunto A: todos os modelos, métricas oficiais e `exploratory_*` separadas, status e razões. |
+| `external_validation_top10_metrics.csv` | Conjunto B e sua cobertura, com campos formais e exploratórios distintos. |
+| `external_validation_groups.csv` | Somente exploração: médias por modelo, agrupadas por algoritmo/representação. |
 | `external_validation_jobs.csv` | Fontes, poses, peptídeos, intervalo rank 1 e sobreposição com Top 10. |
 | `external_validation.json` | Experimento, parâmetros, protocolo, versões, hashes, avisos, contagens e `import_audit`. |
 | `external_validation_report.md` | Tabelas dos modelos com docking, interpretação, limites e figuras. |
-| `figures/` | Previsão/docking, resíduos, ranks e erro/distância quando comparáveis e suficientes; sem protocolo, gráficos somente de scores rank 1 por fonte (até 20 sequências). |
+| `figures/` | No modo exploratory, diagnósticos numéricos por modelo e agregados, sem exigir comparabilidade; strict conserva as figuras da baseline. |
 
 `n_docked` conta pares associados; `n_in_domain` conta os aceitos no AD; `n` conta
 os elegíveis comparáveis. `validation_status` distingue `no_matching_docking`,

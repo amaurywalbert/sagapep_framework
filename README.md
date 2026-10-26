@@ -1,11 +1,28 @@
-# SAGAPEP v0.6.0 — Thesis Static Baseline
+# SAGAPEP v0.7.0 — Complete Thesis Baseline
 
-A **SAGAPEP v0.6.0 é a baseline estática oficial da tese**. Sua referência de
-reprodução é a tag anotada `v0.6.0`, e não a ponta móvel de `main`. O
+A v0.7.0 consolida o framework completo e estático da tese. Sua publicação estável
+é confirmada pela [release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
+e pelo manifesto de publicação anexado; uma cópia anterior à publicação é candidata.
+A validação externa
+oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo sem
+comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece
+exploração como primeira opção. Métricas oficiais permanecem separadas das
+colunas `exploratory_*`; veja o [contrato dos modos](docs/external_validation.md).
+As figuras e tabelas identificam algoritmo e atributos, mantendo os IDs para
+auditoria. A exploração também gera automaticamente o gráfico e o CSV dos até
+dez menores RMSE exploratórios de modelos do conjunto completo, separados do
+Top 10 de peptídeos por modelo; detalhes no mesmo contrato.
+Esta versão usa `pandas>=2.1,<3.1`; a série 3.1 exige auditoria de compatibilidade
+das rotinas históricas de leitura de sequências antes de ser habilitada.
+
+A **SAGAPEP v0.7.0 — Complete Thesis Baseline** estabelece a referência completa
+para os próximos experimentos da tese, anterior aos mecanismos adaptativos.
+A referência de reprodução é a tag anotada `v0.7.0`. O
 [documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
 evidências e limites. O commit e a data efetiva de publicação são registrados nas
-[notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.6.0)
-e no manifesto anexado; durante a revisão do PR #7 a versão é candidata.
+[notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
+e no manifesto externo à árvore Git. A v0.6.0 permanece como baseline estática
+histórica, recuperável por sua própria tag. Todas as tags publicadas são imutáveis.
 
 O SAGAPEP é um framework científico modular para descoberta computacional de
 peptídeos. Modelos surrogate de regressão estimam uma variável-alvo e orientam um
@@ -27,6 +44,9 @@ flowchart LR
   G --> R[Rankings e Scientific Report]
   R --> V[4. Validação externa]
   H[Retorno HPEPDOCK ou CSV] --> V
+  H --> S[Repositório SQLite e submissões]
+  R --> S
+  S --> V
 ```
 
 Os quatro módulos funcionam separadamente. A CLI, o menu interativo e os adaptadores
@@ -36,7 +56,7 @@ históricos acessam os mesmos componentes. Estão implementados:
 - BR, RF, KNN, SVM/SVR e MLP; CV repetida, teste reservado opcional e ajuste final separado.
 - Persistência de modelos/AD, histórico de treinamento e seleção por RMSE de validação.
 - AG com sementes reproduzíveis, avaliação em lote, domínio e rankings por sequência exata.
-- Importação nativa de retornos HPEPDOCK, métricas condicionadas à comparabilidade,
+- Importação nativa de retornos HPEPDOCK, métricas formais condicionadas à comparabilidade e análise numérica exploratória separada,
   relatórios, figuras e manifestos com hashes.
 - Repositório SQLite incremental, planejamento de submissões e referências
   auditáveis; FASTA geral único e TXT somente para modelos com docking pendente.
@@ -180,13 +200,26 @@ cronológico dos modelos concluídos; `surrogate_cv_summary.csv` é ordenado por
 considera todos os candidatos elegíveis avaliados, não apenas a população final.
 Sequências distintas permanecem distintas mesmo com descritores ou scores iguais.
 
-Sem protocolo de comparabilidade, a validação externa apresenta scores, previsões,
-domínio e gráficos descritivos; erros e correlações ficam indefinidos. O alvo é a
+Sem protocolo de comparabilidade, o modo `strict` apresenta scores, previsões,
+domínio e gráficos descritivos; métricas formais ficam indefinidas. O modo
+`exploratory` acrescenta diferenças, erros e correlações numericamente elegíveis
+em campos próprios, sem comprovar equivalência com o treinamento. O alvo é a
 pose de rank 1 quando sua equivalência com o treinamento está documentada.
 ITScore não é energia livre experimental. Consulte os
 [formatos, métricas e contratos de saída](docs/external_validation.md).
 
 ## Reprodutibilidade e validação
+
+Recupere o código exato da baseline completa:
+
+```powershell
+git clone https://github.com/amaurywalbert/sagapep_framework.git
+cd sagapep_framework
+git checkout v0.7.0
+git rev-parse 'v0.7.0^{}'
+python -m pip install -e .
+python -m sagapep --version
+```
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -197,6 +230,8 @@ Preserve configurações, sementes, fonte dos dados, catálogo e versões das bi
 Hashes verificam integridade, mas não substituem a proveniência experimental.
 Resultados gerados ficam em `results/`, ignorados pelo Git; dados de referência e
 o pacote HPEPDOCK usado na integração são versionados intencionalmente.
+Bases SQLite operacionais, outros pacotes HPEPDOCK e modelos não distribuídos
+precisam ser preservados separadamente para reproduzir experimentos específicos.
 
 O [registro de validação](docs/validation.md) diferencia testes automatizados,
 smoke tests, comparações determinísticas e auditorias de resultados externos.
@@ -207,7 +242,7 @@ as evidências e a identidade atuais estão na [baseline da tese](docs/thesis_ba
 
 | Documento | Finalidade |
 | --- | --- |
-| [Thesis Static Baseline v0.6.0](docs/thesis_baseline.md) | Referência oficial da tese, reprodução e identidade de publicação. |
+| [Complete Thesis Baseline v0.7.0](docs/thesis_baseline.md) | Referência oficial completa da tese, reprodução e identidade de publicação. |
 | [Arquitetura](docs/architecture.md) | Módulos, dependências e contratos de persistência. |
 | [Baseline estática](docs/static_baseline.md) | Protocolo científico atual e limitações. |
 | [Validação externa](docs/external_validation.md) | Docking, comparabilidade, métricas e uso. |
@@ -235,5 +270,7 @@ com esta baseline sem alterar retrospectivamente seus dados ou protocolo.
 HPEPDOCK. A [v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0)
 consolida as interfaces, as correções de engenharia e a documentação, preservando
 as tags anteriores. A v0.6.0 integra o banco de docking, o planejamento e as
-interfaces consolidadas como referência da tese. Consulte o [CHANGELOG.md](CHANGELOG.md) e o
+interfaces consolidadas como referência histórica da tese. A v0.7.0 consolida
+todos esses módulos e a validação exploratória como baseline completa oficial.
+Consulte o [CHANGELOG.md](CHANGELOG.md) e o
 [relatório de consolidação](docs/consolidation.md).

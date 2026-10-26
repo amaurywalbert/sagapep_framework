@@ -2,7 +2,8 @@
 
 Execute `python -m sagapep interactive`. A CLI continua disponível integralmente
 para automação; o menu apresenta escolhas e encaminha às mesmas operações.
-Interface consolidada na **v0.6.0 — Thesis Static Baseline**, descrita em
+Interface consolidada na **v0.7.0 — Complete Thesis Baseline**, preservando os
+fluxos introduzidos na v0.6.0 e incluindo os modos strict/exploratory, descrita em
 [thesis_baseline.md](thesis_baseline.md). Os registros de desenvolvimento abaixo
 conservam versões, contagens e limitações da época, sem representar nova execução.
 
@@ -278,3 +279,22 @@ figuras entre arquivos, SQLite, CLI e menu. Protocolo padrão, exemplo JSON e
 testes de protocolos permanecem iguais ao commit `f0865e6`. Compilação, versão
 0.5.0 e `git diff --check` conferidos. Sem nova execução de docking ou estudo
 experimental.
+
+## Análise externa exploratória — 0.7.0
+
+Os três caminhos do menu 6 apresentam a escolha do modo: **1 — Exploratória
+completa (padrão)** ou **2 — Validação científica confirmada**. Enter escolhe 1;
+0 retorna. A opção 6 → 3 mostra banco, experimento e protocolos antes da escolha;
+um único protocolo cadastrado pode ser reutilizado com Enter sem alterar seus
+campos/evidências. A prévia informa sequências, modelos e pares recuperáveis.
+Parâmetros avançados continuam opcionais (K, limiar explícito e saída).
+
+Exploração calcula diferenças numéricas, rankings e gráficos mesmo sem prova de
+comparabilidade. As colunas oficiais continuam exigindo o contrato científico.
+O terminal informa métricas/estatísticas definidas e indefinidas dos conjuntos
+completo e Top 10, número de figuras e caminhos. Nenhum modo executa novo docking,
+treinamento ou inferência. A CLI mantém **strict** como padrão; scripts que queiram
+explorar precisam informar `--analysis-mode exploratory` explicitamente.
+
+Detalhes: [validação externa](external_validation.md). O comportamento descritivo
+histórico acima corresponde à baseline v0.6.0 ou à escolha strict.

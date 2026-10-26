@@ -81,7 +81,7 @@ def _show_protocols(database, rows, selected, stale=False):
     print('Reutilizar a definição armazenada preserva seus campos; não acrescenta evidência de comparabilidade.')
 
 
-def choose_protocol(database=None, *, optional=False):
+def choose_protocol(database=None, *, optional=False, prefer_single=False):
     effective_database = Path(database) if database is not None else DEFAULT_DATABASE
     while True:
         try:
@@ -94,6 +94,9 @@ def choose_protocol(database=None, *, optional=False):
         selected, stale = read_default(effective_database, rows)
         _show_protocols(effective_database, rows, selected, stale)
         default = None if optional or stale else str(selected['protocol_id']) if selected else 'P'
+        if prefer_single and len(rows) == 1 and not optional and not stale and not selected:
+            default = str(rows[0]['protocol_id'])
+            print(f"Único protocolo cadastrado: ID {default}. Enter o seleciona para esta análise, preservando campos e evidências.")
         if optional:
             print('Nesta validação, Enter ou N mantém a ausência de declaração de protocolo.')
         with help_context('Escolha um ID exibido ou JSON existente. Enter usa o padrão em operações obrigatórias; '

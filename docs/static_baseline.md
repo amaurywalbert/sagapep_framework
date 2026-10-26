@@ -1,7 +1,9 @@
 # SAGAPEP Static Baseline
 
-A **v0.6.0 — Thesis Static Baseline** fixa estes contratos como baseline estática
-oficial da tese. A [referência da tese](thesis_baseline.md) reúne instalação,
+A **v0.7.0 — Complete Thesis Baseline** preserva estes contratos científicos da
+**v0.6.0 — Thesis Static Baseline**, mantida como referência histórica, e consolida
+a infraestrutura operacional e a análise externa exploratória. A
+[referência da tese](thesis_baseline.md) reúne instalação,
 identidade da tag, dados e evidências; este documento detalha a metodologia.
 
 A baseline estática é a referência computacional para comparar futuras estratégias

@@ -41,10 +41,25 @@ def option_args(options):
     return [item for key, value in options.items() if value is not None for item in ('--' + key, value)]
 
 
+def analysis_choice():
+    print('Modo de análise:\n1 — Exploratória completa (padrão)\n2 — Validação científica confirmada')
+    print('Exploratória calcula métricas e gráficos disponíveis; confirmada exige comparabilidade documentada. Nenhum modo executa docking ou treinamento.')
+    while True:
+        value = ask('Escolha (0=voltar)', default='1')
+        if value == '0':
+            raise Back
+        if value in ('1', '2'):
+            return 'exploratory' if value == '1' else 'strict'
+        print('Escolha 1 ou 2.')
+
+
 def validation_preview(v):
     print('Previsões congeladas; nenhum treinamento ou docking será executado.')
     print('Defaults: catálogo irmão do experimento; Poses esperadas: não especificadas; K: 10; limiar não especificado; Diretório de saída: results/external_validations.')
     choice = v.get('protocol')
+    if v.get('analysis_mode', 'exploratory') == 'exploratory':
+        print('EXPLORATORY — diferenças numéricas e rankings serão calculados; não comprovam equivalência de escala ou validade preditiva. As métricas oficiais continuam exigindo comparabilidade documentada.')
+        return
     if not choice or choice.document.get('comparable_to_training') is not True:
         print('O docking será importado e auditado, mas métricas dependentes da comprovação de comparabilidade com o treinamento permanecerão indefinidas.')
 
@@ -53,12 +68,13 @@ def advanced_validation():
     from .interactive import _external_files
     fields = [Field('experiment', 'Experimento', choose_experiment), Field('files', 'Arquivos de docking', _external_files),
         Field('protocol', 'Protocolo de comparabilidade (opcional)', lambda: choose_protocol(optional=True)),
+        Field('analysis_mode', 'Modo de análise', analysis_choice),
         Field('options', 'Parâmetros avançados', external_options)]
     def build(v):
         argv = ['validate-external', '--experiment', v['experiment'], '--files', *v['files']]
         if v['protocol']:
             argv += ['--protocol', v['protocol']]
-        return argv + option_args(v['options'])
+        return argv + ['--analysis-mode', v['analysis_mode']] + option_args(v['options'])
     form('Validação por arquivos — resumo', fields, build, preview=validation_preview)
 
 
@@ -72,20 +88,35 @@ def database_validation():
             from .docking_repository import DockingRepository
             from .external_import import read_csv
             frame = read_csv(v['experiment'] / 'ga_evaluations.csv')
-            sequences = set(frame.peptide)
+            sequences = sorted(set(frame.peptide))
             with DockingRepository(database, readonly=True) as repo, repo.transaction(write=False):
                 protocol = repo.protocol(v['protocol'].document)
                 statuses = [repo.reference(s, protocol)[1] for s in sequences]
+                available = {s for s, state in zip(sequences, statuses) if state == 'AVAILABLE'}
+                pairs = frame.loc[frame.peptide.isin(available)].drop_duplicates(['model_id', 'peptide'])
+                scopes = {}
+                for sequence in available:
+                    evaluation, _ = repo.reference(sequence, protocol)
+                    pose = repo.rows('SELECT data_json FROM docking_poses WHERE evaluation_id=? AND rank=1',
+                                     (evaluation['evaluation_id'],))
+                    scopes[sequence] = json.loads(pose[0]['data_json']).get('model_id', '') if pose else None
+                from pandas import to_numeric
+                import numpy as np
+                scope = pairs.peptide.map(scopes)
+                pairs = pairs.loc[(scope.eq('') | scope.eq(pairs.model_id)) &
+                                  np.isfinite(to_numeric(pairs.predicted_score, errors='coerce'))]
             print(f"Cobertura prévia: {statuses.count('AVAILABLE')}/{len(sequences)} sequências com referência recuperável; {statuses.count('REVIEW_REQUIRED')} exigem revisão.")
+            print(f'Modelos associados: {pairs.model_id.nunique()}; pares modelo/sequência recuperáveis: {len(pairs)} (prévia; a execução audita integridade e escopo).')
             if 'REVIEW_REQUIRED' in statuses:
                 print('Réplicas ambíguas precisam de escolha no menu 7 → 6. Nenhum melhor score é selecionado automaticamente.')
         except (OSError, ValueError, AttributeError, KeyError, sqlite3.Error) as error:
             print(f'Cobertura prévia indisponível: {error}. A CLI verificará o contrato completo.')
     form('Validação pelo SQLite — resumo', [Field('experiment', 'Experimento', choose_experiment),
-        Field('protocol', 'Protocolo', lambda: choose_protocol(database)),
+        Field('protocol', 'Protocolo', lambda: choose_protocol(database, prefer_single=True)),
+        Field('analysis_mode', 'Modo de análise', analysis_choice),
         Field('options', 'Parâmetros avançados', lambda: external_options(database=True))],
         lambda v: ['validate-external', '--experiment', v['experiment'], '--database', database,
-                   '--protocol', v['protocol'], *option_args(v['options'])], preview=preview)
+                   '--protocol', v['protocol'], '--analysis-mode', v['analysis_mode'], *option_args(v['options'])], preview=preview)
 
 
 def quick_validation():
@@ -114,8 +145,10 @@ def quick_validation():
                         break
                     print('Informe um dos números exibidos.')
             form('Validação rápida descritiva', [Field('experiment', 'Experimento associado', once(selected, choose_experiment)),
-                Field('file', 'Arquivo de docking', once(path, lambda: path_choice('Arquivo de docking')))],
-                lambda v: ['validate-external', '--experiment', v['experiment'], '--files', v['file']], preview=validation_preview)
+                Field('file', 'Arquivo de docking', once(path, lambda: path_choice('Arquivo de docking'))),
+                Field('analysis_mode', 'Modo de análise', analysis_choice)],
+                lambda v: ['validate-external', '--experiment', v['experiment'], '--files', v['file'],
+                           '--analysis-mode', v['analysis_mode']], preview=validation_preview)
             return
         except (ValueError, OSError) as error:
             print(f'Validação externa não concluída: {error}')

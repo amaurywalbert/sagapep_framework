@@ -83,17 +83,17 @@ class DiscoveryTests(unittest.TestCase):
 
 class SimpleMenuTests(unittest.TestCase):
     def test_default_requires_only_return_file_and_calls_same_cli(self):
-        with patch("builtins.input", side_effect=terminal_answers(["6", "", f'"{REFERENCE}"', 's', '0', '0'])) as inputs, patch(
+        with patch("builtins.input", side_effect=terminal_answers(["6", "", f'"{REFERENCE}"', '2', 's', '0', '0'])) as inputs, patch(
                 "sagapep.external_discovery.find_experiments", return_value=[Path("identified")]) as discover, patch(
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO):
             main()
-        self.assertEqual(inputs.call_count, 6)
-        execute.assert_called_once_with(["validate-external", "--experiment", "identified", "--files", str(REFERENCE)])
+        self.assertEqual(inputs.call_count, 7)
+        execute.assert_called_once_with(["validate-external", "--experiment", "identified", "--files", str(REFERENCE), '--analysis-mode', 'strict'])
         self.assertEqual(discover.call_args.args[1], Path("results"))
         self.assertEqual(discover.call_args.args[0].peptide.nunique(), 10)
 
     def test_ambiguous_menu_selection_and_cancellation(self):
-        for choice, expected in ((["invalid", "3", "2", 's'], "second"), (["0"], None)):
+        for choice, expected in ((["invalid", "3", "2", '2', 's'], "second"), (["0"], None)):
             with self.subTest(choice=choice), patch("builtins.input", side_effect=terminal_answers(["6", "1", str(REFERENCE), *choice])), patch(
                     "sagapep.external_discovery.find_experiments", return_value=[Path("first"), Path("second")]), patch(
                     "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as printed:
@@ -106,7 +106,7 @@ class SimpleMenuTests(unittest.TestCase):
 
     def test_no_match_or_failed_cli_can_exit_without_silent_success(self):
         for candidates in ([], [Path("identified")]):
-            with self.subTest(candidates=candidates), patch("builtins.input", side_effect=terminal_answers(["6", "1", str(REFERENCE), *(['s','0'] if candidates else ['n'])])), patch(
+            with self.subTest(candidates=candidates), patch("builtins.input", side_effect=terminal_answers(["6", "1", str(REFERENCE), *(['2','s','0'] if candidates else ['n'])])), patch(
                     "sagapep.external_discovery.find_experiments", return_value=candidates), patch(
                     "sagapep.cli.main", side_effect=SystemExit(2)) as execute, patch("sys.stdout", new_callable=StringIO) as printed:
                 main()
