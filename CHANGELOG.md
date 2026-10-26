@@ -4,7 +4,14 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
-### 0.7.0 — candidata MINOR, em revisão (sem tag/release)
+## 0.7.0 — 2026-10-26
+
+**SAGAPEP v0.7.0 — Complete Thesis Baseline**. PR #8 integrado na `main` em
+`b925d3a50b2c10c149372f54c04756aafaf62ec3`; tag anotada e
+[release estável](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
+confirmadas no GitHub, publicação em `2026-10-26T19:04:32Z` (16:04:32 em Brasília).
+Este fechamento documental posterior integra a mesma entrega; preserva a tag no
+commit de integração. Identidade, CI e hashes ficam no manifesto externo da release.
 
 - Consolida os módulos de preparação, descritores, treinamento/CV/catálogo, AG,
   domínio, docking/SQLite, planejamento/submissões, exportações FASTA/TXT,
@@ -17,9 +24,12 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 - Corrige referências documentais à candidata e esclarece no README que métricas
   exploratórias são separadas das métricas formais. Mantém pandas>=2.1,<3.1 e
   exige o ambiente de scikit-learn original dos bundles para sua reutilização.
-- A auditoria de publicação e o CI do commit final são registrados em
-  `docs/validation.md` e no manifesto externo. A entrada será fechada somente
-  após confirmação da integração e da publicação, sem mover a tag.
+- Auditoria final: 212 testes locais (211 aprovados, um ignorado por privilégio
+  de links Windows, zero falhas); CI do head final do PR e do merge com 212
+  aprovados por sistema, Linux/Windows Python 3.11, zero falhas/ignorados.
+  Instalação, versão/ajuda/menu, 85 links e diff conferidos. Os 3.258 arquivos
+  preexistentes auditados mantêm SHA-256; 14 módulos científicos e a AST das
+  métricas formais permanecem idênticos à v0.6.0. Detalhes em `docs/validation.md`.
 
 - Acrescenta `figures/top10_exploratory_models_rmse.png` e o CSV auditável
   `external_validation_top10_models_rmse.csv`: até dez modelos com menor RMSE
@@ -29,7 +39,7 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
   strict, com identificador distintivo para configurações repetidas. Preserva
   model_id/config, registra hiperparâmetros persistidos e associações por fonte.
   Desenvolvimento e auditorias anteriores ocorreram na candidata 0.7.0 do PR #8.
-- Validação da apresentação: 212 testes (211 aprovados e um ignorado localmente
+- Auditoria histórica da apresentação em 23/10/2026: 212 testes (211 aprovados e um ignorado localmente
   por privilégio de links Windows), ranking real de dez modelos entre 50,
   igualdade exata das colunas anteriores em seis CSVs e 582 arquivos protegidos
   com hashes idênticos. Nenhum cálculo científico, treinamento ou docking novo.

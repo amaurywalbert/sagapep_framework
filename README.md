@@ -1,8 +1,9 @@
 # SAGAPEP v0.7.0 — Complete Thesis Baseline
 
-A v0.7.0 consolida o framework completo e estático da tese. Sua publicação estável
-é confirmada pela [release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
-e pelo manifesto de publicação anexado; uma cópia anterior à publicação é candidata.
+A v0.7.0 é a versão estável principal e consolida o framework completo e estático
+da tese. A [release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
+foi publicada em 26/10/2026, com tag anotada no commit
+`b925d3a50b2c10c149372f54c04756aafaf62ec3`; o manifesto anexo registra a auditoria.
 A validação externa
 oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo sem
 comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece

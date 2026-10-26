@@ -18,13 +18,15 @@ busca; importar docking não ajusta modelos nem retroalimenta o treinamento.
 | Tag anotada | `v0.7.0` |
 | Integração | [PR #8](https://github.com/amaurywalbert/sagapep_framework/pull/8), `codex/external-validation-complete` → `main` |
 | Candidato auditado inicial | `650e9deb6a780083c36639b9d1e6bb3579b3f1e7`, confirmado no GitHub em 26/10/2026; não substitui a identidade final da tag |
-| Commit exato publicado | `git rev-parse 'v0.7.0^{}'`; hash literal no manifesto anexado à release após confirmação no GitHub |
-| Publicação efetiva | `published_at` nas [notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0), copiado no manifesto após publicação |
+| Commit exato publicado | `b925d3a50b2c10c149372f54c04756aafaf62ec3`; confirme com `git rev-parse 'v0.7.0^{}'` |
+| Publicação efetiva | `2026-10-26T19:04:32Z` (26/10/2026, 16:04:32 em Brasília), verificada no `published_at` da [release estável](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0) |
+| CI do PR final | [40380538991](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40380538991), head `4086bb7`: 212 aprovados por sistema, Linux/Windows Python 3.11 |
+| CI da integração | [40382756573](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40382756573), commit `b925d3a`: 212 aprovados por sistema, zero falhas/ignorados |
 | Ambiente e evidências | Manifesto da release, [registro de validação](validation.md) e seções abaixo |
 
-Uma cópia da branch antes da existência da tag/release é uma candidata, não uma
-publicação confirmada. O commit e a data efetivos ficam nas notas e no manifesto
-externo à árvore Git, evitando alterar a própria tag para inserir seu hash.
+Tag anotada e release estável foram confirmadas no GitHub. O hash e a data acima
+foram registrados em `main` após a publicação; a tag não foi modificada.
+As notas e o manifesto externo à árvore Git registram a identidade e as evidências.
 Comparações futuras devem recuperar essa tag, em vez da ponta móvel de `main`.
 
 As versões `v0.3.0`, `v0.4.0`, `v0.5.0` e `v0.6.0` permanecem preservadas. A v0.5.0 aponta
@@ -170,7 +172,10 @@ um estudo próprio e não foi repetida para publicar esta consolidação.
 
 ## Evidências de validação e alcance
 
-A candidata de 23/10/2026 executou 212 testes (211 aprovados e um ignorado
+Esta publicação executou 212 testes locais: 211 aprovados, um ignorado por
+privilégio Windows de links simbólicos, zero falhas, em 115,727 s. O CI do head
+final do PR e do commit integrado aprovou 212 em cada sistema, sem ignorados.
+A candidata de 23/10/2026 também executou 212 testes (211 aprovados e um ignorado
 localmente); o CI daquele commit aprovou 212 em cada sistema. A auditoria final
 de publicação, seus smoke tests e o CI do novo commit são discriminados no
 [registro de validação](validation.md) e no manifesto da release. As contagens

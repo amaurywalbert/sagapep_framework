@@ -49,7 +49,9 @@ testes, dados, modelos ou parâmetros em relação à candidata auditada.
 | Estrutura e distribuição | src/tests/docs/data/scripts presentes; results/storage ignorados, assim como caches, logs, SQLite/sidecars/backups. Nenhum desses artefatos operacionais está rastreado. Fixtures e dados versionados preservados. |
 | Documentação | 85 links relativos válidos antes da inclusão desta referência; verificação final registrada no manifesto. README distingue exploração de métricas formais; documento da tese identifica v0.7.0 e preserva a v0.6.0 histórica. |
 | CI da candidata inicial, histórico | Run [40035317059](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40035317059), head `650e9de`: 212 testes aprovados em cada sistema. Não substitui o CI do novo commit documental. |
-| CI final e identidade de publicação | URLs, hashes, resultados de Linux/Windows Python 3.11, commit integrado, tag anotada e `published_at` confirmados no manifesto externo da [release v0.7.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0). Sem declaração antecipada de publicação. |
+| CI do head final do PR | [40380538991](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40380538991), `4086bb7c147bd5dbd8e30e314520d6cb0650a3b0`: 212 aprovados em Linux e 212 em Windows/Python 3.11, sem falhas/ignorados; instalação, help, versão e diff aprovados. |
+| CI do merge | [40382756573](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40382756573), `b925d3a50b2c10c149372f54c04756aafaf62ec3`: 212 aprovados por sistema, Linux/Windows Python 3.11; zero falhas/ignorados. |
+| Publicação confirmada | [Release estável v0.7.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0), `published_at=2026-10-26T19:04:32Z` (16:04:32 Brasília). Tag anotada no commit integrado `b925d3a50b2c10c149372f54c04756aafaf62ec3`; manifesto externo confirma identidade, CI e hashes. |
 
 Evidências locais em `results/release_v070_audit_20261026/`: `full-tests.log`,
 `install-authorized.log`, `environment.json`, `scientific-contracts.json`,
@@ -59,7 +61,7 @@ evidências são anexados à release, sem bancos, modelos ou resultados volumoso
 A falha inicial de instalação foi acesso bloqueado ao PyPI; a instalação foi
 repetida com rede autorizada. TMP/TEMP ficaram na pasta nova da auditoria.
 
-O fechamento do changelog e o registro literal da publicação ocorrem em `main`
+O fechamento do changelog e o registro literal da publicação foram feitos em `main`
 após a confirmação no GitHub, na mesma entrega de consolidação. A tag permanece
 no commit integrado e não é movida para incorporar esse registro posterior.
 Os hashes desses commits e a igualdade do código ficam no manifesto.
