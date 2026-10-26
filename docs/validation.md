@@ -24,9 +24,58 @@ do sistema. Na auditoria v0.6.0, `TMP` e `TEMP` apontaram para `results/test-tmp
 dentro do workspace, preservando checkpoints e asserções. Um teste de links foi
 ignorado por falta de privilégio; ele não é contado como aprovado.
 
+## Consolidação de publicação v0.7.0 — Complete Thesis Baseline (26/10/2026)
+
+O [PR #8](https://github.com/amaurywalbert/sagapep_framework/pull/8) consolida a
+branch `codex/external-validation-complete` em `main`. O estado inicial foi
+reconfirmado no GitHub: base `84f0a9abcec6e62d54ef1fb8ca905443eb35d784`, candidata
+`650e9deb6a780083c36639b9d1e6bb3579b3f1e7`, três commits, sem conflitos ou revisões
+obrigatórias pendentes. Tag/release v0.7.0 ausentes; v0.3.0–v0.6.0 preservadas.
+
+Esta estabilização modifica somente README, CHANGELOG e os sete documentos
+architecture, static_baseline, thesis_baseline, external_validation,
+docking_repository, interactive e validation. Não modifica código, dependências,
+testes, dados, modelos ou parâmetros em relação à candidata auditada.
+
+| Verificação desta publicação | Resultado e alcance |
+| --- | --- |
+| Instalação editável | `python -m pip install -e .` concluído na .venv existente, sem atualizar bibliotecas científicas. Build isolado obtém setuptools>=68; o setuptools instalado no ambiente de execução é 65.5.0. |
+| Suíte completa local | 212 testes em 115,727 s: 211 aprovados, um ignorado por WinError 1314 (links simbólicos), zero falhas. Nenhum teste desativado. |
+| Ambiente local | Windows/Python 3.11.9; NumPy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1, SciPy 1.17.1, matplotlib 3.11.2, joblib 1.6.0, tabulate 0.10.0. |
+| Versão e smoke tests | Pacote instalado, CLI e metadados em 0.7.0; `--help`, `validate-external --help` e subprocesso real `interactive` com entrada `0` concluídos. |
+| Contratos científicos | 14 módulos byte a byte idênticos à v0.6.0: dados, descritores, configuração, surrogates, treinamento, catálogo, AG, domínio, otimização, experimento, SQLite/esquema/serviços e importador. AST de `predictive_metrics` idêntica. |
+| Comparações determinísticas | A suíte exige previsões persistidas e trajetórias com seeds preservadas, oito matrizes históricas, CSVs/figuras exatos entre arquivos/SQLite/menu/CLI e métricas formais iguais entre strict/exploratory com protocolo sintético. Não foi executado novo treinamento comparativo por `compare_static_baseline.py`. |
+| Preservação de artefatos | 3.258 arquivos preexistentes em data, examples, storage, results e tests/fixtures, total de 2.823.805.163 bytes: SHA-256 idênticos e nenhum ausente ao final dos testes. Inclui bancos, bundles e resultados históricos. |
+| Estrutura e distribuição | src/tests/docs/data/scripts presentes; results/storage ignorados, assim como caches, logs, SQLite/sidecars/backups. Nenhum desses artefatos operacionais está rastreado. Fixtures e dados versionados preservados. |
+| Documentação | 85 links relativos válidos antes da inclusão desta referência; verificação final registrada no manifesto. README distingue exploração de métricas formais; documento da tese identifica v0.7.0 e preserva a v0.6.0 histórica. |
+| CI da candidata inicial, histórico | Run [40035317059](https://github.com/amaurywalbert/sagapep_framework/actions/runs/40035317059), head `650e9de`: 212 testes aprovados em cada sistema. Não substitui o CI do novo commit documental. |
+| CI final e identidade de publicação | URLs, hashes, resultados de Linux/Windows Python 3.11, commit integrado, tag anotada e `published_at` confirmados no manifesto externo da [release v0.7.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0). Sem declaração antecipada de publicação. |
+
+Evidências locais em `results/release_v070_audit_20261026/`: `full-tests.log`,
+`install-authorized.log`, `environment.json`, `scientific-contracts.json`,
+`protected-before.json`, `preservation-check.json`, `documentation-check.json`,
+ajuda da CLI e `interactive-smoke.txt`. O manifesto e um pacote compacto de
+evidências são anexados à release, sem bancos, modelos ou resultados volumosos.
+A falha inicial de instalação foi acesso bloqueado ao PyPI; a instalação foi
+repetida com rede autorizada. TMP/TEMP ficaram na pasta nova da auditoria.
+
+O fechamento do changelog e o registro literal da publicação ocorrem em `main`
+após a confirmação no GitHub, na mesma entrega de consolidação. A tag permanece
+no commit integrado e não é movida para incorporar esse registro posterior.
+Os hashes desses commits e a igualdade do código ficam no manifesto.
+
+Não houve novo treinamento científico, docking, pipeline quick/alternative,
+calibração ou alteração adaptativa. Ajustes reduzidos e dados sintéticos internos
+à suíte validam software; não reproduzem a grade experimental integral. As
+comparações reais e suas contagens de 23/10 abaixo continuam evidências históricas.
+Nenhum resultado exploratório comprova comparabilidade, afinidade ou atividade
+biológica. Modelos persistidos exigem a versão de scikit-learn do treinamento;
+a auditoria real anterior usou 1.8.0, distinta da suíte local 1.9.1.
+
 ## Auditoria de publicação v0.6.0 — Thesis Static Baseline
 
-Referência formal: [thesis_baseline.md](thesis_baseline.md). Auditoria local de
+Referência histórica: tag `v0.6.0` e seu documento `docs/thesis_baseline.md`.
+A referência completa atual está em [thesis_baseline.md](thesis_baseline.md). Auditoria local de
 21/10/2026, Windows/Python 3.11.9. Saídas novas em
 `results/thesis_v060_audit_20261021/`, sem substituir resultados anteriores.
 
@@ -131,8 +180,9 @@ de docking, síntese ou atividade biológica. As limitações de homologia, sele
 AD e amostragem externa permanecem descritas na [baseline estática](static_baseline.md).
 ## Candidata 0.7.0 — exploração externa (23/10/2026)
 
-Em revisão, sem merge/tag/release. A v0.6.0 continua sendo a baseline oficial da
-tese. O diagnóstico confirmou que `comparable` bloqueava simultaneamente erros,
+Registro histórico da candidata em 23/10/2026, então sem merge/tag/release;
+a baseline oficial naquele momento era a v0.6.0. O diagnóstico confirmou que
+`comparable` bloqueava simultaneamente erros,
 métricas e figuras. A extensão separa os cálculos em colunas `exploratory_*`,
 preservando o contrato formal e o padrão strict da CLI; o menu oferece exploração.
 

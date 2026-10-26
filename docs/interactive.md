@@ -2,7 +2,8 @@
 
 Execute `python -m sagapep interactive`. A CLI continua disponível integralmente
 para automação; o menu apresenta escolhas e encaminha às mesmas operações.
-Interface consolidada na **v0.6.0 — Thesis Static Baseline**, descrita em
+Interface consolidada na **v0.7.0 — Complete Thesis Baseline**, preservando os
+fluxos introduzidos na v0.6.0 e incluindo os modos strict/exploratory, descrita em
 [thesis_baseline.md](thesis_baseline.md). Os registros de desenvolvimento abaixo
 conservam versões, contagens e limitações da época, sem representar nova execução.
 
@@ -279,7 +280,7 @@ testes de protocolos permanecem iguais ao commit `f0865e6`. Compilação, versã
 0.5.0 e `git diff --check` conferidos. Sem nova execução de docking ou estudo
 experimental.
 
-## Análise externa exploratória — candidata 0.7.0
+## Análise externa exploratória — 0.7.0
 
 Os três caminhos do menu 6 apresentam a escolha do modo: **1 — Exploratória
 completa (padrão)** ou **2 — Validação científica confirmada**. Enter escolhe 1;

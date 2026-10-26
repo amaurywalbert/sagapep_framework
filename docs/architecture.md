@@ -1,7 +1,8 @@
 # Arquitetura do SAGAPEP
 
-Contrato arquitetural da **SAGAPEP v0.6.0 — Thesis Static Baseline**, referência
-oficial da tese. Identidade de publicação, reprodução e limites em
+Contrato arquitetural da **SAGAPEP v0.7.0 — Complete Thesis Baseline**, referência
+completa da tese. A v0.6.0 permanece como baseline histórica.
+Identidade de publicação, reprodução e limites em
 [thesis_baseline.md](thesis_baseline.md). Os quatro módulos científicos permanecem
 estáticos; o repositório de docking é um serviço transversal, sem retreinamento.
 
@@ -178,7 +179,7 @@ Não foram criadas interfaces especulativas para pesquisa adaptativa. Extensões
 futuras podem consumir `PreparedDataset`, `ModelBundle` e os artefatos auditados,
 preservando a baseline e adicionando versões/protocolos explicitamente distintos.
 
-## Extensão de análise externa — candidata 0.7.0
+## Análise externa consolidada — 0.7.0
 
 `external_analysis.py` calcula campos exploratórios adicionais sobre as previsões
 e referências já associadas por `external_validation.py`. Não carrega, ajusta ou

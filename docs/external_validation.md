@@ -1,6 +1,7 @@
 # Validação externa de modelos surrogate estáticos
 
-Extensão candidata **0.7.0** ao contrato da **v0.6.0 — Thesis Static Baseline**.
+Módulo consolidado na **v0.7.0 — Complete Thesis Baseline**, preservando o contrato
+formal da **v0.6.0 — Thesis Static Baseline**, referência histórica.
 A referência oficial da tese e as
 evidências executadas estão em [thesis_baseline.md](thesis_baseline.md). Novos
 retornos de docking atualizam os dados operacionais; não ajustam os modelos ou AD.
