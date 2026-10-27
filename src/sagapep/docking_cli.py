@@ -20,6 +20,10 @@ def add_commands(commands):
         ('export', 'Exportar todas as tabelas com manifesto de hashes.')):
         command = commands.add_parser('docking-' + name, help=help_text)
         command.add_argument('--database', type=Path, default=DEFAULT_DATABASE)
+        if name == 'init':
+            command.add_argument('--backup-dir', type=Path, help='Obrigatório para migrar banco existente; backup antes da transação.')
+        if name in ('import', 'submit'):
+            command.add_argument('--min-residues', type=int, choices=(1, 2), default=2)
         if name in ('import', 'plan', 'submit'):
             command.add_argument('--protocol', required=True, type=Path)
         if name == 'import':
@@ -79,13 +83,13 @@ def execute(args):
         from .docking_inputs import expand_docking_inputs
         files = expand_docking_inputs(args.files)
     readonly = command in ('info', 'backup', 'export')
-    with DockingRepository(args.database, readonly=readonly) as repo:
+    with DockingRepository(args.database, readonly=readonly, migration_backup=getattr(args, 'backup_dir', None)) as repo:
         if command == 'init':
             result = repo.integrity()
         elif command == 'import':
             result = []
             for path in files:
-                item = repo.import_file(path, args.protocol, mapping_path=args.mapping, expected_poses=args.expected_poses)
+                item = repo.import_file(path, args.protocol, mapping_path=args.mapping, expected_poses=args.expected_poses, min_residues=args.min_residues)
                 result.append({'file': str(path), **item})
                 print(json.dumps(result[-1], ensure_ascii=False))
             return
@@ -102,7 +106,7 @@ def execute(args):
             chosen = set(peptides or [])
             ids = repo.register_submissions(peptides, args.protocol, status=args.status,
                 external_job_id=args.external_job_id, reason=args.reason,
-                origins=[o for o in origins if o['peptide'] in chosen])
+                origins=[o for o in origins if o['peptide'] in chosen], min_residues=args.min_residues)
             result = {'submission_ids': ids}
         elif command == 'status':
             repo.update_submission(args.submission_id, args.status, args.reason, external_job_id=args.external_job_id)

@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.7.1")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.0")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -36,6 +36,8 @@ def main(argv: list[str] | None = None) -> None:
     common.add_argument("--objective", choices=("minimize", "maximize"))
     common.add_argument("--invalid-policy", choices=("drop", "error"))
     common.add_argument("--conflict-policy", choices=("drop", "error"))
+    common.add_argument('--allow-singletons', action='store_true', default=None,
+                        help='Aceitar sequências unitárias; requer representações AAC.')
     common.add_argument("--seed", type=int)
     common.add_argument("--prepared", type=Path, help="Pasta dataset produzida por prepare.")
     common.add_argument("--catalog", type=Path, help="Padrão: OUTPUT/models.")
@@ -75,12 +77,18 @@ def main(argv: list[str] | None = None) -> None:
                           help="Strict preserva a baseline; exploratory calcula diferenças numéricas sem certificar comparabilidade.")
     from .docking_cli import add_commands
     add_commands(commands)
+    from .dataset_cli import add_commands as add_dataset_commands
+    add_dataset_commands(commands)
     args = parser.parse_args(argv or ["pipeline"])
     if args.module == "interactive":
         from .interactive import main as interactive_main
         interactive_main()
         return
     try:
+        if args.module.startswith('dataset-'):
+            from .dataset_cli import execute
+            execute(args)
+            return
         if args.module.startswith("docking-"):
             from .docking_cli import execute
             execute(args)
@@ -98,7 +106,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()
         root = args.output or Path(config.output)
-        data_updates = {field: getattr(args, field) for field in ("dataset_id", "sequence_column", "target_column", "objective", "invalid_policy", "conflict_policy") if getattr(args, field) is not None}
+        data_updates = {field: getattr(args, field) for field in ("dataset_id", "sequence_column", "target_column", "objective", "invalid_policy", "conflict_policy", "allow_singletons") if getattr(args, field) is not None}
         if args.data:
             data_updates["path"] = str(args.data)
             if args.dataset_id is None:

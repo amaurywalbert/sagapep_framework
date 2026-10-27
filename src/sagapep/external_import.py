@@ -20,7 +20,7 @@ def read_csv(path) -> pd.DataFrame:
     return pd.read_csv(path, keep_default_na=False, float_precision="round_trip")
 
 
-def _hpepdock_scores(text: str) -> pd.DataFrame | None:
+def _hpepdock_scores(text: str, *, min_residues=2) -> pd.DataFrame | None:
     """Parse explicit native identities; None delegates to the legacy parser."""
     lines = [(number, line.split()) for number, line in enumerate(text.splitlines(), 1) if line.strip()]
     if not lines:
@@ -40,7 +40,7 @@ def _hpepdock_scores(text: str) -> pd.DataFrame | None:
             raise ValueError(f"HPEPDOCK linha {number}: identificador/rank deve ser inteiro positivo.")
         if not 1 <= int(rank) <= 100:
             raise ValueError(f"HPEPDOCK linha {number}: rank fora de 1–100.")
-        if len(sequence) < 2 or set(sequence) - set(AMINO_ACIDS):
+        if len(sequence) < min_residues or set(sequence) - set(AMINO_ACIDS):
             raise ValueError(f"HPEPDOCK linha {number}: sequência não canônica.")
         if not re.fullmatch(NUMBER, score) or not np.isfinite(float(score)):
             raise ValueError(f"HPEPDOCK linha {number}: score inválido ou não finito.")
@@ -65,7 +65,7 @@ def _hpepdock_scores(text: str) -> pd.DataFrame | None:
     return frame
 
 
-def _archive_frames(path: Path, consume, audit, warnings):
+def _archive_frames(path: Path, consume, audit, warnings, *, min_residues=2):
     """Choose native score tables before considering structural files."""
     try:
         with tarfile.open(path, "r:gz") as archive:
@@ -97,7 +97,7 @@ def _archive_frames(path: Path, consume, audit, warnings):
                 with archive.extractfile(member) as stream:
                     content = stream.read().decode("utf-8-sig")
                 try:
-                    frame = _hpepdock_scores(content)
+                    frame = _hpepdock_scores(content, min_residues=min_residues)
                 except ValueError as error:
                     raise ValueError(f"{member.name}: {error}") from error
                 if frame is None:
@@ -175,7 +175,9 @@ def _raw_scores(text: str, suffix: str, mapping: dict) -> pd.DataFrame:
     raise ValueError("Formato de docking não suportado.")
 
 
-def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs=False) -> tuple[pd.DataFrame, list[str]]:
+def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs=False, min_residues=2) -> tuple[pd.DataFrame, list[str]]:
+    if type(min_residues) is not int or min_residues not in (1, 2):
+        raise ValueError('min_residues deve ser 1 ou 2.')
     mapping = read_csv(mapping_path) if mapping_path else pd.DataFrame()
     if mapping_path and ("peptide" not in mapping or not ({"source", "peptide_id"} & set(mapping))):
         raise ValueError("Mapeamento exige peptide e source ou peptide_id.")
@@ -193,7 +195,7 @@ def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs
 
     def consume(content, suffix, source, *, native=None, job_id=""):
         if native is None and suffix == ".out":
-            native = _hpepdock_scores(content)
+            native = _hpepdock_scores(content, min_residues=min_residues)
         if native is not None:
             frame = native.copy()
             frame["job_id"] = job_id
@@ -252,7 +254,7 @@ def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs
         if not path.is_file():
             raise FileNotFoundError(path)
         if re.search(r"\.tar(?:\(\d+\))?\.gz$", path.name, re.I):
-            _archive_frames(path, consume, audit, warnings)
+            _archive_frames(path, consume, audit, warnings, min_residues=min_residues)
         else:
             if path.stat().st_size > MAX_MEMBER_BYTES:
                 raise ValueError("Arquivo excede o limite de leitura segura.")
@@ -262,7 +264,7 @@ def import_poses(paths, *, mapping_path=None, expected_poses=None, separate_jobs
     poses = pd.concat(frames, ignore_index=True).fillna("")
     if not {"peptide", "rank", "docking_score"} <= set(poses):
         raise ValueError("Poses exigem peptide, rank e docking_score.")
-    if any(not isinstance(s, str) or len(s) < 2 or set(s) - set(AMINO_ACIDS) for s in poses.peptide):
+    if any(not isinstance(s, str) or len(s) < min_residues or set(s) - set(AMINO_ACIDS) for s in poses.peptide):
         raise ValueError("Sequências devem corresponder exatamente ao alfabeto canônico em maiúsculas.")
     for column in ("rank", "docking_score"):
         poses[column] = pd.to_numeric(poses[column], errors="coerce")

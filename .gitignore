@@ -140,6 +140,11 @@ venv.bak/
 # São reproduzíveis a partir da base versionada em data/.
 results/
 
+# Dataset Builder operational artifacts; historical tracked CSVs remain intact.
+data/pending/
+data/datasets/
+data/manifests/
+
 # Persistent operational docking data and SQLite sidecars/backups.
 storage/
 *.sqlite

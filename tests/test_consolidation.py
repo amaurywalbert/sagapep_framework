@@ -46,6 +46,8 @@ class DataIdentityTests(unittest.TestCase):
             data = prepare_data(config, Path(tmp), ())
             identity = dict(source_sha256=file_digest(Path(config.path)), config=asdict(config),
                             extractor_signature=extractor_signature(), cleaning_version=1)
+            # New opt-in is absent from pre-0.8 fingerprints when disabled.
+            identity['config'].pop('allow_singletons')
             self.assertEqual(data.fingerprint, digest(identity))
             self.assertEqual(len(data.frame), 295)
 
@@ -102,7 +104,7 @@ class InterfaceValidationTests(unittest.TestCase):
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
             menu_main()
         self.assertEqual(execute.call_args.args[0][2], path)
-        self.assertIn("Escolha um módulo de 1 a 7", output.getvalue())
+        self.assertIn("Escolha um módulo de 1 a 8", output.getvalue())
 
     def test_nonobject_configuration_has_actionable_error_instead_of_traceback(self):
         with TemporaryDirectory() as tmp:

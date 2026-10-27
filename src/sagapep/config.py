@@ -50,8 +50,11 @@ class DataConfig:
     objective: str = "minimize"
     invalid_policy: str = "drop"
     conflict_policy: str = "error"
+    allow_singletons: bool = False
 
     def __post_init__(self):
+        if type(self.allow_singletons) is not bool:
+            raise ValueError('allow_singletons deve ser booleano.')
         if self.objective not in {"minimize", "maximize"}:
             raise ValueError("objective deve ser minimize ou maximize.")
         if self.invalid_policy not in {"drop", "error"} or self.conflict_policy not in {"drop", "error"}:

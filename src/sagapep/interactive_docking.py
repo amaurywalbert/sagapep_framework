@@ -249,7 +249,11 @@ def initialize(database):
     else:
         print(f'Banco ainda não existe: {database}')
     if confirm('Executar docking-init para criar/migrar o esquema neste caminho'):
-        run_cli(['docking-init', '--database', database])
+        argv = ['docking-init', '--database', database]
+        if Path(database).is_file():
+            backup = path_choice('Raiz do backup obrigatório antes da migração', kind='output', default='results/docking_backups')
+            argv += ['--backup-dir', backup]
+        run_cli(argv)
 
 
 BANK_HELP = {
