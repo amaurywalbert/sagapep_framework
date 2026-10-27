@@ -1,46 +1,56 @@
 # Plano técnico — candidata 0.8.0
 
-Base: `main`/`origin/main` em `365686c16e528a5c5f872703b0298f9929abf41a`.
-Baseline imutável: `v0.7.0` em `b925d3a50b2c10c149372f54c04756aafaf62ec3`.
-Branch: `feature/dataset-generation`. A branch documental 0.7.1 permanece separada.
+Auditoria inicial (26/10/2026), anterior à implementação: HEAD
+c055e1675fbdb13dfab4cc36398ac8c6424cace8, versão 0.7.1; main remota
+365686c16e528a5c5f872703b0298f9929abf41a. Branch codex/dataset-builder-lhs,
+preservando os dois commits locais posteriores. Baseline imutável v0.7.0.
 
-## Componentes
+## Auditoria dos consumidores
 
-- `dataset_sampling.py`: configuração validada, cotas, random e LHS únicos.
-- `dataset_physchem.py`: propriedades aproximadas e seleção max-min compartilhada.
-- `dataset_esm2.py`: inferência CPU opcional, pesos explícitos e cache verificável.
-- `dataset_manifest.py`, `dataset_generation.py`: staging, hashes e exportações.
-- `dataset_docking.py`: reconciliação incremental, revisão e publicação sem SQLite.
-- `dataset_catalog.py`: auditoria central e descoberta somente leitura.
-- `dataset_cli.py`, `interactive_datasets.py`: adaptadores para os mesmos serviços.
+- data.py/DataConfig: limpeza, leitura literal NA/NAN, fingerprint; mínimo dois.
+- descriptors.py: AAC suporta monômeros; pares exigem dois. Hash do arquivo
+  governa caches/modelos: mantê-lo intacto, delimitar incompatibilidade de pares.
+- training.py, workflow.py, optimization.py, registry.py: recebem PreparedDataset,
+  compartilham features e selecionam modelos pelo fingerprint. Sem modificar AG,
+  estimadores, parâmetros científicos, domínio ou catálogo histórico.
+- external_import.py: parser único de CSV/nativo/pacotes; extensão opt-in de
+  comprimento mínimo preserva padrão dois, identidades exatas, ranks e auditoria.
+- docking_repository.py/docking_schema.py: reutilizar import_file, reference,
+  selected_poses, select_reference, protocolos/campanhas e históricos. Migração v2
+  incremental de peptides sem editar v1; exigir backup consistente antes da
+  migração de bancos existentes e testar IDs/relações com banco populado.
+- docking_services.py/docking_cli.py: preservar Top 10 e comandos; planejamento
+  independente por sequências no builder, sem registrar envios fictícios.
+- cli.py, interactive.py, interactive_workflows.py, interactive_context.py:
+  acrescentar comandos/menu 8 e mostrar CSVs válidos, preservando formulários 1–7.
+- Testes existentes cobrem preparação, persistência, baseline, docking e UX.
+  compare_static_baseline.py permite comparar árvores no mesmo ambiente.
 
-## Contratos e adaptações
+## Componentes previstos
 
-CSV final: exatamente `peptide_fasta_sequence,best_docking_score`, canônico,
-único, scores reais finitos, ordem comprimento/lexicográfica. Geração não rotula.
-Manifesto versionado registra configuração, proveniência, avaliações e escolhas.
-Publicação completa exige cobertura integral e ausência de revisão pendente;
-subconjuntos recebem outro identificador e relatório de exclusões.
-
-`DataConfig` ganha política opcional de monômeros; sua ausência conserva o JSON
-usado no fingerprint histórico. Preparação verifica AAC antes de extrair qualquer
-representação incompatível. Não se alteram descritores, registry, surrogates,
-equações, operadores/limites do AG ou esquema SQLite. O parser externo recebe
-parâmetro opcional de comprimento mínimo, conservando o default dois.
-CLI/menu acrescentam rotas de datasets e seleção explícita de CSV auditado.
+1. dataset_sampling.py: cotas/capacidade, Random uniforme sem reposição,
+   LHS força 1, scramble=True, optimization=None, floor(20*u). Colisões LHS:
+   rejeitar/regenerar bloco completo, tentativas limitadas e registradas.
+2. dataset_builder.py: geração exclusiva, CSV/FASTA/TXT, manifesto/hashes,
+   relatório; descoberta somente em data/ e data/datasets/ com auditoria.
+3. dataset_finalize.py: identidade/protocolo/campanha, importação incremental
+   pelos serviços existentes, fontes preservadas, snapshot e finalização completa.
+4. dataset_cli.py/interactive_datasets.py: gerar/listar/status/exportar,
+   planejar/importar/finalizar, confirmação e correção por campos no menu.
+5. DataConfig: opt-in de monômeros omitido do fingerprint quando desativado;
+   erro prévio para pares. Manifestos READY vinculam protocolo às novas identidades.
 
 ## Riscos e validação
 
-Riscos: colisões após discretização, saturação combinatória, `NA` no pandas,
-monômeros descartados pela limpeza histórica, mistura de protocolos/réplicas,
-download implícito e invalidação de caches/modelos. Mitigações: validação antes
-de arquivos, cotas com capacidade, literal CSV, política condicional versionada,
-hashes/seleção justificada, dependências tardias e pesos locais por padrão.
-Testes unitários, integração CLI/menu e ciclo completo, embeddings simulados,
-regressão integral, fingerprints históricos e hashes dos arquivos científicos.
-CI Linux/Windows Python 3.11 sem instalar PyTorch.
+Validar antes de escrever, IDs seguros, escrita exclusiva, hashes/cobertura
+integral. LHS denso pode esgotar tentativas mesmo viável: erro sem publicar arquivos,
+sem reposição Random. Testar cotas, discretização, sementes, unicidade, inviabilidade,
+monômeros, literais, adulteração, estados, referências/réplicas/protocolos,
+importação incremental/idempotente, migração populada e interfaces. Executar suíte
+completa, ajuda/versão, smoke treino/AG e comparação determinística v0.7.0,
+git diff --check; CI Windows/Linux Python 3.11.
 
-A referência bibliográfica foi localizada, mas o texto integral CEC 2026 não foi
-disponibilizado na tarefa nem localizado na consulta inicial. O método e as cotas
-seguem a especificação transcrita pelo solicitante; nenhuma identidade de
-sequências ou reprodução numérica do artigo será alegada.
+Escopo somente Random/LHS. Sem ESM-2, propriedades físico-químicas, dependências
+novas, docking automático ou novos surrogates. Preservar dados, modelos e tags.
+article-296 reproduz o procedimento metodológico informado, sem afirmar identidade
+de sequências dos autores ou superioridade entre métodos.

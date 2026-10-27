@@ -4,6 +4,28 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.8.0 candidata — construção e gerenciamento de datasets
+
+- Acrescenta Random uniforme sem reposição e LHS tradicional de força 1,
+  discretização floor(20*u), preset article-296 e distribuição customizável;
+  tentativas/colisões e versões registradas, sem ESM-2 ou novas dependências.
+- Gera PENDING sem scores, CSV/FASTA/TXT, relatório e manifestos com hashes;
+  importação incremental/idempotente, cobertura PARTIAL e finalização explícita
+  READY somente com todas as referências rank 1 pelo SQLite existente.
+- Reutiliza protocolos/campanhas, auditoria, réplicas e seleção explícita;
+  preserva fontes e snapshot, sem docking automático ou envios fictícios.
+- Acrescenta dataset-* e menu 8, catálogo de CSVs externos/READY e documentação.
+  Descritores de pares conservam incompatibilidade explícita com monômeros;
+  AAC os suporta. Defaults, extrator, modelos, AG e dados históricos preservados.
+- SQLite v2 aceita monômeros com backup obrigatório antes da migração populada;
+  v1 não é editada. Novas identidades incluem proveniência; fingerprints antigos
+  permanecem iguais com o novo opt-in desativado.
+- Validação: regressões de amostragem, manifestos, CLI/menu, docking e migração;
+  demonstração sintética em dois lotes e comparação exata de 11 tabelas/previsões
+  dos cinco algoritmos contra v0.7.0. Contagens e limites em docs/validation.md.
+- Pacote, CLI e metadados sincronizados em 0.8.0 candidata; sem merge automático,
+  tag ou release definitiva. Os commits documentais locais 0.7.1 são preservados.
+
 ### 0.7.1 candidata — análise científica e documentação
 
 - Acrescenta `analises/resultados_discussao/`: inventário experimental,

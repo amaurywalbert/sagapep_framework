@@ -1,4 +1,23 @@
-# SAGAPEP v0.7.0 — Complete Thesis Baseline
+# SAGAPEP Framework
+
+**0.8.0 candidata, em revisão:** construção e gerenciamento independente de
+datasets por Random/LHS, preset article-296, sequências pendentes, importação
+incremental pelo SQLite existente e publicação explícita de datasets completos.
+Sem tag/release nova antes da integração. A baseline publicada continua v0.7.0.
+Consulte o [manual e relatório do Dataset Builder](docs/dataset_builder.md).
+
+```powershell
+python -m sagapep dataset-generate --method lhs --preset article-296 --dataset-id lhs_article --seed 42
+python -m sagapep dataset-generate --method random --preset article-296 --dataset-id random_article --seed 42
+python -m sagapep dataset-status --dataset-id lhs_article
+python -m sagapep dataset-list
+```
+
+Ambos os presets geram 296 sequências distintas sem scores. Para monômeros,
+use AAC; descritores de pares mantêm incompatibilidade explícita. Bancos SQLite
+v1 exigem backup antes da migração: `docking-init --backup-dir PASTA`.
+
+## Complete Thesis Baseline v0.7.0
 
 A v0.7.0 é a versão estável principal e consolida o framework completo e estático
 da tese. A [release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
@@ -141,6 +160,7 @@ são opções dos módulos independentes, não do pipeline.
 | 5 | Experimento padrão, aplicado à base informada. Pode ser demorado. |
 | 6 | Validar surrogates: HPEPDOCK rápido, arquivos avançados ou SQLite. |
 | 7 | Gerenciar banco: consultar, importar, planejar, registrar/atualizar envios, selecionar referências, backup e integridade. |
+| 8 | Construir e gerenciar datasets: Random/LHS, listagem, status, exportação, planejamento, importação e finalização. |
 
 Todas as operações retornam ao menu; `0` volta ou sai, `?` mostra ajuda e
 `voltar`/`cancelar` abandona um formulário. `sair`, EOF e Ctrl+C encerram a sessão.

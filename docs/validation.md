@@ -6,6 +6,46 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Dataset Builder — candidata 0.8.0 (26/10/2026)
+
+HEAD inicial c055e1675fbdb13dfab4cc36398ac8c6424cace8; main remota
+365686c16e528a5c5f872703b0298f9929abf41a. Implementação na branch
+codex/dataset-builder-lhs, preservando os commits documentais locais 0.7.1.
+Os testes usam Windows/Python 3.11.9 e as bibliotecas científicas já instaladas.
+Pacote instalado, CLI e metadados identificam 0.8.0 candidata; instalação
+editável com --no-deps, sem atualizar as bibliotecas científicas. A primeira
+tentativa foi bloqueada por DNS no sandbox; a repetição com rede autorizada passou.
+
+| Verificação | Evidência e alcance |
+| --- | --- |
+| Suíte integral | 241 executados em 108,726 s, 240 aprovados, um ignorado por privilégio Windows de links simbólicos, zero falhas/erros; results/dataset_builder_audit/candidate-tests.log. |
+| Regressões novas | 29 testes de geração, cotas, estratos, discretização, sementes, saturação Random, manifestos, hashes, estados, identidade, protocolos, réplicas, importação, CLI/menu, monômeros, treino/AG e migração; testes exclusivamente sintéticos. |
+| Comparação v0.7.0 | 11 tabelas e previsões persistidas dos cinco algoritmos exatamente iguais no mesmo ambiente; results/dataset_builder_audit/comparison/comparison.json. Usa o script histórico, AAC/CV 2×1, população 12/3 gerações, dois AGs/modelo, RF 4 árvores e MLP 4 unidades/2 épocas somente no ensaio. Não reproduz a grade integral. |
+| Geração real dos artefatos | LHS e Random article-296: cada um com 296 sequências distintas, distribuição 20/36/30×8, zero colisões/regenerações na seed 42. Ambos permanecem PENDING. summary.json e fontes em results/dataset_builder_audit/demo_verified/. |
+| Ciclo sintético | Terceiro dataset demo_synthetic com seis sequências; cobertura 2/6 e depois 6/6; finalização explícita READY; duas colunas exatas, fontes copiadas e snapshot. Sem docking real; scores sintéticos não são atribuídos aos presets. |
+| Migração populada | Fixture v1 com avaliações, poses, seleção de referência, fontes e submissões; recusa sem backup sem modificar a fonte, cópia v1 íntegra, v2 preserva linhas/IDs/relações e aceita monômeros. Nenhum banco operacional foi migrado nesta auditoria. |
+| Preservação | 18 arquivos de dados/código científicos idênticos à v0.7.0 pelo conteúdo normalizado pelo Git; SHA-256 dos arquivos locais também registrado. CRLF local é distinguido dos blobs LF; results/dataset_builder_audit/preservation.json. descriptors.py e sua assinatura local não são alterados. |
+| Interfaces | Ajuda, versão, geração/importação/finalização/preparação pela CLI; menu 8 com cancelamento e seleção externa preservando monômeros; opções históricas cobertas pela suíte. git diff --check sem erros. |
+
+Falhas encontradas e corrigidas durante a implementação: conexão de backup
+SQLite não fechada explicitamente no Windows; checksum de chaves numéricas após
+serialização JSON (comprimento 10); redistribuição uniforme após saturação de
+monômeros. Duas expectativas históricas foram adaptadas ao campo opt-in omitido
+do fingerprint e ao texto do menu 1–8. Nenhuma fórmula foi ajustada para aprovar
+testes. Os logs anteriores preservam essas iterações; somente a execução final
+aprovada é a evidência de aceite. Após a suíte integral, os testes do ciclo de
+datasets foram repetidos para conferir os metadados de exportação/campanha.
+
+Limites: monômeros são compatíveis somente com AAC nesta entrega; LHS denso pode
+esgotar regenerações sem fallback Random; não há suporte a escritores concorrentes
+do mesmo manifesto ou transação distribuída entre SQLite e arquivos. Publicações
+interrompidas são recusadas. A migração v2 exige preservar backup v1 para executar
+código antigo. Guia, demonstrações e exemplos em [dataset_builder.md](dataset_builder.md).
+CI Linux/Windows Python 3.11 deve validar o head do PR antes da integração;
+nenhuma tag/release definitiva ou merge automático faz parte desta entrega.
+
+### Registros anteriores
+
 As verificações locais desta consolidação usam Windows e a `.venv` do projeto:
 Python 3.11.9, NumPy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1, SciPy 1.17.1,
 matplotlib 3.11.2 e joblib 1.6.0. Cada execução registra as versões efetivas.
