@@ -234,7 +234,10 @@ def data_operation(module):
             preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'])
             if preview['min_length'] == 1:
                 data['allow_singletons'] = True
-                print('Monômeros detectados: serão preservados. Selecione AAC; descritores de pares são incompatíveis nesta versão.')
+                print(f"Monômeros detectados: {preview['monomers']} sequências. Serão preservados.")
+                print('Política de representação: zero_vector. AAC será calculado normalmente; '
+                      'AAL, CKSNAP e CKSAAGP terão vetores zerados somente para sequências com um resíduo. '
+                      'Todas as representações e híbridos estão disponíveis.')
         except (OSError, ValueError, KeyError, TypeError):
             pass  # the existing CLI still owns errors/cleaning for explicit inputs
         return data
@@ -332,6 +335,7 @@ def data_operation(module):
         return values
     fields[0] = Field('data', 'Dados e objetivo', collect_data)
     form(MAIN_LABELS[int(module) - 1], fields, build,
+         preview=lambda v: print('Política de monômeros: zero_vector; AAC normal, pares zerados somente em sequências unitárias.') if v['data'].get('allow_singletons') else None,
          change='Grava artefatos em pasta própria após confirmação. Não modifica dados originais; usa os contratos científicos da CLI.')
 
 

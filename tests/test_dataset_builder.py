@@ -314,22 +314,22 @@ class LifecycleTests(unittest.TestCase):
         mapped.write_text('seq,value\nNA,-1\nNAN,-2\n')
         self.assertEqual(audit_dataset(mapped, sequence_column='seq', target_column='value')['rows'], 2)
 
-    def test_ready_dataset_aac_training_and_ga_and_pair_limit(self):
+    def test_ready_dataset_training_and_ga_with_singleton_pair_policy(self):
         self.load(self.results('complete', self.sequences))
         final = finalize_dataset('fixture', self.database, self.root)
         prepared = prepare_data(DataConfig(path=str(final), dataset_id='fixture'), self.root / 'prepared', (('AAC',),))
         self.assertEqual(len(prepared.frame), 12)
         self.assertTrue(np.isfinite(prepared.features(('AAC',))).all())
-        with self.assertRaisesRegex(ValueError, 'somente AAC'):
-            prepared.features(('AAL',))
+        pairs = prepared.features(('AAL',))
+        np.testing.assert_array_equal(pairs[prepared.frame.sequence.str.len().eq(1)], 0.)
         catalog = ModelCatalog(self.root / 'models')
         trained = train_models(prepared, TrainingConfig(models=('BR',), descriptor_sets=(('AAC',),),
             n_splits=2, n_repeats=1), catalog, self.root / 'training', status=lambda _: None)
         result = optimize(prepared, catalog, self.root / 'ga', model_ids=tuple(trained['model_ids']),
             ga_config=GAConfig(population_size=6, tournament_size=2, generations=1), runs=1, status=lambda _: None)
         self.assertTrue(result['report'].is_file())
-        with self.assertRaises(ValueError):
-            prepare_data(DataConfig(path=str(final)), self.root / 'pairs')
+        all_features = prepare_data(DataConfig(path=str(final)), self.root / 'pairs')
+        self.assertEqual(len(all_features.frame), 12)
         final.write_text(final.read_text() + 'WW,-3\n')
         with self.assertRaisesRegex(ValueError, 'íntegra'):
             prepare_data(DataConfig(path=str(final)), self.root / 'tampered', ())
@@ -372,7 +372,7 @@ class LifecycleTests(unittest.TestCase):
                   '--representations', 'AAC', '--output', str(self.root / 'cli_prepared')])
         self.assertTrue((self.root / 'manifests' / 'cli_fixture.json').is_file())
 
-    def test_menu_preserves_external_monomers_and_explains_pair_limit(self):
+    def test_menu_preserves_external_monomers_and_explains_zero_vector(self):
         source = self.root / 'external.csv'
         source.write_text(SEQUENCE_COLUMN + ',' + TARGET_COLUMN + '\nA,-1\nNA,-2\n')
         answers = ['2', str(source), '', '', '', '', 'n', 's', '0']
@@ -380,6 +380,7 @@ class LifecycleTests(unittest.TestCase):
             interactive_main()
         self.assertIn('--allow-singletons', execute.call_args.args[0])
         self.assertIn('Monômeros detectados', output.getvalue())
+        self.assertIn('zero_vector', output.getvalue())
 
 
 class MigrationTests(unittest.TestCase):

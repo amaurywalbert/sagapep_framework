@@ -10,7 +10,6 @@ import pandas as pd
 
 from .artifacts import identifier, new_experiment, now, versions, write_json
 from .data import PreparedDataset
-from .descriptors import transform_sequences
 from .experiment import deduplicate_candidates, unique_peptide_ranking
 from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
@@ -30,7 +29,7 @@ class PersistedPredictor:
     def __call__(self, sequences: list[str]) -> np.ndarray:
         unseen = list(dict.fromkeys(s for s in sequences if s not in self.records))
         if unseen:
-            X = transform_sequences(unseen, self.bundle.config.descriptors)
+            X = self.bundle.transform(unseen)
             raw = self.bundle.estimator.predict(X)
             distances = self.bundle.domain.distances(X)
             percentiles = self.bundle.domain.percentiles(distances)

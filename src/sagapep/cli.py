@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.0")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.1")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> None:
     common.add_argument("--invalid-policy", choices=("drop", "error"))
     common.add_argument("--conflict-policy", choices=("drop", "error"))
     common.add_argument('--allow-singletons', action='store_true', default=None,
-                        help='Aceitar sequências unitárias; requer representações AAC.')
+                        help='Aceitar sequências unitárias; AAC normal e pares com política zero_vector.')
     common.add_argument("--seed", type=int)
     common.add_argument("--prepared", type=Path, help="Pasta dataset produzida por prepare.")
     common.add_argument("--catalog", type=Path, help="Padrão: OUTPUT/models.")
