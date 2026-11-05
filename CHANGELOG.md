@@ -4,6 +4,28 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.8.1 candidata — monômeros com pares zerados
+
+- Corrige a preparação de monômeros explicitamente admitidos: AAC permanece
+  normal e AAL (400), CKSNAP (400, k=1–5) e CKSAAGP (25, k=1–5) usam vetores
+  nulos, inclusive em híbridos. A regra foi confirmada diretamente por Vinícius
+  P. Duarte e fornecida pelo responsável pelo projeto; não é atribuída como
+  detalhe explicitamente publicado no artigo.
+- Adiciona descriptor_policy.py com contrato zero_vector versionado e assinado.
+  Preparação, treinamento, ModelBundle e inferência usada pelo AG compartilham
+  a transformação. Mensagens/resumo do menu 2 apresentam a política.
+- Preserva descriptors.py, sua assinatura, nomes/dimensões e cálculos para
+  comprimento >=2. Bases históricas sem monômeros mantêm fingerprints/caches;
+  novos artefatos com monômeros têm identidade distinta e metadados de política.
+  Artefatos antigos permanecem no contrato original e não são regravados.
+- Sem mudanças em LHS/Random, docking/SQLite, scores, parâmetros científicos,
+  seleção de modelos ou operadores/limites do AG. Regra de representação
+  autorizada é a única diferença científica esperada; pares nulos não indicam
+  scores de docking ausentes nem comprovam reprodução integral do artigo.
+- Validação e limites em docs/singleton_policy.md e docs/validation.md.
+  Pacote, CLI e metadados em 0.8.1 candidata; depende do PR #9 ainda aberto.
+  Sem merge, tag ou release automática.
+
 ### 0.8.0 candidata — construção e gerenciamento de datasets
 
 - Acrescenta Random uniforme sem reposição e LHS tradicional de força 1,
