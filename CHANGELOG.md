@@ -4,6 +4,29 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.8.2 candidata — diagnóstico e seleção de modelos por ambiente/treinamento
+
+- Confirma a causa da recusa local: 105 bundles com scikit-learn 1.8.0 eram
+  consultados pela .venv 1.9.1. No Python global 1.8.0, os 50 modelos recentes
+  de base_lhs carregam sem retreinamento; fingerprint, extrator e zero_vector
+  conferem. A sessão com .venv ativa foi confirmada pelo responsável.
+- Centraliza diagnóstico e seleção no ModelCatalog; informa contagens, critérios
+  de exclusão, valores registrados/esperados e Python ativo. models --diagnose
+  exporta relatório; --verify-models confere hashes e inferência, recusando
+  desserializar bundles de runtime incompatível. Guardas originais preservadas.
+- Menu 4 lista modelos aptos à base, distingue incompatíveis e permite escolher
+  o treinamento quando houver mais de um compatível. ga --training-id permite
+  a mesma escolha na CLI. Seleção 2+2 e seleção automática de um único treino
+  mantêm as regras anteriores; IDs explícitos não exigem quatro modelos.
+- Nenhuma alteração de fingerprints, caches, modelos, CSVs, scores, contratos
+  científicos ou versões das bibliotecas para forçar compatibilidade. Validação
+  real: AG com BR/AAC persistido, população 12, duas gerações e seed 42; 32
+  avaliações finitas/elegíveis. Sem novo treinamento operacional ou docking.
+- Oito regressões novas e suíte integral: 259 testes (258 aprovados, um ignorado
+  localmente por privilégio Windows). Relatório em docs/model_selection.md e
+  docs/validation.md. Pacote/CLI/metadados em 0.8.2 candidata, sem tag/release;
+  branch dependente dos PRs #9 e #10, sem merge automático.
+
 ### 0.8.1 candidata — monômeros com pares zerados
 
 - Corrige a preparação de monômeros explicitamente admitidos: AAC permanece
