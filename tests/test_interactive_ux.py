@@ -115,7 +115,7 @@ class NavigationTests(unittest.TestCase):
         from sagapep.interactive_workflows import data_operation
         values=['first.csv','','','','','catalog','n','s','1','corrected.csv','','','','','s']
         with patch('builtins.input',side_effect=values), patch('sagapep.interactive_workflows.catalog_arguments',side_effect=[[],['--all-trained']]) as select, patch(
-                'sagapep.cli.main',side_effect=[None,SystemExit(2),None]) as execute, redirect_stdout(StringIO()):
+                'sagapep.cli.main',side_effect=[SystemExit(2),None]) as execute, redirect_stdout(StringIO()):
             data_operation('4')
         self.assertEqual(select.call_count,2)
         self.assertEqual(select.call_args.args[1]['path'],'corrected.csv')

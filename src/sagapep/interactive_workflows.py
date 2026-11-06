@@ -183,6 +183,32 @@ def catalog_arguments(catalog, data_options):
     from .data import prepare_data
     from .config import DataConfig
     from .registry import ModelCatalog
+    # A temporary preparation uses exactly the same data contract as the CLI.
+    with TemporaryDirectory() as tmp:
+        dataset = prepare_data(DataConfig(**data_options), Path(tmp), ())
+        service = ModelCatalog(catalog)
+        report = service.diagnose(dataset.fingerprint, dataset=dataset)
+        print(f"Dataset selecionado: {dataset.config.dataset_id}; fingerprint: {dataset.fingerprint}")
+        print(f"Python ativo: {report['python']}; scikit-learn: {report['versions']['scikit-learn']}")
+        print(f"Modelos cadastrados: {report['registered']}; associados ao dataset: {report['associated']}; compatíveis pelos metadados: {report['compatible']}.")
+        print(f"Exclusões por critério (contagens podem se sobrepor): {report['exclusions']}")
+        eligible = [r['metadata'] for r in report['models'] if r['compatible']]
+        show_table(eligible, [('model_id', 'ID compatível'), ('algorithm', 'Algoritmo'), ('representation', 'Atributos'), ('training_id', 'Treinamento'), ('rmse_mean', 'RMSE CV')])
+        rejected = [dict(r['metadata'], reasons=', '.join(x['criterion'] for x in r['reasons'])) for r in report['models']
+                    if not r['compatible'] and r['metadata'].get('dataset_id') == dataset.config.dataset_id]
+        if rejected:
+            show_table(rejected, [('model_id', 'ID incompatível'), ('reasons', 'Motivos')])
+        if report['exclusions'].get('sklearn_version'):
+            print(service.compatibility_message(report))
+        for row in report['trainings']:
+            protocol = row['validation_protocol']
+            row['evaluation'] = f"CV {protocol.get('n_splits', '?')}x{protocol.get('n_repeats', '?')}; teste={protocol.get('test_fraction', '?')}; seed={protocol.get('seed', '?')}"
+        show_table(report['trainings'], [('training_id', 'Treinamento compatível'), ('created_at', 'Data'),
+            ('count', 'Modelos'), ('algorithms', 'Algoritmos'), ('representations', 'Representações'), ('evaluation', 'Avaliação')])
+        return _catalog_selection(service, dataset, report)
+
+
+def _catalog_selection(service, dataset, report):
     print('1 - Seleção automática (2 melhores simples + 2 melhores híbridos)\n2 - Selecionar modelos por ID\n3 - Todos os modelos do treinamento compatível\n0 - Voltar')
     print('Compatibilidade é decidida pelo catálogo existente: dataset, extrator, versões e treinamento. Seleção automática não mistura treinamentos.')
     while True:
@@ -193,26 +219,31 @@ def catalog_arguments(catalog, data_options):
             print('Escolha 1, 2 ou 3.')
             continue
         ids = []
+        training_id = None
         if choice == '2':
             while not ids:
                 ids = list(dict.fromkeys(p.strip() for p in ask('IDs dos modelos separados por vírgula (catálogo acima)').split(',') if p.strip()))
                 if not ids:
                     print('Informe pelo menos um ID de modelo.')
+        if choice == '3' and len(report['trainings']) > 1:
+            from .interactive_context import choose_record
+            record = choose_record(report['trainings'], 'training_id', [('training_id', 'Treinamento'),
+                ('created_at', 'Data'), ('count', 'Modelos'), ('algorithms', 'Algoritmos'), ('representations', 'Atributos'), ('evaluation', 'Avaliação')], 'Treinamento desejado')
+            training_id = record['training_id']
         try:
-            # Reuse preparation in a temporary directory: cancellations never create a persistent cache.
-            with TemporaryDirectory() as tmp:
-                dataset = prepare_data(DataConfig(**data_options), Path(tmp), ())
-                selected = ModelCatalog(catalog).select(dataset.fingerprint, model_ids=tuple(ids), default=choice == '1')
-                if not selected:
-                    raise ValueError('Não há modelos compatíveis selecionados.')
-                show_table([b.metadata for b in selected], [('model_id', 'ID'), ('algorithm', 'Modelo'), ('representation', 'Representação'), ('training_id', 'Treinamento'), ('rmse_mean', 'RMSE CV')])
-                print(f'Quantidade efetiva de modelos selecionados: {len(selected)}; execuções do AG por modelo: {FrameworkConfig().runs}.')
-                print('Treinamentos: ' + ', '.join(dict.fromkeys(str(b.metadata.get('training_id', 'não disponível')) for b in selected)))
-                print('O catálogo mantém suas regras de 2+2/IDs/todos do treinamento compatível mais recente, sem misturar treinamentos.')
+            selected = service.select(dataset.fingerprint, model_ids=tuple(ids), default=choice == '1',
+                                      dataset=dataset, **({'training_id': training_id} if training_id else {}))
+            if not selected:
+                raise ValueError('Não há modelos compatíveis selecionados.')
+            show_table([b.metadata for b in selected], [('model_id', 'ID'), ('algorithm', 'Modelo'), ('representation', 'Representação'), ('training_id', 'Treinamento'), ('rmse_mean', 'RMSE CV')])
+            print(f'Quantidade efetiva de modelos selecionados: {len(selected)}; execuções do AG por modelo: {FrameworkConfig().runs}.')
+            print('Treinamentos: ' + ', '.join(dict.fromkeys(str(b.metadata.get('training_id', 'não disponível')) for b in selected)))
+            print('Seleção automática/todos utiliza um único treinamento compatível.')
         except (OSError, ValueError, TypeError, KeyError) as error:
             print(f'Não foi possível selecionar modelos: {error}. Corrija a seleção ou digite voltar para alterar os dados.')
             continue
-        return ['--model-ids', ','.join(ids)] if choice == '2' else ['--all-trained'] if choice == '3' else []
+        return (['--model-ids', ','.join(ids)] if choice == '2' else
+                ['--all-trained', *(['--training-id', training_id] if training_id else [])] if choice == '3' else [])
 
 
 def data_operation(module):
@@ -251,7 +282,6 @@ def data_operation(module):
             Field('seed', 'Seed', lambda: _ask_int('Semente aleatória', default=defaults.seed, minimum=0))]
     if module == '4':
         catalog = input_path(ask('Catálogo de modelos', default=str(Path(defaults.output) / 'models')))
-        run_cli(['models', '--catalog', catalog])
         selection = catalog_arguments(catalog, {**values, 'path': str(values['path'])})
         if selection is None:
             print('Execução do AG cancelada.')
@@ -265,7 +295,6 @@ def data_operation(module):
         def change_catalog():
             nonlocal catalog
             catalog = input_path(ask('Catálogo de modelos', default=str(catalog)))
-            run_cli(['models', '--catalog', catalog])
             change_selection()
             return catalog
         fields += [Field('catalog', 'Catálogo', once(catalog, change_catalog)),
