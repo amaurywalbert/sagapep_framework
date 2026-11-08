@@ -1,7 +1,7 @@
 """Transactional docking storage, independent of training, inference and genetic search."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -32,8 +32,8 @@ def checksum(value):
     return sha256(canonical(value).encode('utf-8')).hexdigest()
 
 
-def sequence(value):
-    if not isinstance(value, str) or len(value) < 2 or set(value) - set(AMINO_ACIDS):
+def sequence(value, *, min_residues=2):
+    if not isinstance(value, str) or len(value) < min_residues or set(value) - set(AMINO_ACIDS):
         raise ValueError('Sequência deve usar exatamente o alfabeto canônico em maiúsculas.')
     return value
 
@@ -71,7 +71,7 @@ class DockingRepository:
     Writers acquire BEGIN IMMEDIATE before making decisions. No WAL sidecars or long
     lived global connection. SQLite's online backup also works while writers exist.
     """
-    def __init__(self, path=DEFAULT_DATABASE, *, readonly=False):
+    def __init__(self, path=DEFAULT_DATABASE, *, readonly=False, migration_backup=None):
         self.path = Path(path)
         self.readonly = readonly
         if readonly:
@@ -86,12 +86,40 @@ class DockingRepository:
         self.connection.execute('PRAGMA foreign_keys=ON')
         self.connection.execute('PRAGMA busy_timeout=10000')
         try:
+            self._backup_before_migration(migration_backup)
             self._open_schema()
         except BaseException:
             self.close()
             raise
 
+    def _backup_before_migration(self, destination):
+        version = self.connection.execute('PRAGMA user_version').fetchone()[0]
+        app = self.connection.execute('PRAGMA application_id').fetchone()[0]
+        if self.readonly or app != APPLICATION_ID or not 0 < version < SCHEMA_VERSION:
+            return
+        if destination is None:
+            raise ValueError('Migração exige backup prévio: docking-init --backup-dir PASTA.')
+        from .artifacts import new_experiment, write_json
+        directory = new_experiment(Path(destination), 'pre_migration')
+        backup = directory / 'docking_registry.sqlite'
+        with closing(sqlite3.connect(backup)) as target:
+            self.connection.backup(target)
+            if target.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or target.execute('PRAGMA foreign_key_check').fetchall():
+                raise ValueError('Backup inválido; migração não executada.')
+        write_json(directory / 'manifest.json', {'source': str(self.path.resolve()),
+            'schema_version': version, 'created_at': now(), 'files': {backup.name: file_digest(backup)}})
+
     def _open_schema(self):
+        # SQLite requires disabling FK enforcement BEFORE the transaction that
+        # rebuilds a referenced table. foreign_key_check runs before commit.
+        if not self.readonly:
+            self.connection.execute('PRAGMA foreign_keys=OFF')
+        try:
+            self._migrate_schema()
+        finally:
+            self.connection.execute('PRAGMA foreign_keys=ON')
+
+    def _migrate_schema(self):
         with self.transaction(write=not self.readonly):
             app = self.connection.execute('PRAGMA application_id').fetchone()[0]
             version = self.connection.execute('PRAGMA user_version').fetchone()[0]
@@ -113,6 +141,8 @@ class DockingRepository:
                         'reference_history', 'candidate_origins', 'submissions', 'submission_history'}
             if not required <= set(self.tables()):
                 raise ValueError('Banco incompatível: tabelas obrigatórias ausentes.')
+            if self.connection.execute('PRAGMA foreign_key_check').fetchall():
+                raise ValueError('Migração violou relações; transação revertida.')
 
     def __enter__(self):
         return self
@@ -165,8 +195,8 @@ class DockingRepository:
             doc.get('scoring_function', 'unknown'), doc.get('target_name', 'unknown'), status, canonical(doc), now()))
         return self.rows('SELECT * FROM docking_protocols WHERE protocol_id=?', (cursor.lastrowid,))[0]
 
-    def peptide(self, value):
-        sequence(value)
+    def peptide(self, value, *, min_residues=2):
+        sequence(value, min_residues=min_residues)
         self.connection.execute('INSERT OR IGNORE INTO peptides(sequence,length,created_at) VALUES (?,?,?)', (value, len(value), now()))
         return self.connection.execute('SELECT peptide_id FROM peptides WHERE sequence=?', (value,)).fetchone()[0]
 
@@ -191,14 +221,14 @@ class DockingRepository:
             VALUES (?,?,?,?,?,?,?,?,?,?)''', (str(path), digest, protocol_id, now(), status,
                 *counts, canonical(details))).lastrowid
 
-    def import_file(self, path, supplied_protocol, *, mapping_path=None, expected_poses=None):
+    def import_file(self, path, supplied_protocol, *, mapping_path=None, expected_poses=None, min_residues=2):
         path = Path(path).resolve()
         source_hash = file_digest(path)
         doc, _, _, _ = protocol_document(supplied_protocol)
         try:
             # Keep parser safety, identity and per-evaluation duplicate checks intact.
             poses, notices = import_poses([path], mapping_path=mapping_path,
-                                         expected_poses=expected_poses, separate_jobs=True)
+                                         expected_poses=expected_poses, separate_jobs=True, min_residues=min_residues)
             if path.suffix.lower() in ('.out', '.pdb'):
                 # A parent directory used by the direct parser is not a server job ID.
                 poses['job_id'] = ''
@@ -239,7 +269,7 @@ class DockingRepository:
                                 if set(job_poses.loc[job_poses[column].astype(str).eq(str(old[column])), 'peptide']) - {item['sequence']}:
                                     raise ValueError('Identidade do ligante conflita no mesmo job.')
                     for peptide, frame in job_poses.groupby('peptide', sort=True):
-                        peptide_id = self.peptide(peptide)
+                        peptide_id = self.peptide(peptide, min_residues=min_residues)
                         # to_dict preserves round-trip binary floats; normalize numpy scalar types via JSON.
                         records = json.loads(json.dumps(frame.sort_values('rank').to_dict('records'), allow_nan=False))
                         scientific = [{k: v for k, v in row.items() if k not in ('source', 'job_id')} for row in records]
@@ -315,7 +345,7 @@ class DockingRepository:
         self.connection.execute('INSERT INTO submission_history(submission_id,status,reason,recorded_at) VALUES (?,?,?,?)',
                                 (submission_id, status, reason, now()))
 
-    def register_submissions(self, peptides, supplied_protocol, *, status='SUBMITTED', external_job_id=None, reason, origins=()):
+    def register_submissions(self, peptides, supplied_protocol, *, status='SUBMITTED', external_job_id=None, reason, origins=(), min_residues=2):
         if status not in STATES or not reason.strip() or not peptides:
             raise ValueError('Informe sequências, estado válido e justificativa.')
         if status == 'COMPLETED':
@@ -325,7 +355,7 @@ class DockingRepository:
             jid = self.job(protocol, external_job_id, protocol['method'], status=status) if external_job_id else None
             ids = []
             for peptide in dict.fromkeys(peptides):
-                peptide_id = self.peptide(peptide)
+                peptide_id = self.peptide(peptide, min_residues=min_residues)
                 active = self.rows("SELECT submission_id FROM submissions WHERE peptide_id=? AND protocol_id=? AND status IN ('PLANNED','SUBMITTED','REVIEW_REQUIRED')", (peptide_id, protocol['protocol_id']))
                 if active:
                     raise ValueError('Submissão ativa já registrada; utilize docking-status.')

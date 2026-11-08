@@ -1,7 +1,7 @@
 """Module 1: audited CSV cleaning and content-addressed feature extraction."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 from pathlib import Path
 import re
@@ -45,6 +45,8 @@ class PreparedDataset:
 
     def features(self, descriptors: tuple[str, ...]) -> np.ndarray:
         descriptors = canonical_descriptors(descriptors)
+        if self.frame.sequence.str.len().eq(1).any() and any(d != 'AAC' for d in descriptors):
+            raise ValueError('Sequências de um resíduo suportam somente AAC nesta versão; descritores de pares permanecem históricos.')
         names = feature_names(descriptors)
         key = digest({"data": self.fingerprint, "descriptors": descriptors, "names": names,
                       "extractor": extractor_signature()})
@@ -68,6 +70,14 @@ def prepare_data(config: DataConfig, root: Path,
                  descriptor_sets: tuple[tuple[str, ...], ...] | None = None) -> PreparedDataset:
     """Normalize case/edge spaces, drop exact duplicates; never average conflicting labels."""
     source = Path(config.path).resolve()
+    from .dataset_builder import ready_source
+    managed = ready_source(source)
+    if managed is not None:
+        if config.objective != managed['objective']:
+            raise ValueError('Objetivo diverge do manifesto do dataset READY.')
+        config = replace(config, allow_singletons=True)
+    source_hash = file_digest(source)
+    minimum = 1 if config.allow_singletons else 2
     raw = pd.read_csv(source)
     missing = {config.sequence_column, config.target_column} - set(raw)
     if missing:
@@ -78,13 +88,26 @@ def prepare_data(config: DataConfig, root: Path,
     # existing fingerprints/catalog selection for the unchanged baseline data.
     literal = pd.read_csv(source, usecols=[config.sequence_column],
                           converters={config.sequence_column: str})[config.sequence_column]
-    canonical = literal.str.strip().str.upper().map(lambda s: len(s) >= 2 and not set(s) - set(AMINO_ACIDS))
+    canonical = literal.str.strip().str.upper().map(lambda s: len(s) >= minimum and not set(s) - set(AMINO_ACIDS))
     collisions = raw[config.sequence_column].isna() & canonical
     if collisions.any():
         raw[config.sequence_column] = raw[config.sequence_column].astype(object)
         raw.loc[collisions, config.sequence_column] = literal.loc[collisions]
-    identity = {"source_sha256": file_digest(source), "config": asdict(config),
+    config_identity = asdict(config)
+    if not config.allow_singletons:
+        config_identity.pop('allow_singletons')  # preserve historical fingerprints
+    identity = {"source_sha256": source_hash, "config": config_identity,
                 "extractor_signature": extractor_signature(), "cleaning_version": 2 if collisions.any() else 1}
+    if managed is not None:
+        identity['dataset_provenance'] = digest({'protocol': managed['protocol'], 'references': managed['references']})
+        if len(raw) != managed['expected_count']:
+            raise ValueError('Quantidade diverge do manifesto READY.')
+    if file_digest(source) != source_hash:
+        raise ValueError('Fonte mudou durante a leitura.')
+    if config.allow_singletons and literal.str.strip().str.len().eq(1).any():
+        requested = descriptor_sets if descriptor_sets is not None else tuple((d,) for d in ALL_DESCRIPTORS)
+        if any(d != 'AAC' for ds in requested for d in canonical_descriptors(ds)):
+            raise ValueError('Dataset com monômeros: selecione --representations AAC; descritores de pares são incompatíveis.')
     fingerprint = digest(identity)
     directory = Path(root) / f"{safe_name(config.dataset_id)}_{fingerprint[:20]}"
     if (directory / "dataset.json").exists():
@@ -101,7 +124,7 @@ def prepare_data(config: DataConfig, root: Path,
             reasons = []
             if not sequence:
                 reasons.append("missing_sequence")
-            elif len(sequence) < 2 or set(sequence) - set(AMINO_ACIDS):
+            elif len(sequence) < minimum or set(sequence) - set(AMINO_ACIDS):
                 reasons.append("invalid_sequence")
             if pd.isna(target) or not np.isfinite(target):
                 reasons.append("invalid_target")

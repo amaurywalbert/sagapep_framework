@@ -1,0 +1,11 @@
+{
+  "python": "3.11.9",
+  "numpy": "2.4.6",
+  "pandas": "3.0.5",
+  "scipy": "1.17.1",
+  "matplotlib": "3.11.2",
+  "git_head": "365686c16e528a5c5f872703b0298f9929abf41a",
+  "script_sha256": "c6e75a699bf80d56fb3bfceb59ea82a6e51ae2571b959500d4b2eed3aa153728",
+  "no_training": true,
+  "no_new_docking": true
+}

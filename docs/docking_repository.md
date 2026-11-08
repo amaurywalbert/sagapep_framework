@@ -1,5 +1,13 @@
 # Repositório persistente de peptídeos e docking
 
+Na candidata 0.8.0, o esquema v2 permite sequências unitárias. Migração de banco
+existente exige `docking-init --backup-dir PASTA`, com backup SQLite consistente,
+hash e integridade antes de alterar tabelas. IDs e relações são preservados;
+a migração v1 permanece imutável. Guarde a cópia v1 para executar a baseline antiga.
+`docking-import` e `docking-submit` aceitam `--min-residues 1` explicitamente;
+o padrão histórico continua dois. O [Dataset Builder](dataset_builder.md) usa
+esses serviços para avaliações independentes do AG, sem banco/parser alternativo.
+
 Serviço introduzido na **v0.6.0 — Thesis Static Baseline** e consolidado na
 **v0.7.0 — Complete Thesis Baseline**. Identidade da publicação,
 reprodução e limites em [thesis_baseline.md](thesis_baseline.md). O esquema SQLite

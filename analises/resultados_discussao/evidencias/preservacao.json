@@ -1,0 +1,12 @@
+{
+  "protected_files": 3336,
+  "changed": [
+    "src/sagapep/artifacts.py",
+    "src/sagapep/cli.py"
+  ],
+  "version_only_ast_verified": [
+    "src/sagapep/artifacts.py",
+    "src/sagapep/cli.py"
+  ],
+  "unexpected_changes": []
+}

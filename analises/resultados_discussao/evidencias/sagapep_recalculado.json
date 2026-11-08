@@ -1,0 +1,18 @@
+{
+  "n": 10,
+  "mae": 25.2077,
+  "mse": 930.4804528999997,
+  "rmse": 30.503777682444507,
+  "bias": -23.22849999999999,
+  "r2": -2.55816921658428,
+  "spearman": -0.23636363636363633,
+  "kendall": -0.15555555555555553,
+  "distinct_predictions": 10,
+  "predicted_mean": -265.3248,
+  "observed_mean": -242.0963,
+  "better_than_original_best": 8,
+  "selected_by_prediction": "Pep4",
+  "selection_regret": 24.249000000000024,
+  "top3_overlap": 0,
+  "best_difference_to_dataset": -41.82800000000003
+}

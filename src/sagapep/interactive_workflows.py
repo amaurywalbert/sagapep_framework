@@ -11,7 +11,7 @@ from .interactive_context import (Back, ExitMenu, Field, ask, choose_experiment,
 
 MAIN_LABELS = ('Executar pipeline completo', 'Preparar dados e descritores', 'Treinar modelos surrogate',
     'Executar AG com modelos treinados', 'Experimento padrão', 'Validar surrogates (HPEPDOCK, CSV ou SQLite)',
-    'Gerenciar banco de peptídeos e docking')
+    'Gerenciar banco de peptídeos e docking', 'Construir e gerenciar datasets')
 MAIN_HELP = {
     '1': 'Pipeline personalizado: CSV, modelos, descritores e AG. Gera artefatos; treina e otimiza somente após confirmação.',
     '2': 'Prepara CSV e descritores auditados. Requer dados e colunas; grava cache e auditoria após confirmação.',
@@ -19,7 +19,8 @@ MAIN_HELP = {
     '4': 'Executa AG com modelos congelados. Mostra catálogo e seleção 2+2, IDs ou todos do treinamento compatível. Não retreina.',
     '5': 'Pipeline com parâmetros padrão da biblioteca para o CSV informado. Pode ser demorado; exige confirmação.',
     '6': 'Valida previsões salvas usando arquivos ou SQLite. Não treina nem executa docking; comparabilidade exige evidência documentada.',
-    '7': 'Consulta e gerencia docking persistente. Mostra registros antes de IDs; alterações exigem confirmação. Validação está somente no menu 6.'}
+    '7': 'Consulta e gerencia docking persistente. Mostra registros antes de IDs; alterações exigem confirmação. Validação está somente no menu 6.',
+    '8': 'Gera Random/LHS sem scores, acompanha resultados externos e finaliza datasets completos com auditoria.'}
 
 
 def external_options(*, database=False):
@@ -218,11 +219,25 @@ def data_operation(module):
     from .interactive import _select_models, _select_descriptor_sets, _select_ga_config, _ask_int
     defaults = FrameworkConfig()
     def data_input():
-        path = input_path(ask('CSV de entrada', default=defaults.data.path))
-        return {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
+        from .dataset_builder import discover_datasets
+        datasets = [r for r in discover_datasets() if r['state'] in ('READY', 'EXTERNAL_VALID')]
+        show_table([{'number': i, **r} for i, r in enumerate(datasets, 1)],
+                   [('number', 'Nº'), ('dataset_id', 'Dataset válido'), ('rows', 'Observações'), ('path', 'CSV')])
+        value = ask('CSV de entrada (número da lista ou caminho)', default=defaults.data.path)
+        path = Path(datasets[int(value) - 1]['path']) if value.isdigit() and 1 <= int(value) <= len(datasets) else input_path(value)
+        data = {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
             'target_column': ask('Coluna-alvo', default=defaults.data.target_column),
             'dataset_id': ask('Identificador da base', default=path.stem),
             'objective': ask('Objetivo (minimize/maximize)', default=defaults.data.objective)}
+        try:
+            from .dataset_builder import audit_dataset
+            preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'])
+            if preview['min_length'] == 1:
+                data['allow_singletons'] = True
+                print('Monômeros detectados: serão preservados. Selecione AAC; descritores de pares são incompatíveis nesta versão.')
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # the existing CLI still owns errors/cleaning for explicit inputs
+        return data
     values = data_input()
     fields = [Field('data', 'Dados e objetivo', lambda: values)]
     if module in ('1', '3'):
@@ -293,6 +308,8 @@ def data_operation(module):
         command = {'1': 'pipeline', '2': 'prepare', '3': 'train', '4': 'ga', '5': 'pipeline'}[module]
         argv = [command, '--data', data['path']]
         argv += [item for key in ('sequence_column', 'target_column', 'dataset_id', 'objective') for item in ('--' + key.replace('_', '-'), data[key])]
+        if data.get('allow_singletons'):
+            argv += ['--allow-singletons']
         if module in ('1', '3'):
             argv += ['--algorithms', ','.join(v['models']), '--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
         if module == '1':
@@ -330,7 +347,7 @@ def main():
             if choice == '0':
                 return
             if choice not in MAIN_HELP:
-                print('Escolha um módulo de 1 a 7, 0 para sair ou ? para ajuda.')
+                print('Escolha um módulo de 1 a 8, 0 para sair ou ? para ajuda.')
                 continue
             with help_context(MAIN_HELP[choice]):
                 if choice == '6':
@@ -339,6 +356,9 @@ def main():
                 elif choice == '7':
                     from .interactive import _interactive_docking_bank
                     _interactive_docking_bank()
+                elif choice == '8':
+                    from .interactive_datasets import dataset_menu
+                    dataset_menu()
                 else:
                     data_operation(choice)
             print('De volta ao menu principal. Escolha outra tarefa ou 0 para sair.')

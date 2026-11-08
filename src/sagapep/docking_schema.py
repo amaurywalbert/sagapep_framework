@@ -1,7 +1,7 @@
 """Append-only schema migrations. Published migration numbers must never be reused."""
 
 APPLICATION_ID = 0x53414744  # SAGD, independent of the surrogate catalog
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MIGRATIONS = {1: (
     """CREATE TABLE peptides (
@@ -84,3 +84,15 @@ MIGRATIONS = {1: (
     "CREATE INDEX imports_hash ON import_history(source_sha256,import_status)",
     "CREATE INDEX origins_experiment ON candidate_origins(experiment_id,model_id)",
 )}
+
+# v1 is immutable. Rebuild only the peptide table with foreign keys temporarily
+# disabled by the migration runner, preserving primary keys and all dependents.
+MIGRATIONS[2] = (
+    """CREATE TABLE peptides_v2 (
+        peptide_id INTEGER PRIMARY KEY, sequence TEXT NOT NULL UNIQUE
+        CHECK(length(sequence)>=1 AND sequence NOT GLOB '*[^ACDEFGHIKLMNPQRSTVWY]*'),
+        length INTEGER NOT NULL CHECK(length=length(sequence)), created_at TEXT NOT NULL)""",
+    'INSERT INTO peptides_v2 SELECT * FROM peptides',
+    'DROP TABLE peptides',
+    'ALTER TABLE peptides_v2 RENAME TO peptides',
+)

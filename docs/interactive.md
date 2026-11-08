@@ -1,5 +1,16 @@
 # Menu interativo: navegação e revisão de usabilidade
 
+Na candidata 0.8.0 foi acrescentado **8 — Construir e gerenciar datasets**:
+gerar, listar, consultar status, exportar pendentes, finalizar, planejar avaliações
+e importar resultados. Formulários de escrita exibem resumo e confirmação negativa
+por padrão; cancelamento e correção de campos usam os mesmos serviços da CLI.
+Métodos disponíveis: lhs/random; preset article-296 ou custom. Quantidades,
+comprimentos, seed, alocação JSON, raiz, banco e protocolo são configuráveis.
+Os formulários científicos listam CSVs válidos de data/ e data/datasets/ e
+continuam aceitando qualquer caminho explícito. As opções 1–7 são preservadas.
+Menu 7 → 8 solicita destino do backup antes de migrar um banco antigo.
+Detalhes e limites: [Dataset Builder](dataset_builder.md).
+
 Execute `python -m sagapep interactive`. A CLI continua disponível integralmente
 para automação; o menu apresenta escolhas e encaminha às mesmas operações.
 Interface consolidada na **v0.7.0 — Complete Thesis Baseline**, preservando os
@@ -61,6 +72,7 @@ SAGAPEP — Framework de Descoberta de Peptídeos
 5 — Experimento padrão
 6 — Validar surrogates (HPEPDOCK, CSV ou SQLite)
 7 — Gerenciar banco de peptídeos e docking
+8 — Construir e gerenciar datasets
 0 — Sair
 ? — Ajuda
 

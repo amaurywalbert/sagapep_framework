@@ -1,5 +1,25 @@
 # Arquitetura do SAGAPEP
 
+## Extensão independente — candidata 0.8.0
+
+O [Dataset Builder](dataset_builder.md) acrescenta amostragem Random/LHS e gestão
+por manifestos, sem modificar os quatro módulos científicos. `dataset_sampling.py`
+gera sequências; `dataset_builder.py` verifica arquivos e catálogo;
+`dataset_finalize.py` reutiliza parser, protocolos/campanhas, referências rank 1
+e snapshots do SQLite. `dataset_cli.py` e `interactive_datasets.py` são adaptadores.
+O CSV READY tem somente sequência/score; proveniência e protocolo ficam fora dele
+e participam do fingerprint da preparação. Sequências PENDING/PARTIAL são recusadas.
+
+DataConfig.allow_singletons é opt-in para CSVs externos e automático para READY.
+Quando desativado, o campo é omitido da identidade histórica. AAC aceita monômeros;
+pares produzem erro explícito antes da extração. descriptors.py permanece intacto,
+preservando assinaturas e bundles históricos. AG conserva seus limites anteriores.
+SQLite v2 aceita monômeros sem editar a migração v1; bancos existentes exigem
+backup consistente antes da transação, preservando IDs e relações. Não se deve
+usar a cópia migrada para executar código antigo: preserve o backup v1.
+
+## Contratos da baseline publicada
+
 Contrato arquitetural da **SAGAPEP v0.7.0 — Complete Thesis Baseline**, referência
 completa da tese. A v0.6.0 permanece como baseline histórica.
 Identidade de publicação, reprodução e limites em

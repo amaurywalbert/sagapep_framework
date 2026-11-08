@@ -4,6 +4,55 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### 0.8.0 candidata — construção e gerenciamento de datasets
+
+- Acrescenta Random uniforme sem reposição e LHS tradicional de força 1,
+  discretização floor(20*u), preset article-296 e distribuição customizável;
+  tentativas/colisões e versões registradas, sem ESM-2 ou novas dependências.
+- Gera PENDING sem scores, CSV/FASTA/TXT, relatório e manifestos com hashes;
+  importação incremental/idempotente, cobertura PARTIAL e finalização explícita
+  READY somente com todas as referências rank 1 pelo SQLite existente.
+- Reutiliza protocolos/campanhas, auditoria, réplicas e seleção explícita;
+  preserva fontes e snapshot, sem docking automático ou envios fictícios.
+- Acrescenta dataset-* e menu 8, catálogo de CSVs externos/READY e documentação.
+  Descritores de pares conservam incompatibilidade explícita com monômeros;
+  AAC os suporta. Defaults, extrator, modelos, AG e dados históricos preservados.
+- SQLite v2 aceita monômeros com backup obrigatório antes da migração populada;
+  v1 não é editada. Novas identidades incluem proveniência; fingerprints antigos
+  permanecem iguais com o novo opt-in desativado.
+- Validação: regressões de amostragem, manifestos, CLI/menu, docking e migração;
+  demonstração sintética em dois lotes e comparação exata de 11 tabelas/previsões
+  dos cinco algoritmos contra v0.7.0. Contagens e limites em docs/validation.md.
+- Pacote, CLI e metadados sincronizados em 0.8.0 candidata; sem merge automático,
+  tag ou release definitiva. Os commits documentais locais 0.7.1 são preservados.
+
+### 0.7.1 candidata — análise científica e documentação
+
+- Acrescenta `analises/resultados_discussao/`: inventário experimental,
+  reconstrução das Tabelas I–II do SAGAPEP/CEC 2024, comparação metodológica,
+  seção acadêmica completa, sete figuras, tabelas reproduzíveis, rastreabilidade
+  quantitativa, lacunas experimentais e revisão crítica.
+- Recalcula somente resultados preservados: CV de 50 configurações, dez
+  execuções do AG por configuração e scores externos exploratórios de 483
+  sequências. Distingue predição, fitness, docking, consultas, poses e réplicas;
+  não declara superioridade entre protocolos não equivalentes nem resultados
+  adaptativos ausentes. Corrige a interpretação dos sinais das médias publicadas
+  por recálculo dos pares, sem modificar o artigo ou os resultados originais.
+- Inclui os PDFs de referência fornecidos em `docs/references/`, conforme
+  solicitação do usuário. Documenta as dependências dos artefatos operacionais
+  locais, sem duplicar o acervo científico em `results/`.
+- Validação: recálculo de métricas contra os CSVs persistidos, verificação das
+  partições/associações e hashes, conferência visual das referências e figuras,
+  212 testes executados na repetição fora da sandbox (211 aprovados, um ignorado
+  por privilégio de links no Windows, zero falhas) e
+  verificador de consistência da entrega; logs e
+  resultados em `analises/resultados_discussao/evidencias/`.
+- Impacto científico: nenhum novo treinamento, busca ou docking; dados, modelos,
+  descritores, hiperparâmetros, AG, fitness e protocolo permanecem preservados.
+  Pacote/CLI/metadados passam conjuntamente à candidata PATCH 0.7.1 após a
+  validação. A troca dos literais de versão é conferida por AST normalizada;
+  nenhuma tag/release anterior é movida e nenhuma publicação é antecipada.
+
 ## 0.7.0 — 2026-10-26
 
 **SAGAPEP v0.7.0 — Complete Thesis Baseline**. PR #8 integrado na `main` em

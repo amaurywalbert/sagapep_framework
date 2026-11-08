@@ -1,0 +1,13 @@
+test_literal_na_peptides_survive_cleaning_loading_and_feature_cache (test_consolidation.DataIdentityTests.test_literal_na_peptides_survive_cleaning_loading_and_feature_cache) ... ok
+test_streamed_digest_is_identical_for_empty_small_and_multiblock_files (test_consolidation.DataIdentityTests.test_streamed_digest_is_identical_for_empty_small_and_multiblock_files) ... ok
+test_unaffected_baseline_retains_legacy_fingerprint (test_consolidation.DataIdentityTests.test_unaffected_baseline_retains_legacy_fingerprint) ... ok
+test_invalid_module_can_be_corrected_and_quoted_input_path_reaches_cli (test_consolidation.InterfaceValidationTests.test_invalid_module_can_be_corrected_and_quoted_input_path_reaches_cli) ... ok
+test_nonobject_configuration_has_actionable_error_instead_of_traceback (test_consolidation.InterfaceValidationTests.test_nonobject_configuration_has_actionable_error_instead_of_traceback) ... ok
+test_package_cli_and_artifact_versions_are_synchronized (test_consolidation.InterfaceValidationTests.test_package_cli_and_artifact_versions_are_synchronized) ... ok
+test_zero_negative_and_out_of_range_descriptor_choices_are_rejected (test_consolidation.InterfaceValidationTests.test_zero_negative_and_out_of_range_descriptor_choices_are_rejected) ... ok
+test_csv_id_mapping_restricts_model_experiment_and_pose_count (test_consolidation.MappingScopeTests.test_csv_id_mapping_restricts_model_experiment_and_pose_count) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.414s
+
+OK
