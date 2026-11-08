@@ -1,4 +1,4 @@
-# Dataset Builder — candidata 0.8.0
+# Dataset Builder — candidata 0.8.1
 
 O builder independente implementa somente Random e LHS tradicional. Sequências
 geradas não têm scores e permanecem PENDING até receberem avaliações externas.
@@ -20,8 +20,9 @@ Adaptações em `config.py`/`data.py` permitem monômeros opt-in e verificam pub
 e proveniência. `external_import.py` recebe comprimento mínimo opcional; o
 repositório/CLI de docking propagam esse parâmetro. `docking_schema.py` acrescenta
 v2; `docking_repository.py` exige backup antes da migração. CLI principal e
-formulários recebem rotas/descoberta. `interactive.py`, treinamento, catálogo,
-workflow, otimização, descritores, surrogates, domínio e AG conservam seu código.
+formulários recebem rotas/descoberta. Na correção 0.8.1, treinamento, catálogo e
+inferência recebem somente a propagação do contrato zero_vector; `interactive.py`,
+workflow, descritores históricos, surrogates, domínio e AG conservam seu código.
 Também são atualizados documentação, versão, changelog e ignore seletivo.
 
 O plano anterior à implementação e a auditoria dos consumidores estão em
@@ -186,18 +187,20 @@ independentemente de futuras alterações no banco.
 
 ## Monômeros e dados externos
 
-AAC já é matematicamente definido para comprimento 1. As fórmulas de pares
-históricas exigem ao menos dois resíduos; esta entrega mantém incompatibilidade
-explícita em AAL, CKSNAP, CKSAAGP e seus híbridos para bases contendo monômeros.
-Não introduz vetores arbitrários, NaN ou mudanças de assinatura do extrator.
-Não equivale a reproduzir as representações de pares usadas pelos autores com
-monômeros; esse ponto exige autorização científica futura.
+AAC mantém seu cálculo normal para comprimento 1. Na candidata 0.8.1, AAL,
+CKSNAP (todos os k) e CKSAAGP (todos os k) usam zero_vector para monômeros
+admitidos, inclusive em híbridos. Essa regra foi confirmada diretamente por
+Vinícius P. Duarte e fornecida pelo responsável pelo projeto; não é atribuída
+como detalhe explícito do artigo. Os vetores possuem 400, 400 e 25 zeros,
+respectivamente, indicando ausência de pares, não de score de docking.
+Uma camada aditiva preserva descriptors.py e seus contratos históricos.
+Veja [política, compatibilidade e instruções do menu](singleton_policy.md).
 
 ```powershell
-python -m sagapep prepare --data data/datasets/lhs_article.csv --representations AAC
-python -m sagapep train --data data/datasets/lhs_article.csv --representations AAC --algorithms BR --cv-splits 2 --cv-repeats 1
+python -m sagapep prepare --data data/datasets/lhs_article.csv
+python -m sagapep train --data data/datasets/lhs_article.csv --representations "AAL;AAC+CKSAAGP:1" --algorithms BR --cv-splits 2 --cv-repeats 1
 python -m sagapep ga --data data/datasets/lhs_article.csv --all-trained --runs 1 --generations 2
-python -m sagapep prepare --data C:\Dados\externo.csv --allow-singletons --representations AAC --sequence-column seq --target-column score --invalid-policy error
+python -m sagapep prepare --data C:\Dados\externo.csv --allow-singletons --sequence-column seq --target-column score --invalid-policy error
 ```
 
 As opções reduzidas de treino/AG acima são exemplos de software, não o protocolo

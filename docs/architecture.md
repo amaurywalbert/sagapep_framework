@@ -11,9 +11,14 @@ O CSV READY tem somente sequência/score; proveniência e protocolo ficam fora d
 e participam do fingerprint da preparação. Sequências PENDING/PARTIAL são recusadas.
 
 DataConfig.allow_singletons é opt-in para CSVs externos e automático para READY.
-Quando desativado, o campo é omitido da identidade histórica. AAC aceita monômeros;
-pares produzem erro explícito antes da extração. descriptors.py permanece intacto,
-preservando assinaturas e bundles históricos. AG conserva seus limites anteriores.
+Quando desativado, o campo é omitido da identidade histórica. Na candidata 0.8.1,
+descriptor_policy.py acrescenta zero_vector para monômeros admitidos em pares;
+AAC continua normal. O contrato assinado entra no fingerprint/cache e nos
+metadados dos modelos novos; ModelBundle.transform atende predição e inferência
+do AG. Artefatos sem esse campo retêm a transformação antiga. descriptors.py
+permanece intacto, preservando sua assinatura e os bundles históricos. Para
+comprimento >=2 a transformação delega ao código histórico sem alterar valores.
+Detalhes em [singleton_policy.md](singleton_policy.md). O AG conserva seus limites.
 SQLite v2 aceita monômeros sem editar a migração v1; bancos existentes exigem
 backup consistente antes da transação, preservando IDs e relações. Não se deve
 usar a cópia migrada para executar código antigo: preserve o backup v1.

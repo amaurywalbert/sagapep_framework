@@ -1,6 +1,6 @@
 # SAGAPEP Framework
 
-**0.8.0 candidata, em revisão:** construção e gerenciamento independente de
+**0.8.1 candidata, em revisão:** construção e gerenciamento independente de
 datasets por Random/LHS, preset article-296, sequências pendentes, importação
 incremental pelo SQLite existente e publicação explícita de datasets completos.
 Sem tag/release nova antes da integração. A baseline publicada continua v0.7.0.
@@ -13,8 +13,11 @@ python -m sagapep dataset-status --dataset-id lhs_article
 python -m sagapep dataset-list
 ```
 
-Ambos os presets geram 296 sequências distintas sem scores. Para monômeros,
-use AAC; descritores de pares mantêm incompatibilidade explícita. Bancos SQLite
+Ambos os presets geram 296 sequências distintas sem scores. Na preparação de
+monômeros admitidos, AAC permanece normal e AAL/CKSNAP/CKSAAGP usam `zero_vector`,
+conforme comunicação direta do autor fornecida pelo responsável pelo projeto.
+Os híbridos também funcionam; [política e compatibilidade](docs/singleton_policy.md).
+Bancos SQLite
 v1 exigem backup antes da migração: `docking-init --backup-dir PASTA`.
 
 ## Complete Thesis Baseline v0.7.0

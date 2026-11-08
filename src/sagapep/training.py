@@ -35,7 +35,8 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
         raise ValueError("A CV exige pelo menos duas observações por dobra e o teste, quando usado, pelo menos duas.")
     write_json(output / "training_configuration.json", {"training_id": training_id,
         "dataset_fingerprint": dataset.fingerprint, "config": asdict(config), "versions": versions(),
-        "created_at": now(), "evaluation_enabled": evaluate, "development_rows": development.tolist(), "test_rows": test.tolist()})
+        "created_at": now(), "evaluation_enabled": evaluate, "development_rows": development.tolist(), "test_rows": test.tolist(),
+        **({'transformation_contract': dataset.transformation_contract} if dataset.transformation_contract else {})})
     y = dataset.frame.target.to_numpy(float)
     summaries, folds_all, predictions_all, ids = [], [], [], []
     def checkpoint_models():
@@ -88,6 +89,8 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
                 "convergence_warning": final_model.sagapep_convergence_warning,
                 "mlp_max_iter_reached_folds": int(folds.fit_status.eq("maximum_iterations_reached").sum()),
                 **metrics}
+            if dataset.transformation_contract:
+                metadata['transformation_contract'] = dict(dataset.transformation_contract)
             # JSON round-trip ensures catalog and bundle have identical serialization semantics.
             metadata = json.loads(json.dumps(metadata))
             try:

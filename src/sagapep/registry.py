@@ -12,6 +12,7 @@ import pandas as pd
 from .artifacts import file_digest, versions, write_json
 from .data import extractor_signature
 from .descriptors import feature_names, transform_sequences
+from .descriptor_policy import validate_contract, transform_sequences as transform_with_policy
 from .domain import ApplicabilityDomain
 from .surrogates import SurrogateConfig
 
@@ -33,15 +34,24 @@ class ModelBundle:
     def validate(self) -> None:
         if self.metadata["extractor_signature"] != extractor_signature():
             raise ValueError("Modelo incompatível com a implementação atual dos descritores.")
+        validate_contract(self.metadata.get('transformation_contract', {}))
         names = feature_names(self.config.descriptors)
         if names != self.metadata["feature_names"] or len(names) != self.estimator.n_features_in_:
             raise ValueError("Nomes, ordem ou quantidade de atributos incompatíveis com o modelo.")
         if self.metadata["versions"]["scikit-learn"] != versions()["scikit-learn"]:
             raise ValueError("Versão do scikit-learn diferente da usada para persistir o modelo.")
 
-    def predict(self, sequences) -> np.ndarray:
+    def transform(self, sequences) -> np.ndarray:
+        """One persisted transformation contract for prediction and the GA guard."""
         self.validate()
-        return self.estimator.predict(transform_sequences(sequences, self.config.descriptors))
+        contract = self.metadata.get('transformation_contract', {})
+        if contract:
+            return transform_with_policy(sequences, self.config.descriptors,
+                                         singleton_pair_policy=contract['singleton_pair_policy'])
+        return transform_sequences(sequences, self.config.descriptors)
+
+    def predict(self, sequences) -> np.ndarray:
+        return self.estimator.predict(self.transform(sequences))
 
 
 class ModelCatalog:

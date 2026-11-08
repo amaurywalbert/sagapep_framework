@@ -1,7 +1,7 @@
 """Module 1: audited CSV cleaning and content-addressed feature extraction."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import json
 from pathlib import Path
 import re
@@ -13,6 +13,7 @@ from .artifacts import digest, file_digest, now, versions, write_json
 from .config import ALL_DESCRIPTORS, DataConfig, label
 from .descriptors import (AMINO_ACIDS, DESCRIPTOR_VERSION, canonical_descriptors,
                           feature_names, transform_sequences)
+from .descriptor_policy import policy_contract, validate_contract, transform_sequences as transform_with_policy
 
 
 def extractor_signature() -> str:
@@ -31,6 +32,7 @@ class PreparedDataset:
     config: DataConfig
     fingerprint: str
     frame: pd.DataFrame
+    transformation_contract: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, directory: Path) -> "PreparedDataset":
@@ -40,29 +42,38 @@ class PreparedDataset:
             raise ValueError("A implementação dos descritores mudou; prepare os dados novamente.")
         if file_digest(directory / "cleaned_data.csv") != manifest["cleaned_sha256"]:
             raise ValueError("Dados preparados foram alterados após a auditoria.")
+        contract = validate_contract(manifest.get('transformation_contract', {}))
         return cls(directory, DataConfig(**manifest["config"]), manifest["fingerprint"],
-                   pd.read_csv(directory / "cleaned_data.csv", keep_default_na=False, float_precision="round_trip"))
+                   pd.read_csv(directory / "cleaned_data.csv", keep_default_na=False, float_precision="round_trip"), contract)
 
     def features(self, descriptors: tuple[str, ...]) -> np.ndarray:
         descriptors = canonical_descriptors(descriptors)
-        if self.frame.sequence.str.len().eq(1).any() and any(d != 'AAC' for d in descriptors):
-            raise ValueError('Sequências de um resíduo suportam somente AAC nesta versão; descritores de pares permanecem históricos.')
+        contract = validate_contract(self.transformation_contract)
+        if not contract and self.frame.sequence.str.len().eq(1).any() and any(d != 'AAC' for d in descriptors):
+            raise ValueError('Dataset preparado com contrato histórico; prepare novamente para habilitar zero_vector.')
         names = feature_names(descriptors)
-        key = digest({"data": self.fingerprint, "descriptors": descriptors, "names": names,
-                      "extractor": extractor_signature()})
+        identity = {"data": self.fingerprint, "descriptors": descriptors, "names": names,
+                    "extractor": extractor_signature()}
+        if contract:
+            identity['transformation_contract'] = contract
+        key = digest(identity)
         path = self.directory / f"{safe_name(self.config.dataset_id)}_{label(descriptors)}_{key[:16]}.csv"
         metadata_path = path.with_suffix(".json")
         if path.exists() and metadata_path.exists():
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            if metadata["key"] == key and metadata["sha256"] == file_digest(path):
+            if (metadata["key"] == key and metadata["sha256"] == file_digest(path)
+                    and metadata.get('transformation_contract', {}) == contract):
                 stored = pd.read_csv(path, keep_default_na=False, float_precision="round_trip")
                 if stored.columns.tolist() == ["sequence", "target", *names] and stored.sequence.tolist() == self.frame.sequence.tolist():
                     return stored[names].to_numpy(float)
             raise ValueError(f"Cache de atributos inconsistente: {path}")
-        values = transform_sequences(self.frame.sequence, descriptors)
+        values = (transform_with_policy(self.frame.sequence, descriptors,
+                    singleton_pair_policy=contract['singleton_pair_policy']) if contract
+                  else transform_sequences(self.frame.sequence, descriptors))
         pd.concat([self.frame[["sequence", "target"]], pd.DataFrame(values, columns=names)], axis=1).to_csv(path, index=False)
         write_json(metadata_path, {"key": key, "sha256": file_digest(path), "descriptors": descriptors,
-                                   "feature_names": names, "rows": len(values)})
+                                   "feature_names": names, "rows": len(values),
+                                   **({'transformation_contract': contract} if contract else {})})
         return values
 
 
@@ -104,10 +115,10 @@ def prepare_data(config: DataConfig, root: Path,
             raise ValueError('Quantidade diverge do manifesto READY.')
     if file_digest(source) != source_hash:
         raise ValueError('Fonte mudou durante a leitura.')
-    if config.allow_singletons and literal.str.strip().str.len().eq(1).any():
-        requested = descriptor_sets if descriptor_sets is not None else tuple((d,) for d in ALL_DESCRIPTORS)
-        if any(d != 'AAC' for ds in requested for d in canonical_descriptors(ds)):
-            raise ValueError('Dataset com monômeros: selecione --representations AAC; descritores de pares são incompatíveis.')
+    numeric_targets = pd.to_numeric(raw[config.target_column], errors='coerce')
+    if config.allow_singletons and (canonical & literal.str.strip().str.len().eq(1)
+                                   & np.isfinite(numeric_targets)).any():
+        identity['transformation_contract'] = policy_contract()
     fingerprint = digest(identity)
     directory = Path(root) / f"{safe_name(config.dataset_id)}_{fingerprint[:20]}"
     if (directory / "dataset.json").exists():

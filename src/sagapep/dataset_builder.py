@@ -153,7 +153,9 @@ def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET
         raise ValueError('Fonte mudou durante a auditoria.')
     return {'dataset_id': Path(path).stem, 'path': str(Path(path)), 'sha256': before,
             'rows': int(audit['rows_clean']), 'min_length': int(audit['min_length']),
-            'max_length': int(audit['max_length']), 'state': 'READY' if ready_source(path) else 'EXTERNAL_VALID'}
+            'max_length': int(audit['max_length']),
+            'monomers': int(prepared.frame.sequence.str.len().eq(1).sum()),
+            'state': 'READY' if ready_source(path) else 'EXTERNAL_VALID'}
 
 
 def discover_datasets(root=Path('data')):

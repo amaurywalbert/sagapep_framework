@@ -6,6 +6,40 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Monômeros com zero_vector — candidata 0.8.1 (05/11/2026)
+
+Base efetiva: HEAD local limpa 00108086a72e36ed2badb852ea2ea1035c035ddd,
+branch codex/dataset-builder-lhs, PR #9 ainda aberto e não integrado. A correção
+é isolada em codex/singleton-pair-zero-vector, dependente dessa branch. A regra
+para monômeros foi confirmada diretamente por Vinícius P. Duarte e transmitida
+pelo responsável pelo projeto; não se atribui esse detalhe ao texto do artigo.
+
+| Verificação | Resultado e evidência local |
+| --- | --- |
+| Suíte integral final | 251 testes em 153,139 s: 250 aprovados, um ignorado por privilégio Windows de links simbólicos, zero falhas/erros. results/singleton_zero_vector_20261105/final-tests.log. |
+| Política e integração | Dez testes novos: 20 monômeros, AAC, pares e todos os k/híbridos; igualdade para sequências >=2; inválidos; cache, contrato e persistência; menu 2 real com padrões/confirmação/cancelamento; AG reduzido. policy-tests.log, dez aprovados em 16,862 s. |
+| Cinco surrogates | Fixtures sintéticas: BR/RF/KNN/SVM/MLP × AAL, CKSNAP:5 e AAC+CKSAAGP:1, 15 modelos; 32 observações, CV 2×1, holdout 25%, RF 3 árvores e MLP 4 unidades/2 épocas somente no teste. Previsões antes/depois da persistência exatamente iguais e política compartilhada com o guard do AG. |
+| Dataset real READY | base_lhs.csv: 296 linhas e os 20 monômeros preservados; 12 descritores individuais e todas as representações de DEFAULT_SETS finitos; AAC normal e pares exatamente zerados nos monômeros. Nova pasta em results/singleton_zero_vector_20261105/processed/, sem alterar o CSV/manifesto original. |
+| Smoke real reduzido | BR/AAL e BR/AAC+CKSAAGP:1 sobre base_lhs, CV 2×1, sem alterar defaults; predições exatas antes/depois de recarga; BR/AAL com população 6, uma geração e mínimo de 2 resíduos. smoke-summary.json e smoke_training/smoke_models/smoke_ga. Não é reprodução experimental integral nem docking novo. |
+| Regressão determinística | Código anterior 0010808 contra candidato: igualdade exata de 11 tabelas e previsões dos cinco algoritmos com o script histórico reduzido; comparison/comparison.json. AAC/CV 2×1, RF 4 árvores, MLP 4 unidades/2 épocas, população 12/três gerações/dois AGs por modelo somente no ensaio. |
+| Modelo histórico real | Bundle BR/AAL produzido pelo código anterior, sem contrato novo, carregado e selecionado pelo catálogo atual; previsões exatamente iguais, recusa de monômeros mantida. old_pair_compatibility.json. No harness extraído, descriptors.py recebe os bytes idênticos do arquivo local para preservar CRLF/assinatura; não há bypass ou whitelist de hashes. |
+| Integridade preservada | 377 arquivos inventariados antes da mudança e conferidos após o smoke com SHA-256 idêntico: dados, pendentes, fontes HPEPDOCK, manifestos, SQLite, modelos/metadados históricos e descriptors.py. protected-before.json e smoke-summary.json. Nenhum arquivo científico original é regravado. |
+| Identidades anteriores | Fingerprint de base_uesb e assinatura do extrator idênticos; preparado AAC legado de base_lhs ainda carrega. Nova preparação de monômeros ganha contrato/fingerprint/cache distintos e deixa o preparado anterior intacto. before.json e smoke-summary.json. |
+| Versão/interfaces | Pacote instalado, CLI e artifacts.py identificam 0.8.1 candidata. Instalação editável --no-deps sem atualizar bibliotecas científicas. Help/version e git diff --check conferidos; CI mantém Linux/Windows Python 3.11. |
+
+Ambiente: Windows/Python 3.11.9, NumPy 2.4.6, pandas 3.0.5 e scikit-learn 1.9.1,
+sem troca de bibliotecas para aprovar testes. TMP/TEMP ficam em subpasta nova da
+auditoria. Logs são ignorados pelo Git. Relatório e instruções:
+[singleton_policy.md](singleton_policy.md).
+
+Diferença esperada autorizada: somente monômeros admitidos recebem vetores de
+pares nulos sob o contrato novo. Modelos de pares não distinguem os 20 monômeros
+entre si, por construção; AAC mantém essa distinção. Artefatos históricos não
+ganham a política automaticamente, preservando assinatura e verificações de
+integridade/versão. Não há mudança de geração, dados finais, scores, docking,
+seleção de modelos, fórmulas para >=2 ou algoritmo genético. A comunicação direta
+não estabelece reprodução integral dos resultados do artigo.
+
 ### Dataset Builder — candidata 0.8.0 (26/10/2026)
 
 HEAD inicial c055e1675fbdb13dfab4cc36398ac8c6424cace8; main remota

@@ -1,5 +1,10 @@
 # Menu interativo: navegação e revisão de usabilidade
 
+Na candidata 0.8.1, a opção 2 preserva monômeros admitidos com a política
+zero_vector em AAL/CKSNAP/CKSAAGP, mantendo AAC normal. A mensagem e o resumo
+mostram contagem e política; representações padrão e híbridas funcionam sem
+selecionar apenas AAC. Veja o [passo a passo de base_lhs](singleton_policy.md).
+
 Na candidata 0.8.0 foi acrescentado **8 — Construir e gerenciar datasets**:
 gerar, listar, consultar status, exportar pendentes, finalizar, planejar avaliações
 e importar resultados. Formulários de escrita exibem resumo e confirmação negativa
