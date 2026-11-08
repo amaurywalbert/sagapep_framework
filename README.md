@@ -1,10 +1,15 @@
 # SAGAPEP Framework
 
-**0.8.1 candidata, em revisão:** construção e gerenciamento independente de
+**0.8.2 candidata, em revisão:** construção e gerenciamento independente de
 datasets por Random/LHS, preset article-296, sequências pendentes, importação
 incremental pelo SQLite existente e publicação explícita de datasets completos.
 Sem tag/release nova antes da integração. A baseline publicada continua v0.7.0.
 Consulte o [manual e relatório do Dataset Builder](docs/dataset_builder.md).
+
+Seleção de modelos agora mostra ambiente ativo, compatibilidade e treinamentos.
+No acervo local auditado, os bundles usam scikit-learn 1.8.0; a `.venv` 1.9.1
+é incompatível com esses bundles. Use o ambiente registrado no treinamento,
+sem editar modelos ou repetir o treino. [Diagnóstico e instruções para base_lhs](docs/model_selection.md).
 
 ```powershell
 python -m sagapep dataset-generate --method lhs --preset article-296 --dataset-id lhs_article --seed 42

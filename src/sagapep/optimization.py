@@ -44,11 +44,12 @@ class PersistedPredictor:
 
 def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path, *, model_ids=(),
              default_selection: bool = True, ga_config: GAConfig = GAConfig(), runs: int = 10,
-             seed: int = 42, output_dir: Path | None = None, status=print) -> dict:
+             seed: int = 42, output_dir: Path | None = None, status=print, training_id=None) -> dict:
     if runs < 1 or seed < 0:
         raise ValueError("runs deve ser positivo e seed não negativa.")
     started = perf_counter()
-    bundles = catalog.select(dataset.fingerprint, model_ids=model_ids, default=default_selection)
+    bundles = catalog.select(dataset.fingerprint, model_ids=model_ids, default=default_selection,
+                             dataset=dataset, **({'training_id': training_id} if training_id is not None else {}))
     # The dataset/model objective is authoritative, including when GAConfig uses its default.
     ga_config = replace(ga_config, objective=dataset.config.objective)
     GeneticAlgorithm(ga_config, lambda s: np.zeros(len(s)), seed=seed)  # validate before creating artifacts

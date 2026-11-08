@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sagapep-framework"
-version = "0.8.1"
+version = "0.8.2"
 description = "Framework auditável para descoberta de peptídeos assistida por surrogates"
 readme = "README.md"
 requires-python = ">=3.11"

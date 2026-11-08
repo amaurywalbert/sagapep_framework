@@ -167,7 +167,7 @@ class InteractiveExternalTests(unittest.TestCase):
                     main()
                 pipeline.assert_not_called()
                 routes = [c.args[0][0] for c in execute.call_args_list]
-                self.assertEqual(routes, {'1': ['pipeline'], "2": ["prepare"], "3": ["train"], "4": ["models", "ga"], "5": ["pipeline"]}[module])
+                self.assertEqual(routes, {'1': ['pipeline'], "2": ["prepare"], "3": ["train"], "4": ["ga"], "5": ["pipeline"]}[module])
 
 
 class InteractiveEquivalenceTests(unittest.TestCase):

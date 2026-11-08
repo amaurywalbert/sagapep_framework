@@ -6,6 +6,33 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Seleção de modelos de base_lhs — candidata 0.8.2 (05/11/2026)
+
+Base limpa e74b792e3d55843097584973831fea1503be2a01, PR #10 ainda aberto sobre
+o PR #9. Branch isolada codex/model-selection-diagnostics. O responsável confirmou
+que a sessão problemática estava com a .venv ativada.
+
+| Verificação | Evidência e alcance |
+| --- | --- |
+| Causa reproduzida antes da correção | .venv: scikit-learn 1.9.1, zero modelos compatíveis; todos os 105 bundles registram 1.8.0. Python global 1.8.0: 50 compatíveis para base_lhs atual. menu-before-venv.log e menu-before-global.log. |
+| Catálogo real | 105 modelos: 50 UESB, cinco AAC LHS legados, 50 LHS recentes. Hashes e inferência dos 105 válidos no ambiente 1.8.0. Para o contrato atual LHS, os 55 restantes pertencem a outra base/contrato. before-global-diagnosis.json e after-global-diagnosis.json. |
+| Identidade da base | Fingerprint atual e recente iguais: 28b9e2820affd129911195291be03eaa0683079f927fa90787bcc5033e5ca58b. Extrator, zero_vector, fonte, limpeza, colunas, objetivo e proveniência READY também iguais. Nenhum fingerprint foi alterado. |
+| Seleção real | Mesmos IDs de e74b792 nas três modalidades: 4 automáticos, um explícito, 50 de um treinamento; predições dos 50 recentes exatamente iguais. Os 50 UESB também preservaram seleção em sua base. selection-reference.json e smoke-summary.json; referência extraída com os bytes locais inalterados dos arquivos assinados para preservar CRLF/SHA-256. |
+| CLI/menu | Prévia real do menu nas três modalidades e preparação/seleção real pela CLI, inclusive --training-id, com os mesmos IDs. Para não executar 50 AGs, optimize foi interceptado somente nessa conferência de seleção; cli-real-selection.json declara o escopo. |
+| AG real reduzido | BR/AAC model_20261105T201212_badc96a11378, treinamento training_20261105T201211_5c8b60f0024a. Uma execução, duas gerações, população 12, seed 42: 32 avaliações finitas e elegíveis, domínio funcional, CSVs/figuras/relatórios gerados. real_ga/optimization_20261106T005037_85432b0a51a2/. Sem retreinamento operacional, docking ou ajuste científico. |
+| Regressões | Oito testes novos com fixtures sintéticas: compatibilidade, 20 monômeros, contratos, versões, integridade, dois treinamentos, seleção 2+2/IDs/todos, CLI/menu e AG reduzido. Expectativas de interface existentes foram adaptadas à prévia contextualizada em vez da listagem indiscriminada. |
+| Suíte integral | 259 testes em 151,952 s na .venv: 258 aprovados, um ignorado por privilégio Windows de links simbólicos, zero falhas/erros; full-tests.log. Após incremento 0.8.2, oito testes de diagnóstico e oito de consolidação/versão aprovados novamente; final-selection-tests.log e version-and-baseline-tests.log. |
+| Preservação | 590 arquivos operacionais inventariados antes da mudança mantêm SHA-256 idêntico; preservation.json. Dados, preparados existentes, modelos/metadados, resultados e SQLite não são regravados. Código científico de preparo/extração/treinamento/AG/domínio permanece intacto. |
+| Versão e ambiente | Pacote editável da .venv, CLI e artifacts.py em 0.8.2 candidata, sem atualizar bibliotecas. Validação operacional executada com Python global 3.11.9/scikit-learn 1.8.0/NumPy 2.4.1/pandas 3.0.0; testes de software na .venv 3.11.9/1.9.1/2.4.6/3.0.5. Help/version e git diff --check conferidos. |
+
+Evidências locais em results/model_selection_audit_20261105/, ignoradas pelo Git.
+Não houve normalização artificial de versões, edição de bundles, migração de
+fingerprints ou novo treino completo. O filtro que recusava a versão diferente
+continua rigoroso; a correção expõe a causa e orienta o uso do ambiente compatível
+já disponível. Resultados reduzidos validam o software, não superioridade científica.
+O CI mantém Linux/Windows Python 3.11; o head do PR deve ser aprovado antes da
+integração. Relatório completo e passo a passo: [model_selection.md](model_selection.md).
+
 ### Monômeros com zero_vector — candidata 0.8.1 (05/11/2026)
 
 Base efetiva: HEAD local limpa 00108086a72e36ed2badb852ea2ea1035c035ddd,

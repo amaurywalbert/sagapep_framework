@@ -1,5 +1,15 @@
 # Arquitetura do SAGAPEP
 
+## Diagnóstico de compatibilidade — candidata 0.8.2
+
+ModelCatalog.diagnose compartilha os critérios de select e informa o ambiente
+ativo, exclusões por modelo e treinamentos compatíveis. A verificação opcional
+confere hashes, carga e inferência; runtimes com versão de scikit-learn diferente
+não desserializam os bundles. Não se altera identidade ou metadado para obter
+compatibilidade. ga --training-id restringe um treinamento, mantendo as regras
+2+2/IDs/todos; menu e CLI usam o mesmo serviço com o contrato do dataset.
+Diagnóstico real, correção de ambiente e instruções: [model_selection.md](model_selection.md).
+
 ## Extensão independente — candidata 0.8.0
 
 O [Dataset Builder](dataset_builder.md) acrescenta amostragem Random/LHS e gestão

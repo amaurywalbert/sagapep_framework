@@ -28,7 +28,7 @@ def dataset():
 def entry(model_id, training_id='latest_training', created_at='2026-10-20T10:00:00+00:00', **overrides):
     return {'model_id': model_id, 'training_id': training_id, 'created_at': created_at,
         'dataset_fingerprint': 'compatible_data', 'extractor_signature': extractor_signature(), 'versions': versions(),
-        'dataset_id': 'data', 'target_column': 'best_docking_score', 'objective': 'minimize', 'algorithm': 'BR',
+        'dataset_id': 'data', 'target_column': 'best_docking_score', 'sequence_column': 'peptide_fasta_sequence', 'objective': 'minimize', 'algorithm': 'BR',
         'representation': 'AAC', 'category': 'custom', 'config': model_id,
         'rmse_mean': None, 'rmse_std': None, 'mae_mean': None, 'r2_mean': None, **overrides}
 
@@ -39,9 +39,8 @@ class InteractiveCatalogTests(unittest.TestCase):
             with self.subTest(mode=mode), patch('builtins.input', side_effect=inputs(mode)), patch('sagapep.cli.main') as execute, patch(
                     'sagapep.data.prepare_data', return_value=dataset()), patch.object(ModelCatalog, 'select', return_value=[SimpleNamespace(metadata=entry('m1'))]) as select, patch('sys.stdout', new_callable=StringIO) as output:
                 main()
-            self.assertEqual(execute.call_args_list[0].args[0], ['models', '--catalog', CATALOG])
-            self.assertEqual(execute.call_args_list[1].args[0], ['ga', *COMMON, '--catalog', CATALOG])
-            select.assert_called_once_with('compatible_data', model_ids=(), default=True)
+            self.assertEqual(execute.call_args_list[0].args[0], ['ga', *COMMON, '--catalog', CATALOG])
+            select.assert_called_once_with('compatible_data', model_ids=(), default=True, dataset=dataset())
             for label in ('1 - Seleção automática', '2 - Selecionar modelos por ID', '3 - Todos os modelos'):
                 self.assertIn(label, output.getvalue())
 
@@ -51,7 +50,7 @@ class InteractiveCatalogTests(unittest.TestCase):
             main()
         self.assertEqual(execute.call_args.args[0], ['ga', *COMMON, '--catalog', CATALOG, '--model-ids', 'model_B,model_A'])
         self.assertEqual(output.getvalue().count('Informe pelo menos um ID'), 2)
-        select.assert_called_once_with('compatible_data', model_ids=('model_B', 'model_A'), default=False)
+        select.assert_called_once_with('compatible_data', model_ids=('model_B', 'model_A'), default=False, dataset=dataset())
 
     def test_invalid_selection_reprompts(self):
         with patch('builtins.input', side_effect=['9', 'invalid', '2', 'model_A']), patch('sagapep.data.prepare_data', return_value=dataset()), patch.object(
@@ -65,7 +64,7 @@ class InteractiveCatalogTests(unittest.TestCase):
         with patch('builtins.input', side_effect=inputs('3')), patch('sagapep.cli.main') as execute, patch(
                 'sagapep.data.prepare_data', return_value=dataset()) as prepare, patch.object(ModelCatalog, 'select', return_value=selected) as select, patch('sys.stdout', new_callable=StringIO) as output:
             main()
-        select.assert_called_once_with('compatible_data', model_ids=(), default=False)
+        select.assert_called_once_with('compatible_data', model_ids=(), default=False, dataset=dataset())
         # Preview writes only into a TemporaryDirectory and never passes that removed path to the CLI.
         self.assertNotEqual(prepare.call_args.args[1], Path(FrameworkConfig().output) / 'datasets')
         self.assertFalse(prepare.call_args.args[1].exists())
@@ -77,7 +76,7 @@ class InteractiveCatalogTests(unittest.TestCase):
         with patch('builtins.input', side_effect=inputs('3', confirm='n')), patch('sagapep.cli.main') as execute, patch(
                 'sagapep.data.prepare_data', return_value=dataset()), patch.object(ModelCatalog, 'select', return_value=[SimpleNamespace(metadata=entry('m'))]), patch('sys.stdout', new_callable=StringIO) as output:
             main()
-        execute.assert_called_once_with(['models', '--catalog', CATALOG])
+        execute.assert_not_called()
         self.assertIn('Operação cancelada', output.getvalue())
 
     def test_catalog_failure_is_visible_and_allows_a_new_selection(self):
@@ -101,7 +100,8 @@ class InteractiveCatalogTests(unittest.TestCase):
         by_id = {row['model_id']: SimpleNamespace(metadata=row) for row in entries}
         selections, options = [], []
         def optimize(prepared, catalog, root, **kwargs):
-            models = catalog.select(prepared.fingerprint, model_ids=kwargs['model_ids'], default=kwargs['default_selection'])
+            models = catalog.select(prepared.fingerprint, model_ids=kwargs['model_ids'], default=kwargs['default_selection'],
+                                    training_id=kwargs.get('training_id'), dataset=prepared)
             selections.append([b.metadata['model_id'] for b in models])
             options.append(kwargs)
             return {'report': Path('mock_report.md')}
@@ -109,9 +109,9 @@ class InteractiveCatalogTests(unittest.TestCase):
                 'sagapep.data.prepare_data', return_value=dataset()), patch('sagapep.cli.prepare_data', return_value=dataset()), patch(
                 'sagapep.cli.optimize', side_effect=optimize), patch('sagapep.ga.GeneticAlgorithm.run', side_effect=AssertionError('real GA')), patch(
                 'sagapep.training.fit_surrogate', side_effect=AssertionError('training')), patch('sys.stdout', new_callable=StringIO):
-            with patch('builtins.input', side_effect=inputs('3')):
+            with patch('builtins.input', side_effect=inputs('3', '1')):
                 main()
-            cli_main(['ga', *COMMON, '--catalog', CATALOG, '--all-trained'])
+            cli_main(['ga', *COMMON, '--catalog', CATALOG, '--all-trained', '--training-id', 'latest_training'])
         self.assertEqual(selections, [[row['model_id'] for row in latest]] * 2)
         self.assertEqual(options[0], options[1])
 

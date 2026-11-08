@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.1")
+    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.2")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> None:
     common.add_argument("--catalog", type=Path, help="Padrão: OUTPUT/models.")
     for module in ("prepare", "train", "models", "ga", "pipeline"):
         command = commands.add_parser(module, parents=[common])
+        if module == 'models':
+            command.add_argument('--diagnose', action='store_true', help='Diagnosticar compatibilidade com a base e o Python ativos.')
+            command.add_argument('--verify-models', action='store_true', help='Com --diagnose: conferir hashes, carregar bundles compatíveis com o runtime e testar inferência.')
+        if module == 'ga':
+            command.add_argument('--training-id', help='Restringir a seleção a um único treinamento compatível; combine com --all-trained para todos.')
         if module in {"prepare", "train", "pipeline"}:
             command.add_argument("--representations", help='Representações: "AAC;AAL+CKSAAGP:1;CKSNAP:5".')
         if module in {"train", "pipeline"}:
@@ -105,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Relatório: {result['report']}")
             return
         config = FrameworkConfig.load(args.config) if args.config else FrameworkConfig()
+        configured_root = Path(config.output)
         root = args.output or Path(config.output)
         data_updates = {field: getattr(args, field) for field in ("dataset_id", "sequence_column", "target_column", "objective", "invalid_policy", "conflict_policy", "allow_singletons") if getattr(args, field) is not None}
         if args.data:
@@ -127,8 +133,26 @@ def main(argv: list[str] | None = None) -> None:
             training_updates["seed"] = args.seed
         config = replace(config, output=str(root), data=replace(config.data, **data_updates), training=replace(config.training, **training_updates),
                          seed=args.seed if args.seed is not None else config.seed)
-        catalog = ModelCatalog(args.catalog or root / "models")
+        catalog = ModelCatalog(args.catalog or (configured_root if args.module == 'models' and args.diagnose else root) / "models")
         if args.module == "models":
+            if args.diagnose:
+                from tempfile import TemporaryDirectory
+                with TemporaryDirectory() as tmp:
+                    dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, Path(tmp), ())
+                    if args.prepared:
+                        for field, value in data_updates.items():
+                            if field != 'path' and getattr(dataset.config, field) != value:
+                                raise ValueError(f'--prepared diverge de {field}; use a base correspondente.')
+                    report = catalog.diagnose(dataset.fingerprint, dataset=dataset, verify=args.verify_models)
+                if args.output:
+                    from .artifacts import new_experiment, write_json
+                    destination = new_experiment(args.output, 'model_diagnosis')
+                    write_json(destination / 'diagnosis.json', report)
+                    print(f"Diagnóstico: {destination / 'diagnosis.json'}")
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                return
+            if args.verify_models:
+                parser.error('--verify-models exige --diagnose.')
             frame = catalog.table()
             print(frame.to_string(index=False) if len(frame) else "Nenhum modelo persistido neste catálogo.")
             return
@@ -159,7 +183,8 @@ def main(argv: list[str] | None = None) -> None:
                 result = train_models(dataset, config.training, catalog, root)
             else:
                 result = optimize(dataset, catalog, root, model_ids=config.model_ids, default_selection=config.default_selection,
-                                  ga_config=config.ga, runs=config.runs, seed=config.seed)
+                                  ga_config=config.ga, runs=config.runs, seed=config.seed,
+                                  **({'training_id': args.training_id} if args.training_id is not None else {}))
         print(f"Relatório: {result['report']}")
     except (ValueError, OSError, TypeError, KeyError, sqlite3.Error) as error:
         parser.exit(2, f"SAGAPEP: {error}\n")
