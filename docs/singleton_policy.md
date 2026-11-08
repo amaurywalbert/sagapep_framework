@@ -1,4 +1,8 @@
-# Monômeros — política zero_vector (0.8.1 candidata)
+# Monômeros — política zero_vector (consolidação 0.8.2)
+
+Política desenvolvida na candidata 0.8.1 e incorporada à
+[baseline 0.8.2](baseline_v082.md). As evidências conservam seus identificadores
+históricos; nenhum modelo ou contrato é regravado pela consolidação.
 
 ## Regra científica e origem
 

@@ -6,6 +6,28 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Consolidação da baseline 0.8.2 (08/11/2026)
+
+Escopo: integração sequencial #9 → #10 → #11 por merge commits, atualização
+documental e retirada de três logs locais do índice de distribuição. Nenhuma
+mudança em código científico posterior ao head b48a69a do PR #11. Pacote, CLI
+e metadados permanecem em 0.8.2, candidata final antes desta mesma publicação.
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Suíte integral local | 259 testes em 158,405 s: 258 aprovados, um ignorado por privilégio Windows de links simbólicos, zero falhas/erros. Fixtures incluem preparo histórico/monômeros, cinco surrogates, persistência/seleção, AG reduzido, builder, SQLite e relatórios. |
+| Dependências e interfaces | pip check sem requisitos quebrados na .venv e no ambiente operacional 1.8.0; help, versão 0.8.2 e abertura/saída do menu 1–8 conferidos. Nenhuma biblioteca alterada. |
+| Preservação | SHA-256 idêntico de 2.372 arquivos científicos preexistentes (3.105.432.786 bytes), incluindo dados, banco, modelos, preparados, docking, relatórios/snapshots e fontes. Logs históricos locais permanecem no disco após sair do índice. |
+| Distribuição | Staging explícito, busca de padrões fortes de tokens/chaves privadas, inspeção de tipos proibidos e arquivos >10 MiB. O exemplo HPEPDOCK intencionalmente versionado permanece como fixture. Assets não distribuem resultados operacionais. |
+| CI | Linux/Windows Python 3.11 nos PRs e no commit final são requisitos de publicação; URLs, SHA e resultados efetivos ficam no manifesto da release. |
+| Análise acadêmica | results/scientific_baseline_review preservado como trabalho local em andamento; não integrado à release e não apresentado como validação científica concluída. |
+
+Ambiente de testes: Python 3.11.9, NumPy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1.
+Bundles reais permanecem em 1.8.0 e exigem o runtime correspondente; não se
+relaxam as guardas. Nenhum treinamento operacional completo ou docking novo.
+Evidências locais ignoradas: results/release_v082_audit_20261108/. Identidade
+imutável e limites da entrega: [baseline_v082.md](baseline_v082.md).
+
 ### Seleção de modelos de base_lhs — candidata 0.8.2 (05/11/2026)
 
 Base limpa e74b792e3d55843097584973831fea1503be2a01, PR #10 ainda aberto sobre

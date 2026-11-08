@@ -1,12 +1,12 @@
 # Menu interativo: navegação e revisão de usabilidade
 
-Na candidata 0.8.2, o menu 4 mostra Python/scikit-learn ativos, modelos
+Na versão 0.8.2, o menu 4 mostra Python/scikit-learn ativos, modelos
 cadastrados/associados/compatíveis, IDs aptos e motivos dos incompatíveis. A
 opção 3 permite escolher o treinamento se houver mais de um compatível. A
 seleção 2+2 e a seleção por IDs mantêm suas regras; a prévia e a execução usam
 ModelCatalog. [Diagnóstico de base_lhs e ambiente correto](model_selection.md).
 
-Na candidata 0.8.1, a opção 2 preserva monômeros admitidos com a política
+Desde a candidata 0.8.1, a opção 2 preserva monômeros admitidos com a política
 zero_vector em AAL/CKSNAP/CKSAAGP, mantendo AAC normal. A mensagem e o resumo
 mostram contagem e política; representações padrão e híbridas funcionam sem
 selecionar apenas AAC. Veja o [passo a passo de base_lhs](singleton_policy.md).

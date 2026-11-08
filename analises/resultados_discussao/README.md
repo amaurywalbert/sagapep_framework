@@ -1,5 +1,13 @@
 # Análise científica dos resultados disponíveis
 
+Este material é documentação acadêmica interna anterior, incorporada à
+consolidação do software 0.8.2. Não constitui publicação automática de artigo.
+As referências às candidatas e aos testes abaixo conservam o contexto de
+26/10/2026. Os três arquivos de log citados são evidências locais opcionais e
+deixam a distribuição 0.8.2; suas cópias e os commits anteriores são preservados.
+O verificador histórico exige o acervo local original, inclusive os logs; a
+validação da release atual está no manifesto e em docs/validation.md.
+
 O [manuscrito principal](resultados_discussao.md) contém a seção **4. Resultados e Discussão**, com sete figuras e seis tabelas numeradas, preparada para revisão acadêmica. Data de corte: 26/10/2026. A entrega é uma análise de resultados já existentes, sem novo treinamento, nova otimização ou docking.
 
 ## Documentos

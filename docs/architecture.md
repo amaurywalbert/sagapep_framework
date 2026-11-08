@@ -1,5 +1,12 @@
 # Arquitetura do SAGAPEP
 
+## Consolidação 0.8.2
+
+Dataset Builder, política zero_vector e diagnóstico de seleção integram a
+[baseline 0.8.2](baseline_v082.md). As seções de candidatas abaixo conservam a
+evolução dos contratos; a v0.7.0 é a referência histórica anterior. A consolidação
+documental não modifica módulos científicos, dados, modelos ou resultados.
+
 ## Diagnóstico de compatibilidade — candidata 0.8.2
 
 ModelCatalog.diagnose compartilha os critérios de select e informa o ambiente
