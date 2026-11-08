@@ -1,4 +1,8 @@
-# Seleção de modelos de base_lhs — candidata 0.8.2
+# Seleção de modelos de base_lhs — versão 0.8.2
+
+Diagnóstico desenvolvido no PR #11 e incorporado à
+[consolidação 0.8.2](baseline_v082.md). O relato de 05/11/2026 e os artefatos
+citados preservam o estado histórico da auditoria anterior à integração.
 
 ## Causa raiz confirmada em 05/11/2026
 
@@ -155,6 +159,7 @@ Fixtures são explicitamente sintéticas; seus pequenos treinos não fazem parte
 do catálogo operacional. Resultados reduzidos não são um experimento científico
 completo nem avaliação de superioridade de modelos.
 
-Branch: codex/model-selection-diagnostics, baseada no PR #10 ainda aberto,
-dependente por sua vez do PR #9. A revisão da correção é isolada sobre
-codex/singleton-pair-zero-vector. Sem merge, tag ou release automáticos.
+Branch de desenvolvimento: codex/model-selection-diagnostics, originalmente
+baseada no PR #10, dependente do PR #9. A auditoria não publicou esses PRs.
+A integração posterior foi autorizada separadamente para a consolidação 0.8.2;
+identidade, ancestralidade e checks constam no manifesto dessa release.

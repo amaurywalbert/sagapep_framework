@@ -1,4 +1,8 @@
-# Dataset Builder — candidata 0.8.1
+# Dataset Builder — consolidado na versão 0.8.2
+
+O desenvolvimento das candidatas 0.8.0/0.8.1 está incorporado à
+[baseline 0.8.2](baseline_v082.md). Registros de auditoria abaixo conservam as
+versões e condições em que as evidências foram obtidas.
 
 O builder independente implementa somente Random e LHS tradicional. Sequências
 geradas não têm scores e permanecem PENDING até receberem avaliações externas.

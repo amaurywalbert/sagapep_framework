@@ -4,6 +4,72 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+Sem alterações posteriores à entrega consolidada abaixo.
+
+## 0.8.2 — 2026-11-08
+
+**SAGAPEP v0.8.2 — Dataset Builder and Scientific Baseline Consolidation**.
+Consolidação da cadeia de PRs #9 → #10 → #11, preservando commits/autoria por
+merge commits. Tag, commit exato, publicação efetiva, checks e hashes dos assets
+são registrados no manifesto externo da release. As candidatas 0.7.1, 0.8.0 e
+0.8.1 abaixo não foram publicações separadas.
+
+### Added
+
+- Dataset Builder independente: Random uniforme sem reposição e LHS tradicional
+  de força 1, preset article-296, cotas de comprimento, seed, manifestos e hashes.
+- Ciclo PENDING/PARTIAL/READY, importação incremental e finalização explícita de
+  datasets com referências rank 1 e snapshots pelo SQLite; menu 8 e CLI dataset-*.
+- SQLite v2 para monômeros, com backup obrigatório na migração de banco populado.
+
+### Changed
+
+- Monômeros explicitamente admitidos mantêm AAC normal e vetores zerados para
+  AAL/CKSNAP/CKSAAGP e híbridos, sob contrato zero_vector versionado/assinado.
+  Regra comunicada diretamente pelo autor e fornecida pelo responsável.
+- Datasets READY integram preparo, treinamento e AG com proveniência própria.
+
+### Fixed
+
+- Diagnóstico de catálogo informa ambiente, exclusões específicas e contratos,
+  substituindo a orientação genérica de retreinar quando a versão é incompatível.
+- Menu 4 mostra IDs aptos e treinamentos; escolha de coorte equivalente pela CLI
+  com --training-id. Seleção automática 2+2, IDs e todos preserva suas regras.
+
+### Compatibility
+
+- Descritores históricos para comprimento >=2, dados/modelos/identidades legadas,
+  fitness, operadores e domínio de aplicabilidade preservados.
+- Hashes, assinaturas e versão exata de scikit-learn continuam obrigatórios;
+  bundles operacionais 1.8.0 não são carregados em 1.9.1 nem regravados.
+- Validação externa mantém separação strict/exploratory e protocolos UNVERIFIED.
+
+### Documentation
+
+- Baseline 0.8.2, README, manuais e registro de validação consolidados; versões
+  do pacote, CLI e metadados em 0.8.2. Sem mudança funcional posterior à candidata.
+- Documentação interna anterior preservada. A revisão local de três campanhas
+  permanece em andamento, fora dos assets; nenhum artigo é publicado pela release.
+- Três logs locais da análise anterior deixam o índice de distribuição; as cópias
+  locais e os commits históricos permanecem intactos. Nenhum resultado é excluído.
+- Suíte de 259 testes, fixtures reduzidas, pip check e CI Linux/Windows Python
+  3.11 conferidos antes de publicar. Contagens finais constam no manifesto.
+
+### Known Limitations
+
+- Sem ESM-2, tuning automatizado no protocolo de Duarte et al., aprendizagem
+  ativa ou meta-aprendizado; essas extensões permanecem futuras.
+- Comparação formal de docking exige documentação de comparabilidade; CV não
+  substitui teste independente e métricas exploratórias não demonstram eficácia.
+- Restauração de modelos depende das bibliotecas e dos arquivos assinados do
+  treinamento. A release preserva tags/releases anteriores e mantém o repo privado.
+
+## Histórico de desenvolvimento incorporado à 0.8.2
+
+As subseções a seguir registram o estado de cada candidata antes da integração,
+incluindo PRs então abertos e proibição de publicação automática nas auditorias.
+A autorização posterior de consolidação não altera essas evidências históricas.
+
 ### 0.8.2 candidata — diagnóstico e seleção de modelos por ambiente/treinamento
 
 - Confirma a causa da recusa local: 105 bundles com scikit-learn 1.8.0 eram

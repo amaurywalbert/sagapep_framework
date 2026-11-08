@@ -1,13 +1,15 @@
 # SAGAPEP Framework
 
-**0.8.2 candidata, em revisão:** construção e gerenciamento independente de
-datasets por Random/LHS, preset article-296, sequências pendentes, importação
-incremental pelo SQLite existente e publicação explícita de datasets completos.
-Sem tag/release nova antes da integração. A baseline publicada continua v0.7.0.
-Consulte o [manual e relatório do Dataset Builder](docs/dataset_builder.md).
+**SAGAPEP v0.8.2 — Dataset Builder and Scientific Baseline Consolidation**
+consolida construção de datasets Random/LHS, política de monômeros e diagnóstico
+de seleção de modelos. Identidade oficial: tag anotada `v0.8.2` e
+[GitHub Release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2).
+O [contrato da baseline 0.8.2](docs/baseline_v082.md) reúne escopo, reprodução,
+compatibilidade e limites. A v0.7.0 permanece como referência histórica imutável.
+Consulte também o [manual do Dataset Builder](docs/dataset_builder.md).
 
 Seleção de modelos agora mostra ambiente ativo, compatibilidade e treinamentos.
-No acervo local auditado, os bundles usam scikit-learn 1.8.0; a `.venv` 1.9.1
+Os bundles operacionais auditados registram scikit-learn 1.8.0; um ambiente 1.9.1
 é incompatível com esses bundles. Use o ambiente registrado no treinamento,
 sem editar modelos ou repetir o treino. [Diagnóstico e instruções para base_lhs](docs/model_selection.md).
 
@@ -25,10 +27,10 @@ Os híbridos também funcionam; [política e compatibilidade](docs/singleton_pol
 Bancos SQLite
 v1 exigem backup antes da migração: `docking-init --backup-dir PASTA`.
 
-## Complete Thesis Baseline v0.7.0
+## Baseline histórica v0.7.0
 
-A v0.7.0 é a versão estável principal e consolida o framework completo e estático
-da tese. A [release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
+A v0.7.0 consolidou o framework completo e estático da tese. Sua
+[release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
 foi publicada em 26/10/2026, com tag anotada no commit
 `b925d3a50b2c10c149372f54c04756aafaf62ec3`; o manifesto anexo registra a auditoria.
 A validação externa
@@ -43,8 +45,8 @@ Top 10 de peptídeos por modelo; detalhes no mesmo contrato.
 Esta versão usa `pandas>=2.1,<3.1`; a série 3.1 exige auditoria de compatibilidade
 das rotinas históricas de leitura de sequências antes de ser habilitada.
 
-A **SAGAPEP v0.7.0 — Complete Thesis Baseline** estabelece a referência completa
-para os próximos experimentos da tese, anterior aos mecanismos adaptativos.
+A **SAGAPEP v0.7.0 — Complete Thesis Baseline** preserva a referência histórica
+anterior à consolidação 0.8.2 e aos mecanismos adaptativos.
 A referência de reprodução é a tag anotada `v0.7.0`. O
 [documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
 evidências e limites. O commit e a data efetiva de publicação são registrados nas
@@ -67,10 +69,14 @@ computacional e melhora prevista não comprovam atividade biológica ou afinidad
 A análise dos resultados já disponíveis e a seção científica **Resultados e
 Discussão** estão em [analises/resultados_discussao](analises/resultados_discussao/README.md).
 O material reúne inventário, comparação com Silva et al. (2024), cálculos
-reproduzíveis, figuras, rastreabilidade e lacunas experimentais. A entrega de
-documentação 0.7.1 é candidata; preserva a baseline publicada 0.7.0. As evidências
+reproduzíveis, figuras, rastreabilidade e lacunas experimentais. Essa documentação
+foi desenvolvida na candidata 0.7.1 e incorporada à consolidação 0.8.2. As evidências
 atuais não demonstram meta-aprendizado, aprendizagem ativa ou superioridade em
 orçamento equivalente, e a análise externa mantém caráter exploratório.
+
+A revisão retrospectiva das três campanhas em `results/scientific_baseline_review/`
+é trabalho local em andamento, separado da release. Não é um manuscrito validado
+ou publicado; seus dados, figuras preliminares e logs não são distribuídos.
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,9 @@
-# SAGAPEP v0.7.0 — Complete Thesis Baseline
+# SAGAPEP v0.7.0 — Complete Thesis Baseline (registro histórico)
 
-A **SAGAPEP v0.7.0 é a versão-base completa e oficial da tese** de doutorado em Ciência
+A consolidação atual é a [baseline v0.8.2](baseline_v082.md). Este documento
+preserva a identidade e os contratos da publicação histórica v0.7.0.
+
+A **SAGAPEP v0.7.0 foi a versão-base completa e oficial da tese** de doutorado em Ciência
 da Computação. Implementa descoberta computacional de peptídeos com surrogates
 de regressão estáticos, Algoritmo Genético (AG) e avaliação externa de docking.
 Consolida todos os módulos operacionais e a validação externa exploratória,
