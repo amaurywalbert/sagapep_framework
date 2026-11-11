@@ -161,7 +161,7 @@ class InteractiveExternalTests(unittest.TestCase):
         for module in ("1", "2", "3", "4", "5"):
             with self.subTest(module=module):
                 common = ["data.csv", "", "", "", ""]
-                rest = {"1": ["1", "1", "1", "1", "", "", 'n', 's'], "2": ['', 'n', 's'], "3": ["1", "1", "1", 'n', 's'], "4": ["", 'n', 's'], "5": ['n', 's']}[module]
+                rest = {"1": ["1", "1", "1", "1", "", "", 'n', 's'], "2": ['', 'n', 's'], "3": ["1", "1", "1", '1', 'n', 's'], "4": ["", 'n', 's'], "5": ['n', 's']}[module]
                 with patch("builtins.input", side_effect=terminal_answers([module, *common, *rest])), patch("sagapep.cli.main") as execute, patch(
                         "sagapep.workflow.run_pipeline", return_value={"report": Path("report.md")}) as pipeline, patch('sagapep.interactive_workflows.catalog_arguments', return_value=[]), patch("sys.stdout", new_callable=StringIO):
                     main()

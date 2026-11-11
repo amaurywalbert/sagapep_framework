@@ -59,6 +59,11 @@ def main(argv: list[str] | None = None) -> None:
         if module in {"prepare", "train", "pipeline"}:
             command.add_argument("--representations", help='Representações: "AAC;AAL+CKSAAGP:1;esm2_vinicius". ESM-2 sempre isolado.')
         if module in {"train", "pipeline"}:
+            command.add_argument('--training-profile', choices=('historical', 'vinicius_random_search'))
+            command.add_argument('--search-seconds', type=float, help='Orçamento flexível por base/representação/regressor.')
+            command.add_argument('--search-threads', type=int)
+            for seed_name in ('split', 'cv', 'sampling', 'estimator'):
+                command.add_argument('--' + seed_name + '-seed', type=int)
             command.add_argument("--algorithms", help="BR,RF,KNN,SVM,MLP separados por vírgula.")
             command.add_argument("--hyperparameters", help='JSON por algoritmo, ex.: {"RF":{"n_estimators":50}}')
             command.add_argument("--cv-splits", type=int)
@@ -145,6 +150,13 @@ def main(argv: list[str] | None = None) -> None:
             if args.dataset_id is None:
                 data_updates["dataset_id"] = args.data.stem
         training_updates = {}
+        if getattr(args, 'training_profile', None) is not None:
+            training_updates['profile'] = args.training_profile
+            if args.training_profile != config.training.profile:
+                training_updates['test_fraction'] = .1 if args.training_profile == 'vinicius_random_search' else 0.
+        for field in ('search_seconds', 'search_threads', 'split_seed', 'cv_seed', 'sampling_seed', 'estimator_seed'):
+            if getattr(args, field, None) is not None:
+                training_updates[field] = getattr(args, field)
         esm2_options = dict(config.training.esm2_options)
         for field in ('device', 'batch_size', 'cache_dir', 'model_cache_dir', 'local_files_only'):
             value = getattr(args, 'esm_' + field)
@@ -213,7 +225,8 @@ def main(argv: list[str] | None = None) -> None:
                 from .embedding_preparation import prepare_embeddings
                 prepare_embeddings(config.data, root, esm2_options=esm2_options, id_column=args.id_column)
                 return
-            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, root / "datasets", sets if args.module != "ga" else (),
+            defer_features = args.module == 'train' and config.training.profile == 'vinicius_random_search'
+            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, root / "datasets", sets if args.module != "ga" and not defer_features else (),
                 **({'esm2_options': esm2_options} if esm2_options else {}))
             if (getattr(dataset, 'embedding_preparation', None) and args.module in {'prepare', 'train'}
                     and not args.config and not args.representations):

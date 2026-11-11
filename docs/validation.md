@@ -6,6 +6,53 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Busca de hiperparâmetros e avaliação — candidata 0.11.0
+
+Implementação iniciada sobre `18a436fea8c462451be581e923922b72e5440f8d`,
+candidata 0.10.1 na branch do PR #13, confirmado aberto/draft/sem merge.
+Nova branch `codex/vinicius-random-search`, versão MINOR 0.11.0; última release
+estável continua v0.8.2. Perfil novo autorizado nesta tarefa, opt-in, sem alterar
+o comportamento histórico. [Contrato e decisões operacionais](hyperparameter_search.md).
+Commit final e CI ficam registrados no PR, sem tag/release definitiva.
+
+Evidências locais em `results/random_search_validation/`, ignoradas pelo Git.
+`reference_src/` e `protected_before.json` foram preservados antes da implementação.
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Suíte integral final | **308 testes em 295,200 s: 306 aprovados, dois ignorados, zero falhas/erros** (`full_final.log`). Omissões: symlink Windows sem privilégio e integração ESM-2 opt-in. |
+| Testes focais | **19 aprovados em 22,761 s** (`final_profile.log`): espaços/tipos/limites, amostragem reproduzível, relógio controlado, fold incompleto, falhas/invalidações/ausência de vencedor, interrupção, JSON estrito, retry Windows, BR/MLP, scaler por fold, teste isolado, pipeline/AD/alvos de desenvolvimento, recarga/catálogo e CLI/JSON/menu. A suíte integral inclui também as regressões novas. |
+| CV 10×10 focalizada | Teste `test_exact_10_by_10_cv_uses_100_shared_folds`: BR em matriz sintética de 40 linhas, **100 folds e 400 previsões**, dez por observação. Fora da campanha completa; nenhuma métrica do artigo é usada como asserção. |
+| Smoke real CPU | `confirmed_smoke.log` e `confirmed_smoke/synthetic_tuning_smoke_20261111T202543_97b09fdd635e/smoke_evidence.json`: **48 sequências/alvos sintéticos, AAC + ESM-2 real CPU, dez bundles BR/RF/KNN/SVR/MLP**, CV 2×1, teste 25%, orçamento 4 s por busca. Todos recarregados, previsões finitas e catálogo compatível. Busca BR not_applicable; demais buscas tiveram candidatos completos. |
+| Escopo de ajuste | Smoke persiste 36 observações de desenvolvimento por bundle, sem incorporar 12 de teste. Teste de regressão altera apenas os alvos do teste e confirma métricas CV/split inalterados, com alteração apenas da avaliação de teste. Scalers do modelo/AD e sequências/alvos persistidos conferidos contra desenvolvimento. |
+| Compatibilidade do AG | Smoke escolhe explicitamente **BR/AAC por ID** e chama `optimize` existente: uma execução/geração, população 4, sem retreino. É uma verificação separada; o treinamento independente não chama AG. Testes anteriores de IDs/todos/seleção padrão e rotas do menu continuam na suíte. |
+| Artefatos | **23 manifestos e 875 hashes de artefatos identificados conferidos** no smoke (`evidence_summary.json`). Split/folds, estados, espaços, parâmetros efetivos, seeds, avisos, tempos, fit_scope, IDs e métricas CV/teste separados. Nenhum artefato operacional é incluído no Git. |
+| Preservação determinística | `comparison/comparison.json`: **11 tabelas e previsões persistidas dos cinco algoritmos tradicionais exatamente iguais** à candidata 0.10.1, no mesmo ambiente. Script existente, AAC/CV 2×1, RF 4 árvores, MLP 4 unidades/2 épocas, dois AGs/modelo de três gerações e validação externa sintética. |
+| Código protegido | `protected_after.json`: bytes idênticos de ga.py, optimization.py, domain.py, registry.py, descriptors.py, descriptor_policy.py e esm2.py; workflow.py também idêntico. AST de catalog_arguments e _catalog_selection idêntica à referência. Nenhuma lógica/default de seleção do catálogo/AG alterada. |
+| Instalação | Instalação editável 0.11.0 aprovada, pacote/API/CLI/metadados sincronizados, pip check sem requisitos quebrados; comandos/help, exemplos JSON e links locais conferidos. Instalação local reutilizou dependências existentes; resolução limpa é tarefa do CI. |
+
+Ambiente local: Windows/Python 3.11.9, NumPy 2.4.6, pandas 3.0.5,
+scikit-learn 1.9.1, SciPy 1.17.1, torch 2.15.0 CPU, transformers 4.57.6,
+threadpoolctl 3.6.0. ESM-2 t6/8M, revisão
+`c731040fcd8d73dceaa04b0a8e6329b345b0f5df`, extrator preservado.
+Smoke offline com pesos locais; busca sequencial/pools numéricos limitados a 1.
+As buscas reduzidas completas tiveram duração real entre 4,000 e 4,078 s;
+tempos BR não são tratados como orçamento de busca. Limite flexível, sem garantia
+de duração máxima de um fit nativo; quantidades de tentativas incluem reposições.
+
+O primeiro smoke detectou NaN em avisos ausentes do pandas 3; a serialização foi
+corrigida para null e recebeu regressão. Um bloqueio transitório de substituição
+no Windows motivou retry limitado com teste próprio. A primeira suíte integral
+encontrou um roteiro que não respondia à nova pergunta de perfil do menu 3;
+o roteiro foi atualizado mantendo a asserção de rota. Os resultados acima são
+das execuções corrigidas, sem excluir testes ou alterar os mecanismos científicos.
+
+Não foram executados o preset completo de 300 s/CV 10×10 nas três bases,
+campanhas extensas, novas submissões de docking, CUDA, fine-tuning,
+aprendizagem ativa ou meta-aprendizado. O workflow CPU separado também executa
+o smoke reduzido novo; status do commit exato é registrado no PR. A aprovação
+automática não substitui os testes/autorização do responsável para integração.
+
 ### Consolidação da baseline ESM-2 — candidata 0.10.1 (11/11/2026)
 
 Última release confirmada no GitHub: v0.8.2, commit

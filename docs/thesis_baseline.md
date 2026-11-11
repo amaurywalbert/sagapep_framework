@@ -8,19 +8,18 @@ sob orientação do professor Dr. Murillo Guimarães Carneiro.
 | Campo | Referência |
 | --- | --- |
 | Designação | Baseline computacional com ESM-2 para o desenvolvimento do framework da tese de doutorado |
-| Versão candidata | 0.10.1; ainda não consolidada |
-| Branch | `codex/esm2-menu-artifact-names` |
+| Versão candidata | 0.11.0; ainda não consolidada |
+| Branch | `codex/vinicius-random-search`, derivada da candidata ESM-2 0.10.1 / PR #13 |
 | Última release estável | [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2), commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22` |
 | Identidade da candidata | Commit e checks registrados no PR; não há tag definitiva |
 | Condição para integração | Testes do responsável e confirmação explícita de funcionamento do ESM-2, além do CI |
 | Preservação | Sem reescrita de histórico, migração de modelos ou alteração de tags/releases publicadas |
 
-A inspeção do Git e do GitHub identificou a implementação ESM-2 ainda local,
-sobre a v0.8.2, com versão efetiva 0.10.0, sem PR remoto aberto equivalente.
-0.10.1 é o incremento PATCH da candidata local para esta consolidação compatível
-de engenharia/documentação. A entrega acumulada desde v0.8.2 contém funcionalidades
-MINOR (ESM-2/menu/artefatos); as candidatas 0.9.0, 0.9.1 e 0.10.0 não são releases
-publicadas. O changelog conserva seus registros de trabalho.
+A candidata 0.10.1 está no commit `18a436fea8c462451be581e923922b72e5440f8d`,
+PR #13 em draft, ainda sem merge. A 0.11.0 é um incremento MINOR por acrescentar
+o perfil compatível e opt-in de busca de hiperparâmetros e avaliação; o protocolo
+histórico continua padrão. Nenhuma candidata intermediária é release estável.
+O changelog conserva seus registros de trabalho.
 
 A reprodução do SAGAPEP estabelece a referência científica inicial. Embeddings
 ESM-2 congelados ampliam as representações. A candidata passa a ser o ponto
@@ -76,12 +75,16 @@ distintas. Nenhum score sintético dos smoke tests representa docking real.
 A [validação](validation.md) separa suíte comum com mocks, integração real CPU,
 smoke reduzido e comparações determinísticas. O CI comum não instala o extra ESM-2
 nem baixa pesos; um workflow específico valida o encoder real em CPU.
-A [nota de release em rascunho](release_notes.md) resume o estado para revisão.
+A [nota de release 0.10.1 em rascunho](release_notes.md) preserva a preparação
+anterior. A candidata 0.11.0 está descrita no [changelog](../CHANGELOG.md) e no
+manual de tuning; nenhuma das duas foi consolidada.
 
 ## Limites e evolução
 
-A integração não reproduz o tuning de cinco minutos, splits/seeds não informados
-pelos autores ou todas as métricas do artigo. BOS/EOS, biblioteca, precisão e
+A candidata 0.11.0 oferece [tuning conforme Tabela II, CV e teste](hyperparameter_search.md),
+com ambiguidades e política temporal flexível explicitadas. Não reproduz
+splits/seeds não informados pelos autores ou todas as métricas do artigo.
+BOS/EOS, biblioteca, precisão e
 revisão são escolhas documentadas. Os defaults tradicionais não mudam. Não houve
 campanha extensa, novo docking ou validação biológica nesta consolidação.
 

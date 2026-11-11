@@ -4,6 +4,38 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### Added — candidata 0.11.0 (não publicada)
+
+- Perfil opt-in `vinicius_random_search`: split único 90/10, CV repetida 10×10
+  materializada no desenvolvimento, busca aleatória por menor RMSE médio e 300 s
+  por base/representação/regressor com espaço da Tabela II de Duarte et al.
+  Preset completo de cinco representações × cinco modelos e exemplo reduzido
+  personalizado; UESB/LHS/Random continuam independentes (Random é extensão).
+- Scaler para todos os regressores dentro de cada treino; BR sklearn sem L2
+  histórico, busca not_applicable; MLP Adam/ReLU/lote 512/early stopping/paciência 3.
+  Demais parâmetros seguem defaults sklearn registrados. Nenhum override
+  histórico é herdado silenciosamente. Tipos, limites e dados incompatíveis são
+  rejeitados/registrados sem clipping corretivo dos candidatos.
+- Orçamento monotônico flexível entre folds, sem número fixo de tentativas:
+  preserva vencedores com CV completa, exclui tentativas parciais e registra
+  excedentes, falhas, invalidações, avisos, seeds e hardware/threads. Inteiros
+  log-uniformes usam massa proporcional a 1/k; CV interna e timeout são decisões
+  operacionais documentadas, sem código dos autores localizado na auditoria.
+- Reajuste e bundle persistido somente no desenvolvimento; avaliação única no
+  teste reservado. Sequências, alvos e AD correspondem ao ajuste efetivo. Não há
+  refit implícito em 100%, seleção automática para o AG ou alteração de suas opções.
+- CLI/JSON e menu 3 com perfil, prévia, orçamento/CV/seeds/threads e checkpoints
+  atômicos; manifestos/nomes existentes e métricas compatíveis com o catálogo.
+  Rankings CV e resultados de teste separados. Correções de JSON estrito para
+  avisos ausentes no pandas 3 e retry limitado de arquivos bloqueados no Windows.
+- Compatibilidade: protocolo histórico permanece padrão, incluindo seus defaults,
+  normalização e ajuste integral. `ga.py`, `optimization.py`, `domain.py`,
+  `registry.py`, descritores e extrator ESM-2 preservados. Sem regra obrigatória
+  de dois ESM + referências, novos dados/docking, aprendizagem ativa ou fine-tuning.
+- Versão MINOR 0.11.0 sobre candidata 0.10.1, branch própria e revisão sem merge
+  ou release definitiva. Testes/evidências e limites em `docs/validation.md`;
+  uso e distinção artigo/interpretação em `docs/hyperparameter_search.md`.
+
 ### Consolidation — candidata 0.10.1 (não publicada)
 
 - Baseline computacional com ESM-2 para o desenvolvimento do framework da tese

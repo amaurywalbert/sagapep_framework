@@ -1,5 +1,15 @@
 # Arquitetura do SAGAPEP
 
+## Perfil de treinamento opt-in — candidata 0.11.0
+
+`training.py` mantém o caminho histórico e despacha `vinicius_random_search`
+para `tuned_training.py`. Este materializa split/folds, prepara todas as matrizes
+brutas, chama a busca de `tuning.py` e persiste somente o ajuste de desenvolvimento.
+`repeated_cv()` é compartilhada pelos dois perfis, com extensões opcionais para
+splits persistidos, seeds e parada entre folds. Pipeline/scaler são criados por
+fold; o teste permanece fora da seleção. Catálogo, AG, domínio e seleção do menu
+4 não recebem alterações. [Contrato e ambiguidades](hyperparameter_search.md).
+
 ## Preparação e identidade de artefatos — candidata 0.10.0
 
 `embedding_preparation.py` adapta a extração ESM-2 existente para CSVs com ou sem

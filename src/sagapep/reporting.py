@@ -17,6 +17,8 @@ def table(frame: pd.DataFrame, columns=None) -> str:
 
 
 def training_report(output, summary, predictions, dataset, config, elapsed) -> Path:
+    if config.profile == 'vinicius_random_search':
+        return profile_training_report(output, summary, dataset, config, elapsed)
     figures = output / "figures"
     figures.mkdir(exist_ok=True)
     ranked = summary.sort_values("rmse_mean", kind="stable")
@@ -80,6 +82,39 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
         "trained_models.csv registra os metadados persistidos na ordem efetiva de treinamento; surrogate_cv_summary.csv mantém sua ordenação por RMSE."]
     report = output / "training_report.md"
     report.write_text("\n\n".join(lines) + "\n" + esm_note, encoding="utf-8")
+    return report
+
+
+def profile_training_report(output, summary, dataset, config, elapsed):
+    """Selection rankings and unranked hold-out results for one explicit protocol."""
+    progress = json.loads((output / 'training_progress.json').read_text(encoding='utf-8'))
+    configuration = json.loads((output / 'training_configuration.json').read_text(encoding='utf-8'))
+    lines = ['# Treinamento — vinicius_random_search', '',
+             f'Base: {dataset.config.dataset_id}; fingerprint: {dataset.fingerprint}; duração: {elapsed:.3f} s.',
+             f"Escopo: {configuration['plan']['grid_scope']}; modelos ajustados somente no desenvolvimento.",
+             'StandardScaler é ajustado no treino de cada fold; o teste não participa da seleção ou early stopping.',
+             'CV não aninhada usada para seleção: RMSE médio por fold. Dobras/repetições não são observações independentes; STD não é intervalo de confiança.',
+             'Limite temporal flexível entre folds: não interrompe fit nativo; tentativas incompletas não concorrem. Excedentes são registrados.',
+             'Nenhum reajuste em 100% e nenhuma escolha/execução de AG são feitos por este treinamento independente.',
+             'Random é extensão do framework; o artigo descreve SAGAPEP e LHS.', '',
+             '## Configuração e splits', '', '```json', json.dumps(configuration, indent=2, ensure_ascii=False), '```', '',
+             'Split e folds: split_and_folds.json; associação às linhas: partition_rows.csv.', '',
+             '## Métricas de seleção — validação no desenvolvimento', '']
+    if len(summary):
+        ranked = summary.sort_values(['rmse_mean', 'config'], kind='stable')
+        lines += [table(ranked, ['model_id', 'config', 'rmse_mean', 'rmse_std', 'mae_mean', 'r2_mean']), '',
+                  '## Teste reservado — avaliação única, sem ranking', '',
+                  table(summary, ['model_id', 'config', 'test_rmse', 'test_mae', 'test_r2'])]
+        summary[['model_id', 'config', 'test_rmse', 'test_mae', 'test_r2']].to_csv(
+            output / 'surrogate_test_metrics.csv', index=False)
+    else:
+        lines += ['Nenhum candidato/modelo concluído. Não houve fallback apresentado como vencedor.']
+    lines += ['', '## Estados das combinações', '', table(pd.DataFrame(progress['combinations'])), '',
+              'Catálogo e modelos: trained_models.csv. Busca: searches/<config>/trial_*.json, trials.csv e search_result.json.',
+              'Os JSONs preservam métricas por fold, falhas, avisos e estados parciais. Preparação, busca, reajuste e teste têm tempos separados.',
+              'Modelos de protocolos diferentes não são diretamente equivalentes. A liberdade de seleção posterior no AG permanece preservada.']
+    report = output / 'training_report.md'
+    report.write_text('\n\n'.join(lines) + '\n', encoding='utf-8')
     return report
 
 
