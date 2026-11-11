@@ -8,6 +8,7 @@ on:
       - 'tests/test_esm2.py'
       - 'tests/test_preparation_artifacts.py'
       - 'scripts/smoke_menu_preparation.py'
+      - 'scripts/smoke_random_search.py'
       - 'pyproject.toml'
       - '.gitattributes'
       - '.github/workflows/esm2-cpu.yml'
@@ -42,3 +43,5 @@ jobs:
         run: python -m unittest discover -s tests -p test_esm2.py -v
       - name: Exercise preparation menu, cache, five surrogates and GA
         run: python scripts/smoke_menu_preparation.py --download-weights
+      - name: Exercise opt-in tuning with real CPU embeddings (reduced, synthetic)
+        run: python scripts/smoke_random_search.py --esm2

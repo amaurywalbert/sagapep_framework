@@ -6,7 +6,7 @@ Pesquisa desenvolvida no Programa de Pós-graduação em Ciência da Computaçã
 Universidade Federal de Uberlândia (UFU), sob orientação do professor
 Dr. Murillo Guimarães Carneiro.
 
-**Candidata v0.10.1, em revisão.** A última versão consolidada é a
+**Candidata v0.11.0, em revisão.** A última versão consolidada é a
 [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2),
 commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata ESM-2 aguarda
 testes e confirmação explícita do responsável para merge e publicação.
@@ -28,6 +28,7 @@ meta-aprendizado e coordenação adaptativa são etapas futuras.
 | Representações | AAC, AAL, CKSNAP, CKSAAGP e combinações tradicionais; ESM-2 isolado, opcional, 320 atributos. |
 | Preparação ESM-2 | Menu **2 — Preparar dados e descritores**, modo **3 — ESM-2**; aceita sequências sem scores e preserva IDs, ordem e duplicatas. |
 | Treinamento | BR, RF, KNN, SVM/SVR e MLP, CV repetida, hold-out opcional, previsões fora da dobra, scaler por treino e persistência. |
+| Tuning opt-in | Perfil vinicius_random_search: split 90/10, CV 10×10, busca aleatória de 300 s flexíveis por combinação, scaler para todos e bundle ajustado somente no desenvolvimento. |
 | Otimização | AG com bundle persistido, representação e pré-processamento correspondentes; AD e rankings auditáveis. |
 | Validação externa | Exportação de candidatos, importação HPEPDOCK/CSV ou SQLite e comparação strict/exploratory; sem retreino automático. |
 | Rastreabilidade | Catálogo, configurações, seeds, contratos, nomes identificados, manifestos e SHA-256. |
@@ -41,7 +42,7 @@ Python **3.11** é o ambiente coberto pelo CI. Enquanto o repositório for priva
 o clone exige acesso autorizado. Para testar a candidata:
 
 ```powershell
-git clone --branch codex/esm2-menu-artifact-names https://github.com/amaurywalbert/sagapep_framework.git
+git clone --branch codex/vinicius-random-search https://github.com/amaurywalbert/sagapep_framework.git
 cd sagapep_framework
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[esm2]"
@@ -97,6 +98,15 @@ python -m sagapep pipeline --config examples/quick.json --output results/teste_t
 
 Cada execução recebe uma pasta própria. Os exemplos reduzem CV/RF/MLP/AG;
 não reproduzem a grade científica integral.
+
+Para testar somente o novo treinamento com busca, sem iniciar o AG:
+
+```powershell
+python -m sagapep train --config examples/vinicius_random_search_smoke.json
+```
+
+O [manual de tuning](docs/hyperparameter_search.md) reúne o preset completo,
+o roteiro do menu 3, os espaços de busca, seeds e a política temporal flexível.
 
 O [perfil ESM-2](docs/esm2.md) fixa seis blocos/8M, última camada, float32,
 50 tokens sem truncamento e média ponderada pela máscara. BOS/EOS com máscara
@@ -193,8 +203,10 @@ para 1.9.1. Preserve o ambiente original e consulte
 revisão, código do extrator e dependências. Joblib exige arquivos confiáveis.
 Resultados antigos não são renomeados ou migrados implicitamente.
 
-Não estão implementados o tuning de cinco minutos do artigo, seu protocolo
-experimental integral ou controle de homologia entre folds. O AD não é incerteza
+O [perfil opt-in de tuning](docs/hyperparameter_search.md) implementa a Tabela II,
+CV e teste reservado, com interpretações operacionais documentadas. O protocolo
+histórico continua padrão; não houve reprodução experimental integral nem
+controle de homologia entre folds. O AD não é incerteza
 calibrada; cobertura parcial e seleção de candidatos limitam inferências externas.
 O default tradicional permanece preservado. As diferenças do protocolo do artigo
 estão explicitadas em `docs/esm2.md`.

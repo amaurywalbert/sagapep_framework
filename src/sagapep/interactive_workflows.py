@@ -62,6 +62,17 @@ def preparation_representations():
         print('Escolha 1, 2, 3 ou 0.')
 
 
+def training_profile_choice():
+    print('Protocolo de treinamento:\n1 — Histórico (padrão)\n2 — vinicius_random_search (90/10, CV 10×10, 300 s por busca)\n0 — Voltar')
+    while True:
+        value = ask('Protocolo', default='1')
+        if value == '0':
+            raise Back
+        if value in ('1', '2'):
+            return 'historical' if value == '1' else 'vinicius_random_search'
+        print('Escolha 1, 2 ou 0.')
+
+
 def preparation_esm_options(representations):
     from .representations import is_esm2
     if not any(is_esm2(s) for s in representations):
@@ -336,6 +347,13 @@ def data_operation(module):
                    Field('esm_options', 'Operação ESM-2', lambda: preparation_esm_options(selected_representations))]
     if module in ('1', '3'):
         fields += [Field('models', 'Surrogates', _select_models), Field('descriptors', 'Representações', _select_descriptor_sets)]
+    selected_training_profile = 'historical'
+    if module == '3':
+        def collect_training_profile():
+            nonlocal selected_training_profile
+            selected_training_profile = training_profile_choice()
+            return selected_training_profile
+        fields += [Field('training_profile', 'Protocolo de treinamento', collect_training_profile)]
     if module == '1':
         fields += [Field('ga', 'Parâmetros do AG', _select_ga_config),
             Field('runs', 'Execuções por modelo', lambda: _ask_int('Execuções do AG por configuração', default=defaults.runs, minimum=1)),
@@ -378,7 +396,15 @@ def data_operation(module):
             for flag, label in [('cv-splits', 'Dobras CV'), ('cv-repeats', 'Repetições CV')]:
                 options[flag] = _external_number(label + ' (vazio=padrão da CLI)', integer=True)
             options['test-fraction'] = _external_number('Fração reservada para teste (vazio=padrão da CLI)')
+            if module == '3' and selected_training_profile == 'vinicius_random_search':
+                options['search-seconds'] = _external_number('Orçamento de busca em segundos (vazio=300 no perfil de busca)')
+                options['search-threads'] = _external_number('Threads numéricas (vazio=1 no perfil de busca)', integer=True)
+                for seed_name in ('split', 'cv', 'sampling', 'estimator'):
+                    options[seed_name + '-seed'] = _external_number(seed_name + ' seed (vazio=seed do treinamento)', integer=True, minimum=0)
             while True:
+                if module == '3' and selected_training_profile == 'vinicius_random_search':
+                    print('Hiperparâmetros: Tabela II; demais parâmetros seguem defaults sklearn. Sem overrides históricos.')
+                    break
                 raw = ask('Hiperparâmetros por algoritmo em JSON (vazio=padrões)')
                 if not raw:
                     break
@@ -407,6 +433,8 @@ def data_operation(module):
             argv += ['--allow-singletons']
         if module in ('1', '3'):
             argv += ['--algorithms', ','.join(v['models']), '--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+        if module == '3':
+            argv += ['--training-profile', v['training_profile']]
         if module == '2':
             argv += ['--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
             argv += option_args(v['esm_options'])
@@ -433,6 +461,22 @@ def data_operation(module):
     fields[0] = Field('data', 'Dados e objetivo', collect_data)
     def preview(v):
         from .representations import is_esm2
+        if module == '3':
+            from dataclasses import replace
+            from .tuned_training import training_plan
+            base = FrameworkConfig.load(v['advanced']['config']) if v['advanced'].get('config') else defaults
+            updates = {'profile': v['training_profile'], 'models': v['models'], 'descriptor_sets': v['descriptors']}
+            if updates['profile'] != base.training.profile:
+                updates['test_fraction'] = .1 if updates['profile'] == 'vinicius_random_search' else 0.
+            for flag, field in (('cv-splits', 'n_splits'), ('cv-repeats', 'n_repeats'), ('test-fraction', 'test_fraction'),
+                                ('search-seconds', 'search_seconds')):
+                if v['advanced'].get(flag) is not None:
+                    updates[field] = v['advanced'][flag]
+            effective = replace(base.training, **updates)
+            if effective.profile == 'vinicius_random_search':
+                print('Prévia: ' + json.dumps(training_plan(v['data']['dataset_id'], effective), ensure_ascii=False))
+            else:
+                print(f'Protocolo histórico: CV {effective.n_splits}×{effective.n_repeats}; teste {effective.test_fraction:g}; sem busca.')
         if module == '2' and any(is_esm2(s) for s in v['descriptors']):
             from .embedding_preparation import sequence_input
             from .config import DataConfig

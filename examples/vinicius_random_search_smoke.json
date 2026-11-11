@@ -1,0 +1,12 @@
+{
+  "data": {"path": "data/base_uesb.csv", "dataset_id": "base_uesb"},
+  "training": {
+    "profile": "vinicius_random_search",
+    "models": ["BR", "KNN"],
+    "descriptor_sets": [["AAC"]],
+    "test_fraction": 0.2, "n_splits": 2, "n_repeats": 1,
+    "search_seconds": 2.0, "search_threads": 1
+  },
+  "seed": 42,
+  "output": "results/vinicius_smoke_customized"
+}

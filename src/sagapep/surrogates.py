@@ -102,7 +102,8 @@ def build_model(model: str, *, random_state: int = 42, hyperparameters: dict | N
     raise ValueError(f"Modelo não suportado: {model}. Use BR, RF, KNN, SVM/SVR ou MLP.")
 
 
-def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, random_state: int = 42) -> RegressorMixin:
+def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, random_state: int = 42,
+                  training_profile: str = 'historical') -> RegressorMixin:
     """Treina o surrogate e registra se o MLP esgotou seu orçamento de épocas.
 
     O limite padrão do MLP é 300 épocas. O scikit-learn emite um
@@ -113,7 +114,12 @@ def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, rand
     """
     kwargs = {"hyperparameters": config.hyperparameters} if config.hyperparameters else {}
     from .representations import is_esm2
-    if is_esm2(config.descriptors):
+    if training_profile == 'vinicius_random_search':
+        from .tuning import build_profile_model
+        model = build_profile_model(config.model, config.hyperparameters, random_state=random_state)
+    elif training_profile != 'historical':
+        raise ValueError(f'Perfil de treinamento desconhecido: {training_profile}')
+    elif is_esm2(config.descriptors):
         # BR's historical L2 normalizer must not precede/follow StandardScaler.
         if config.model == 'BR':
             params = {k.removeprefix('model__'): v for k, v in config.hyperparameters.items()}
@@ -138,7 +144,23 @@ def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, rand
     # dos estimadores do scikit-learn.
     model.sagapep_converged = not convergence_messages  # type: ignore[attr-defined]
     model.sagapep_convergence_warning = " | ".join(convergence_messages) or None  # type: ignore[attr-defined]
+    if training_profile != 'historical':
+        model.sagapep_fit_warnings = [f'{item.category.__name__}: {item.message}' for item in captured_warnings]
     return model
+
+
+class CVInterrupted(Exception):
+    """Partial folds are audit evidence, never a comparable selection score."""
+
+    def __init__(self, rows, predictions, reason='budget'):
+        super().__init__(reason)
+        self.folds = pd.DataFrame(rows)
+        self.predictions = pd.DataFrame(predictions)
+        self.reason = reason
+
+
+class CVFailed(CVInterrupted):
+    """Retain successfully completed folds when a later fold fails."""
 
 
 def repeated_cv(
@@ -151,6 +173,10 @@ def repeated_cv(
     n_repeats: int = 10,
     verbose: bool = True,
     progress: Callable[[int, int], None] | None = None,
+    splits=None,
+    estimator_seed: int | None = None,
+    training_profile: str = 'historical',
+    should_stop: Callable[[], bool] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """CV repetida 10x10 e previsões fora da dobra para auditoria."""
     splitter = RepeatedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=random_state)
@@ -159,12 +185,30 @@ def repeated_cv(
     total_folds = n_splits * n_repeats
     if n_splits < 2 or n_repeats < 1 or len(y) < 2 * n_splits:
         raise ValueError("A CV exige ao menos duas observações por dobra para calcular R².")
-    for fold, (train, test) in enumerate(splitter.split(X), start=1):
+    fold_splits = list(splitter.split(X)) if splits is None else splits
+    if len(fold_splits) != total_folds:
+        raise ValueError('Quantidade de folds materializados diverge da CV configurada.')
+    for fold, (train, test) in enumerate(fold_splits, start=1):
+        if should_stop is not None and should_stop():
+            raise CVInterrupted(rows, predictions)
         if verbose:
             print(f"Iniciando treinamento do fold {fold}...")
         started = perf_counter()
-        model = fit_surrogate(X[train], y[train], config, random_state=random_state + fold)
-        predicted = model.predict(X[test])
+        try:
+            fit_options = ({'training_profile': training_profile} if training_profile != 'historical' else {})
+            fold_seed = (random_state if estimator_seed is None else estimator_seed) + fold
+            if training_profile != 'historical':
+                fold_seed %= 2**32
+            model = fit_surrogate(X[train], y[train], config, random_state=fold_seed, **fit_options)
+            predicted = model.predict(X[test])
+        except KeyboardInterrupt:
+            if should_stop is None:
+                raise
+            raise CVInterrupted(rows, predictions, 'user_interrupt') from None
+        except Exception as error:
+            if training_profile == 'historical':
+                raise
+            raise CVFailed(rows, predictions, f'{type(error).__name__}: {error}') from error
         converged = bool(getattr(model, "sagapep_converged", True))
         convergence_warning = getattr(model, "sagapep_convergence_warning", None)
         rows.append({
@@ -176,6 +220,7 @@ def repeated_cv(
             "seconds": perf_counter() - started,
             "fit_status": "converged" if converged else "maximum_iterations_reached",
             "convergence_warning": convergence_warning,
+            **({'fit_warnings': getattr(model, 'sagapep_fit_warnings', [])} if training_profile != 'historical' else {}),
         })
         predictions.extend(
             {"fold": fold, "row": int(index), "observed": float(observed), "predicted": float(pred)}

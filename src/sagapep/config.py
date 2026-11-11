@@ -71,11 +71,43 @@ class TrainingConfig:
     seed: int = 42
     n_splits: int = 10
     n_repeats: int = 10
-    test_fraction: float = 0.0
+    test_fraction: float | None = None
     esm2_options: dict = field(default_factory=dict)
     paired_representation_seeds: bool = False
+    profile: str = 'historical'
+    search_seconds: float = 300.0
+    split_seed: int | None = None
+    cv_seed: int | None = None
+    sampling_seed: int | None = None
+    estimator_seed: int | None = None
+    search_threads: int = 1
 
     def __post_init__(self):
+        if self.profile not in {'historical', 'vinicius_random_search'}:
+            raise ValueError('Perfil deve ser historical ou vinicius_random_search.')
+        if self.test_fraction is None:
+            object.__setattr__(self, 'test_fraction', .1 if self.profile == 'vinicius_random_search' else 0.0)
+        import math
+        if (isinstance(self.search_seconds, bool) or not isinstance(self.search_seconds, (int, float))
+                or not math.isfinite(self.search_seconds) or self.search_seconds <= 0):
+            raise ValueError('search_seconds deve ser um número finito positivo.')
+        for name in ('split_seed', 'cv_seed', 'sampling_seed', 'estimator_seed'):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or not 0 <= value < 2**32):
+                raise ValueError(f'{name} deve ser inteiro entre 0 e 2**32-1.')
+        if type(self.search_threads) is not int or self.search_threads < 1:
+            raise ValueError('search_threads deve ser inteiro positivo.')
+        if self.profile == 'vinicius_random_search':
+            if type(self.seed) is not int or not 0 <= self.seed < 2**32:
+                raise ValueError('seed deve ser inteiro entre 0 e 2**32-1 no perfil de busca.')
+            if type(self.n_splits) is not int or type(self.n_repeats) is not int:
+                raise ValueError('Dobras e repetições devem ser inteiros.')
+            if len(set('SVR' if m == 'SVM' else m for m in self.models)) != len(self.models):
+                raise ValueError('SVM e SVR são aliases do mesmo regressor; selecione apenas um.')
+            if self.hyperparameters:
+                raise ValueError('O perfil de busca usa a Tabela II e defaults sklearn; não aceita overrides históricos.')
+            if not 0 < self.test_fraction < 1:
+                raise ValueError('O perfil de busca exige teste reservado: 0 < test_fraction < 1.')
         if type(self.paired_representation_seeds) is not bool:
             raise ValueError('paired_representation_seeds deve ser booleano.')
         if not isinstance(self.esm2_options, dict):

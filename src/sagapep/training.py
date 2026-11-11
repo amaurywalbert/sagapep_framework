@@ -28,6 +28,11 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
     started = perf_counter()
     output = output_dir or new_experiment(Path(output_root), "training")
     output.mkdir(parents=True, exist_ok=True)
+    if config.profile == 'vinicius_random_search':
+        from .tuned_training import train_profile
+        if not evaluate:
+            raise ValueError('vinicius_random_search exige avaliação; não pode omitir CV/teste.')
+        return train_profile(dataset, config, catalog, output, status=status, artifact_run_id=artifact_run_id)
     if (output / "training_configuration.json").exists():
         raise FileExistsError(f"Treinamento já registrado em {output}; escolha outra pasta.")
     training_id = identifier("training")

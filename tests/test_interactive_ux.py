@@ -129,7 +129,7 @@ class NavigationTests(unittest.TestCase):
             config=root/'config base.json'
             config.write_text('{}',encoding='utf-8')
             hyperparameters='{"BR":{"alpha_1":1e-6}}'
-            values=['data.csv','','','','','1','1','1','s',str(root/'outputs'),str(config),'','2','1','0.2',hyperparameters,'0','s']
+            values=['data.csv','','','','','1','1','1','1','s',str(root/'outputs'),str(config),'','2','1','0.2',hyperparameters,'0','s']
             with patch('builtins.input',side_effect=values), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()):
                 data_operation('3')
             args=execute.call_args.args[0]

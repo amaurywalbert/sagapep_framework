@@ -1,5 +1,10 @@
 # ESM-2 no SAGAPEP — perfil da candidata 0.10.1
 
+A candidata 0.11.0 acrescenta o [protocolo de busca e avaliação](hyperparameter_search.md)
+opt-in. Este documento descreve o extrator preservado e o treinamento histórico;
+o novo perfil aplica scaler também aos descritores, Tabela II e ajuste final
+somente no desenvolvimento. Não altera o contrato do encoder nem a seleção do AG.
+
 O contrato do extrator introduzido na candidata 0.9.0 permanece preservado. Na
 candidata 0.10.0, o menu 2 passou a oferecer seleção direta, entrada sem labels,
 NPZ bruto associado às linhas, consumo por `--prepared` e nomes/manifestos
@@ -164,7 +169,7 @@ Separe a fidelidade da extração da reprodução do experimento completo:
 | Extração ESM-2 congelada, 50 tokens, média pela máscara, scaler | Implementada; BOS/EOS é interpretação literal documentada. |
 | 90% desenvolvimento / 10% teste | Mecanismo existente, opt-in `test_fraction=0.1`; default histórico 0.0 preservado. |
 | CV 10 folds × 10 repetições | Mecanismo/default existentes; ensaios desta entrega usam 2×1. |
-| Random search de 5 minutos por configuração | Não implementada nem executada nesta tarefa. |
+| Random search de 5 minutos por configuração | Disponível opt-in desde a candidata 0.11.0; limite flexível entre folds, decisões operacionais em hyperparameter_search.md. Não executada nos exemplos históricos desta página. |
 | Hiperparâmetros/artigo | Defaults históricos preservados; MLP do artigo usa ReLU/Adam/lote 512/early stopping, diferindo do default histórico tanh. Nenhuma métrica pode ser apresentada como reprodução dos modelos ajustados dos autores. |
 | Escalonamento dos descritores tradicionais no artigo | O artigo aplica StandardScaler entre todas as representações e regressores. Esta extensão aplica-o ao ESM-2 e preserva o pré-processamento da baseline histórica nos descritores; essa comparação não equivale automaticamente à baseline reavaliada no artigo. |
 | Modelo final para teste do artigo | Avaliador usa desenvolvimento; bundle operacional é reajustado em toda a base, como antes. |
