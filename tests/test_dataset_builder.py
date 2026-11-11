@@ -375,7 +375,7 @@ class LifecycleTests(unittest.TestCase):
     def test_menu_preserves_external_monomers_and_explains_zero_vector(self):
         source = self.root / 'external.csv'
         source.write_text(SEQUENCE_COLUMN + ',' + TARGET_COLUMN + '\nA,-1\nNA,-2\n')
-        answers = ['2', str(source), '', '', '', '', 'n', 's', '0']
+        answers = ['2', str(source), '', '', '', '', '', 'n', 's', '0']
         with redirect_stdout(StringIO()) as output, patch('builtins.input', side_effect=answers), patch('sagapep.cli.main') as execute:
             interactive_main()
         self.assertIn('--allow-singletons', execute.call_args.args[0])

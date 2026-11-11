@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+from .artifact_names import artifact_path, experiment_directories
 
 REQUIRED_ARTIFACTS = ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv",
                       "ga_history.csv", "applicability_domain.csv")
@@ -21,22 +22,22 @@ def find_experiments(poses: pd.DataFrame, search_root: Path) -> list[Path]:
         raise ValueError(f"Raiz de busca inexistente: {root}. Informe --search-root ou --experiment.")
     requested = poses[[c for c in ("peptide", "model_id", "experiment_id") if c in poses]].drop_duplicates()
     matches = []
-    for manifest in sorted(root.rglob("experiment.json")):
-        directory = manifest.parent
-        if not all((directory / name).is_file() for name in REQUIRED_ARTIFACTS):
+    for directory in experiment_directories(root):
+        manifest = artifact_path(directory, 'experiment.json')
+        if not all(artifact_path(directory, name).is_file() for name in REQUIRED_ARTIFACTS):
             continue
         try:
             meta = json.loads(manifest.read_text(encoding="utf-8"))
             if "experiment_id" in requested and set(requested.experiment_id) - {"", meta["experiment_id"]}:
                 continue
-            selected = pd.read_csv(directory / "selected_surrogates.csv", usecols=["model_id"], keep_default_na=False)
+            selected = pd.read_csv(artifact_path(directory, "selected_surrogates.csv"), usecols=["model_id"], keep_default_na=False)
             valid = set(selected.model_id)
             if valid != set(meta["model_ids"]) or selected.model_id.duplicated().any():
                 continue
             if "model_id" in requested and set(requested.model_id) - {""} - valid:
                 continue
             recorded = set()
-            for chunk in pd.read_csv(directory / "ga_evaluations.csv", usecols=["peptide", "model_id"],
+            for chunk in pd.read_csv(artifact_path(directory, "ga_evaluations.csv"), usecols=["peptide", "model_id"],
                                      keep_default_na=False, chunksize=100000):
                 subset = chunk.loc[chunk.peptide.isin(requested.peptide) & chunk.model_id.isin(valid)]
                 recorded.update(zip(subset.peptide, subset.model_id))

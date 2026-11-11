@@ -11,6 +11,7 @@ from .dataset_builder import (SEQUENCE_COLUMN, TARGET_COLUMN, export_sequences,
                               read_pending, save_manifest)
 from .docking_repository import DockingRepository, protocol_document
 from .external_import import import_poses
+from .artifact_names import identified_run, publish_artifacts
 
 
 def _protocol(manifest, supplied):
@@ -73,6 +74,7 @@ def dataset_status(identifier, root=Path('data'), *, database=None, protocol=Non
             'ready_to_finalize': available == len(sequences), 'sequences': rows}
 
 
+@identified_run('docking_exportacao')
 def export_pending(identifier, output, root=Path('data'), *, database=None, protocol=None):
     status = dataset_status(identifier, root, database=database, protocol=protocol)
     source_manifest, manifest, _ = read_pending(root, identifier)
@@ -146,6 +148,9 @@ def import_results(identifier, files, database, root=Path('data'), *, protocol=N
             manifest['protocol'] = document
             manifest['state'] = 'PARTIAL'
             save_manifest(path, manifest)
+            publish_artifacts(path.parent, dataset=identifier, stage='docking_importacao',
+                representation='sequencias', run_id=identifier, configuration=manifest,
+                inputs=[{'path': str(source), 'sha256': expected_hash}, {'database': str(database)}])
     return records
 
 
@@ -188,4 +193,10 @@ def finalize_dataset(identifier, database, root=Path('data'), *, protocol=None):
         pass
     save_manifest(published, result)
     save_manifest(path, result)
+    snapshot = path.parent / 'final_dataset.csv'
+    with final.open('rb') as source, snapshot.open('xb') as destination:
+        shutil.copyfileobj(source, destination)
+    publish_artifacts(path.parent, dataset=identifier, stage='finalizacao_dataset',
+        representation='sequencias', run_id=identifier, configuration=result,
+        inputs=[{'path': str(final.resolve()), 'sha256': result['final_sha256']}])
     return final

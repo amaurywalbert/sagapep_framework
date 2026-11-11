@@ -4,7 +4,150 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
-Sem alterações posteriores à entrega consolidada abaixo.
+### Consolidation — candidata 0.10.1 (não publicada)
+
+- Baseline computacional com ESM-2 para o desenvolvimento do framework da tese
+  de doutorado, no PPG em Ciência da Computação da UFU, sob orientação do
+  Prof. Dr. Murillo Guimarães Carneiro. README e contrato da baseline reorganizados;
+  proveniência SAGAPEP/Duarte et al. e roadmap futuro separados do código disponível.
+- Consolida a integração acumulada abaixo: ESM-2 opcional congelado, preparação
+  pelo menu 2/CLI, cache por sequência/contrato, matriz e IDs, scaler por treino,
+  bundles recarregáveis/AG e nomes/manifestos. Dados, modelos e defaults históricos
+  preservados; nenhuma nova funcionalidade científica nesta consolidação.
+- Versão runtime centralizada em `_version.py`, compartilhada por API, CLI e
+  metadados; versão do pacote sincronizada em 0.10.1. Regra LF explícita somente
+  para o extrator ESM-2 preserva sua assinatura entre checkouts Windows/Linux.
+- CI comum Linux/Windows sem dependências ESM-2/pesos; workflow separado de
+  integração real CPU com smoke reduzido. Restrições opcionais das bibliotecas
+  testadas e instruções de instalação/reprodução documentadas.
+- Produtos locais ignorados, fontes de análise e evidências históricas rastreadas
+  preservadas. Materiais locais das candidatas documentais 0.8.3/0.9.1 abaixo
+  não são automaticamente incluídos na distribuição nem novos resultados desta entrega.
+- Compatibilidade: bundles exigem ambiente/contrato registrado; nenhuma conversão
+  implícita de sklearn 1.8.0 para 1.9.1. Sem tuning do artigo, aprendizagem ativa,
+  meta-aprendizado, adaptação, nova campanha extensa ou docking.
+- PATCH da candidata efetiva 0.10.0, verificada na árvore local; última release
+  publicada v0.8.2. Testes e alcance em `docs/validation.md`. PR em draft até os
+  testes e confirmação explícita do responsável; sem tag/release definitiva.
+
+### Added — candidata 0.10.0 (não publicada; aguardando testes do responsável)
+
+- Menu principal → 2 oferece seleção explícita de representações e ESM-2 8M,
+  com CPU/lote/cache configuráveis, prévia de quantidade/destinos e resumo de
+  reaproveitamento. Geração independente de scores; NPZ bruto e associação
+  posição/ID/sequência/rótulo preservam ordem e duplicatas, sem alvos fictícios.
+- Preparações com scores suficientes reutilizam o preparo supervisionado existente
+  e podem ser consumidas por `train --prepared`. O treino lê a matriz persistida,
+  mantém scaler por fold/divisão e persiste o contrato usado também pelo AG.
+  Conflitos de rótulos impedem o treino, mas não a extração não supervisionada.
+- Política central `artifact_names.py`: exportações identificadas em `_artifacts/`,
+  manifestos por execução com composição/configuração/origens/hashes e correlação
+  de etapas. Avaliações, modelos, descritores, embeddings, AG, docking, snapshots
+  e relatórios utilizam a política. Índices portáveis preservam caminhos contratuais;
+  leitores centrais aceitam nomes históricos e resolução por manifesto.
+- Cache ESM-2 compartilhado entre bases permanece único por sequência/contrato;
+  exports identificados usam escopo `compartilhado`. Layout nativo dos pesos HF e
+  do SQLite operacional preservado. Nenhuma migração/renomeação de resultados antigos.
+- Comando `artifacts` simula publicação de nomes/manifestos; `--apply` é explícito
+  e adiciona exportações sem mover os originais. Links relativos dos relatórios
+  identificados ajustados; originais mantidos e hashes de ambos registrados.
+- `.gitignore`: `/analises/` real, aliases `/análise/` e `/analise/`, overrides
+  `.env.*` com exceções para exemplos. 28 fontes próprias preservadas em
+  `scripts/analysis/`; nenhum arquivo retirado do índice. Evidências históricas
+  rastreadas, dados, fixtures e resultados científicos existentes preservados.
+- Validação: testes com mocks, smoke pequeno do menu até os cinco modelos/AG com
+  pesos reais CPU e alvos explicitamente sintéticos; comparação determinística de
+  11 tabelas e previsões dos cinco regressores. Detalhes em `docs/validation.md`.
+  Encoder, pooling, algoritmos, defaults, fitness, operadores e AD não alterados.
+- Pacote, CLI e metadados novos sincronizados em 0.10.0 após auditoria local.
+  Branch de implementação; sem merge, auto-merge, nova submissão de docking,
+  tag ou release. Alterações locais das candidatas anteriores preservadas.
+
+### Documentation — candidata 0.9.1 (não publicada)
+
+- Edição ampliada em `analises/comparativo_com_esm2/`: relatórios gerais e dos
+  líderes, três documentos científicos LaTeX/PDF, tabelas completas e nove
+  figuras vetoriais/PNG, além de 20 slides editáveis e 19 de apoio com roteiro.
+- Acrescenta 15 modelos ESM-2 operacionais às 150 combinações tradicionais,
+  sem duplicar o AAC LHS inicial ou contar a tentativa de AG incompleta.
+  Compara 55 configurações por base, seis AGs completos e 1.640 observações
+  do Top 10 original, mantendo as dez referências ausentes como indisponíveis.
+- BR + ESM-2 lidera a CV das três bases; coincidência com a melhor média
+  externa ocorre em duas delas, no ranking descritivo de Top 10 completo.
+  Pré-processamento, seeds finais, domínio e orçamentos distintos são
+  ressalvados; docking UNVERIFIED não recebe equivalência formal ao treino.
+- Validação por recálculo independente, pareamento nas avaliações originais
+  dos seis AGs, hashes dos arquivos e testes puros de métricas. PDFs e
+  apresentações conferidos visualmente. Não se executa treino, inferência,
+  extração de embeddings, AG ou docking nesta análise.
+- Pacote, CLI e metadados identificam 0.9.1. Dados, modelos, resultados,
+  alterações locais ESM-2 da candidata 0.9.0 e entregas anteriores são
+  preservados. Suíte integral e CI de integração permanecem pendentes.
+  Sem novas tags/releases ou reescrita de histórico.
+
+### Added — candidata 0.9.0 (não publicada)
+
+- Perfil opcional `esm2_vinicius`: checkpoint ESM-2 t6/8M congelado, última
+  camada de 320 atributos, tokenizer correspondente, padding fixo de 50 tokens,
+  sem truncamento e pooling pela máscara. Tokens especiais com máscara 1
+  participam da média, interpretação operacional da ambiguidade do artigo.
+- Encoder sob demanda/reutilizado, CPU padrão, lotes, ordem/duplicatas,
+  validação de entradas e cache persistente bruto por sequência/contrato/revisão,
+  com validação de integridade e substituição atômica. Dependências opcionais
+  via extra `[esm2]`; baseline funciona sem torch/transformers.
+- Pipeline `StandardScaler + regressor` para BR/RF/KNN/SVR/MLP, ajustada por
+  fold/divisão, persistida com metadados completos e usada também pelo AG.
+  BR histórico mantém sua normalização L2; não há escalonamento duplicado no BR ESM.
+- CLI, menu, relatórios, exemplo reduzido, smoke CPU com alvos sintéticos e
+  manual `docs/esm2.md`. Opção explícita `paired_representation_seeds` permite
+  novas comparações com sementes pareadas; default histórico preservado.
+- Testes offline com mocks, integração opt-in com pesos reais CPU e comparação
+  determinística: 11 tabelas e previsões dos cinco algoritmos exatamente iguais
+  à árvore local anterior. Evidências detalhadas em `docs/validation.md`.
+- Escopo científico: representação nova autorizada, sem mudança dos dados,
+  descritores, defaults dos regressores, operadores/fitness/AD ou validação externa.
+  Random é extensão. Sem tuning de 5 minutos, campanhas extensas ou docking novo;
+  não se declara reprodução experimental integral nem igualdade às métricas publicadas.
+- Pacote, CLI e metadados sincronizados em 0.9.0 após auditoria e validação local.
+  Candidata em revisão; nenhuma tag/release publicada ou histórico reescrito.
+  As alterações locais da candidata documental 0.8.3 abaixo foram preservadas.
+
+### Documentation — candidata 0.8.3 (não publicada)
+
+- Relatório `analises/relatorio_baseline_experimental.md`: comparação retrospectiva
+  dos quatro treinamentos operacionais (155 artefatos; 150 combinações distintas
+  por base), três campanhas de AG e docking exploratório já registrados.
+- Rankings separados por base/protocolo, parâmetros e fontes rastreáveis, tabelas
+  completas, gráficos de RMSE e convergência. Dobras de CV não são tratadas como
+  execuções independentes; docking UNVERIFIED não recebe validação formal.
+- Apresentação técnica em português: 20 slides editáveis, PDF para leitura,
+  roteiro de 26,5 minutos, rastreabilidade e 16 slides de apoio com os rankings
+  completos. Arquivos em `analises/apresentacao_baseline/`, com arquitetura,
+  protocolos, resultados e questões para decisão do grupo. PowerPoint e PDF
+  conferidos sem novos experimentos ou mudanças nos módulos científicos.
+- Reprodução das tabelas e figuras experimentais em LaTeX, PDF e PNG em
+  `analises/figuras_tabelas_experimentos/`, com ausência de hold-out explícita,
+  diagnóstico OOF e rastreabilidade dos scores observados.
+- Análise dos líderes preditivos em `analises/predicao_vs_otimizacao/`: cinco
+  tabelas, cinco figuras, relatórios e PDF. Ranking descritivo pela média externa
+  do Top 10 originalmente selecionado por previsão, restrito a cobertura 10/10.
+  Coortes completas, referências de treino e vencedores por execução ficam
+  separados; cobertura parcial não representa dez buscas independentes.
+  Docking UNVERIFIED mantém interpretação exploratória, sem nova execução
+  científica ou alteração retrospectiva da seleção por CV.
+- Validação por recálculo das métricas salvas, invariantes e SHA-256 dos arquivos
+  protegidos; três testes existentes de métricas na análise inicial e nove na
+  análise dos líderes, sem treino, inferência, AG ou docking novos. Na análise
+  dos líderes, 205 verificações do gerador e 188 independentes aprovadas, com
+  PDF de 12 páginas revisado visualmente. Evidências em
+  `analises/evidencias_baseline/` e `analises/predicao_vs_otimizacao/evidencias/`.
+- Sem impacto científico sobre o método ou resultados originais. Nesta entrega,
+  pacote, CLI e metadados de novas operações identificam a candidata 0.8.3,
+  sincronizados conforme AGENTS.md/CONTRIBUTING.md. Os artefatos históricos e
+  seus metadados não são regravados. Sem novas tags/releases ou reescrita de
+  histórico. Testes puros de métricas e auditoria de resultados salvos são
+  registrados nas evidências. A suíte integral permanece pendente porque inclui
+  treino/AG sintéticos, proibidos nesta tarefa; não se declara CI ou publicação.
 
 ## 0.8.2 — 2026-11-08
 

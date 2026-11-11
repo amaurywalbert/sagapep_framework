@@ -19,6 +19,7 @@ from sklearn.model_selection import RepeatedKFold
 from sklearn.neural_network import MLPRegressor
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
 
@@ -36,13 +37,15 @@ def configuration_seed(
     *,
     purpose: str,
     run: int = 0,
+    pair_representations: bool = False,
 ) -> int:
     """Return a stable seed for a configuration, independent of its menu order.
 
     The configuration signature, not its menu position, is the source of the
     seed in both interactive and integral execution modes.
     """
-    signature = "|".join((str(base_seed), purpose, config.model, *config.descriptors, str(run)))
+    descriptors = () if pair_representations else config.descriptors
+    signature = "|".join((str(base_seed), purpose, config.model, *descriptors, str(run)))
     return int.from_bytes(blake2s(signature.encode("utf-8"), digest_size=4).digest(), "big")
 
 
@@ -109,7 +112,19 @@ def fit_surrogate(X: np.ndarray, y: np.ndarray, config: SurrogateConfig, *, rand
     exposto no resultado da validação cruzada, sem poluir o terminal a cada dobra.
     """
     kwargs = {"hyperparameters": config.hyperparameters} if config.hyperparameters else {}
-    model = build_model(config.model, random_state=random_state, **kwargs)
+    from .representations import is_esm2
+    if is_esm2(config.descriptors):
+        # BR's historical L2 normalizer must not precede/follow StandardScaler.
+        if config.model == 'BR':
+            params = {k.removeprefix('model__'): v for k, v in config.hyperparameters.items()}
+            if any('__' in k or k == 'random_state' for k in params):
+                raise ValueError('Hiperparâmetros ESM-2 devem configurar apenas o regressor.')
+            regressor = BayesianRidge(**params)
+        else:
+            regressor = build_model(config.model, random_state=random_state, **kwargs)
+        model = Pipeline([('scale', StandardScaler()), ('model', regressor)])
+    else:
+        model = build_model(config.model, random_state=random_state, **kwargs)
     with warnings.catch_warnings(record=True) as captured_warnings:
         warnings.simplefilter("always", ConvergenceWarning)
         model.fit(X, y)

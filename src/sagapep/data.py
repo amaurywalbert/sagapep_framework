@@ -11,9 +11,11 @@ import pandas as pd
 
 from .artifacts import digest, file_digest, now, versions, write_json
 from .config import ALL_DESCRIPTORS, DataConfig, label
-from .descriptors import (AMINO_ACIDS, DESCRIPTOR_VERSION, canonical_descriptors,
+from .descriptors import (AMINO_ACIDS, DESCRIPTOR_VERSION,
                           feature_names, transform_sequences)
 from .descriptor_policy import policy_contract, validate_contract, transform_sequences as transform_with_policy
+from .representations import canonical_descriptors, is_esm2, esm2_extractor
+from .artifact_names import artifact_path, publish_artifacts
 
 
 def extractor_signature() -> str:
@@ -33,21 +35,53 @@ class PreparedDataset:
     fingerprint: str
     frame: pd.DataFrame
     transformation_contract: dict = field(default_factory=dict)
+    embedding_preparation: str | None = None
 
     @classmethod
     def load(cls, directory: Path) -> "PreparedDataset":
         directory = Path(directory)
-        manifest = json.loads((directory / "dataset.json").read_text(encoding="utf-8"))
+        if artifact_path(directory, 'preparation.json').is_file():
+            from .embedding_preparation import EmbeddingPreparation
+            preparation = EmbeddingPreparation.load(directory)
+            relative = preparation.metadata.get('prepared_dataset')
+            if not relative:
+                raise ValueError('Embeddings sem dataset supervisionado válido: treinamento exige scores observados. '
+                    'A matriz permanece disponível para inferência/análise. ' + (preparation.metadata.get('supervised_preparation_error') or ''))
+            prepared = cls.load((directory / relative).resolve())
+            if prepared.fingerprint != preparation.metadata['prepared_fingerprint']:
+                raise ValueError('Dataset supervisionado diverge da preparação de embeddings.')
+            dataset_metadata = json.loads(artifact_path(prepared.directory, 'dataset.json').read_text(encoding='utf-8'))
+            if dataset_metadata['source_sha256'] != preparation.metadata['source_sha256']:
+                raise ValueError('Fonte supervisionada diverge da matriz persistida.')
+            prepared.embedding_preparation = str(directory.resolve())
+            return prepared
+        manifest = json.loads(artifact_path(directory, "dataset.json").read_text(encoding="utf-8"))
         if manifest["extractor_signature"] != extractor_signature():
             raise ValueError("A implementação dos descritores mudou; prepare os dados novamente.")
-        if file_digest(directory / "cleaned_data.csv") != manifest["cleaned_sha256"]:
+        if file_digest(artifact_path(directory, "cleaned_data.csv")) != manifest["cleaned_sha256"]:
             raise ValueError("Dados preparados foram alterados após a auditoria.")
         contract = validate_contract(manifest.get('transformation_contract', {}))
         return cls(directory, DataConfig(**manifest["config"]), manifest["fingerprint"],
-                   pd.read_csv(directory / "cleaned_data.csv", keep_default_na=False, float_precision="round_trip"), contract)
+                   pd.read_csv(artifact_path(directory, "cleaned_data.csv"), keep_default_na=False, float_precision="round_trip"), contract)
 
-    def features(self, descriptors: tuple[str, ...]) -> np.ndarray:
+    def features(self, descriptors: tuple[str, ...], *, esm2_options=None) -> np.ndarray:
         descriptors = canonical_descriptors(descriptors)
+        if is_esm2(descriptors):
+            if self.embedding_preparation:
+                from .embedding_preparation import EmbeddingPreparation
+                return EmbeddingPreparation.load(self.embedding_preparation).for_sequences(self.frame.sequence)
+            extractor = esm2_extractor(esm2_options)
+            values = extractor.transform(self.frame.sequence)
+            from .embedding_preparation import publish_cache
+            publish_cache(extractor, self.frame.sequence)
+            write_json(self.directory / 'esm2_vinicius.json', {
+                'representation_contract': extractor.contract, 'runtime': extractor.runtime,
+                'dataset_fingerprint': self.fingerprint, 'rows': len(values),
+                'cache_values': 'before_StandardScaler'})
+            publish_artifacts(self.directory, dataset=self.config.dataset_id, representation='esm2_vinicius',
+                stage='preparacao', run_id='dataset_' + self.fingerprint[:20], files=['esm2_vinicius.json'],
+                configuration={'dataset_fingerprint': self.fingerprint, 'contract': extractor.contract})
+            return values
         contract = validate_contract(self.transformation_contract)
         if not contract and self.frame.sequence.str.len().eq(1).any() and any(d != 'AAC' for d in descriptors):
             raise ValueError('Dataset preparado com contrato histórico; prepare novamente para habilitar zero_vector.')
@@ -74,11 +108,14 @@ class PreparedDataset:
         write_json(metadata_path, {"key": key, "sha256": file_digest(path), "descriptors": descriptors,
                                    "feature_names": names, "rows": len(values),
                                    **({'transformation_contract': contract} if contract else {})})
+        publish_artifacts(self.directory, dataset=self.config.dataset_id, stage='cache_descritores',
+            representation=label(descriptors), run_id='dataset_' + self.fingerprint[:20],
+            configuration=identity, files=[path.name, metadata_path.name])
         return values
 
 
 def prepare_data(config: DataConfig, root: Path,
-                 descriptor_sets: tuple[tuple[str, ...], ...] | None = None) -> PreparedDataset:
+                 descriptor_sets: tuple[tuple[str, ...], ...] | None = None, *, esm2_options=None) -> PreparedDataset:
     """Normalize case/edge spaces, drop exact duplicates; never average conflicting labels."""
     source = Path(config.path).resolve()
     from .dataset_builder import ready_source
@@ -121,7 +158,8 @@ def prepare_data(config: DataConfig, root: Path,
         identity['transformation_contract'] = policy_contract()
     fingerprint = digest(identity)
     directory = Path(root) / f"{safe_name(config.dataset_id)}_{fingerprint[:20]}"
-    if (directory / "dataset.json").exists():
+    created = not artifact_path(directory, 'dataset.json').exists()
+    if not created:
         prepared = PreparedDataset.load(directory)
     else:
         directory.mkdir(parents=True, exist_ok=True)
@@ -175,5 +213,13 @@ def prepare_data(config: DataConfig, root: Path,
             "cleaned_sha256": file_digest(directory / "cleaned_data.csv"), "versions": versions()})
         prepared = PreparedDataset.load(directory)
     for descriptors in (descriptor_sets if descriptor_sets is not None else tuple((d,) for d in ALL_DESCRIPTORS)):
-        prepared.features(descriptors)
+        if is_esm2(descriptors):
+            prepared.features(descriptors, esm2_options=esm2_options)
+        else:
+            prepared.features(descriptors)
+    if created:
+        publish_artifacts(prepared.directory, dataset=config.dataset_id, stage='preparacao',
+            representation=[label(s) for s in (descriptor_sets if descriptor_sets is not None else tuple((d,) for d in ALL_DESCRIPTORS))] or 'sem_representacao',
+            run_id='dataset_' + fingerprint[:20], configuration={'data': asdict(config), 'fingerprint': fingerprint,
+                'transformation_contract': prepared.transformation_contract}, inputs=[{'path': str(source), 'sha256': source_hash}])
     return prepared

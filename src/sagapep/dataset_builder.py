@@ -11,6 +11,7 @@ import scipy
 from .artifacts import digest, file_digest, now, versions
 from .dataset_sampling import sample_sequences
 from .descriptors import AMINO_ACIDS
+from .artifact_names import identified_run, artifact_path
 
 SEQUENCE_COLUMN = 'peptide_fasta_sequence'
 TARGET_COLUMN = 'best_docking_score'
@@ -58,12 +59,13 @@ def load_manifest(path):
 
 def read_pending(root, identifier):
     path = manifest_path(root, identifier)
+    path = artifact_path(path.parent, path.name)
     manifest = load_manifest(path)
     for name, expected in manifest['files'].items():
-        candidate = (path.parent / name).resolve()
-        if not candidate.is_relative_to(path.parent.resolve()) or file_digest(candidate) != expected:
+        candidate = artifact_path(manifest_path(root, identifier).parent, name).resolve()
+        if not candidate.is_relative_to(manifest_path(root, identifier).parent.resolve()) or file_digest(candidate) != expected:
             raise ValueError(f'Integridade inválida: {name}')
-    frame = pd.read_csv(path.parent / 'sequences.csv', keep_default_na=False)
+    frame = pd.read_csv(artifact_path(manifest_path(root, identifier).parent, 'sequences.csv'), keep_default_na=False)
     sequences = frame[SEQUENCE_COLUMN].tolist()
     if (len(sequences) != manifest['expected_count'] or len(set(sequences)) != len(sequences)
             or any(not s or set(s) - set(AMINO_ACIDS) for s in sequences)
@@ -71,7 +73,7 @@ def read_pending(root, identifier):
         raise ValueError('Sequências divergem do manifesto ou contêm duplicatas.')
     if manifest['state'] == 'READY':
         ready_source(Path(root) / 'datasets' / (identifier + '.csv'))
-    return path, manifest, sequences
+    return manifest_path(root, identifier), manifest, sequences
 
 
 def export_sequences(sequences, output, identifier):
@@ -83,6 +85,7 @@ def export_sequences(sequences, output, identifier):
     return {p.name: file_digest(p) for p in sorted(output.iterdir())}
 
 
+@identified_run('geracao_dataset')
 def generate_dataset(identifier, config, root=Path('data'), *, protocol=None):
     identifier = dataset_id(identifier)
     # Validate ALL configuration and generation before creating definitive files.

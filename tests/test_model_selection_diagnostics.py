@@ -126,6 +126,9 @@ class SelectionDiagnosticsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'alterado'):
             self.catalog.select(self.prepared.fingerprint, model_ids=('new_0',), dataset=self.prepared)
         path.unlink()
+        index = json.loads((path.parent / 'artifact_manifest.json').read_text(encoding='utf-8'))
+        identified = next(a['path'] for a in index['artifacts'] if a['role'] == 'model.joblib')
+        (path.parent / identified).unlink()
         with self.assertRaisesRegex(ValueError, 'ausente'):
             self.catalog.load('new_0')
         (self.catalog.root / 'new_1' / 'metadata.json').write_text('{invalid', encoding='utf-8')

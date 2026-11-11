@@ -6,6 +6,133 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Consolidação da baseline ESM-2 — candidata 0.10.1 (11/11/2026)
+
+Última release confirmada no GitHub: v0.8.2, commit
+`7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A implementação acumulada estava
+local na branch `codex/esm2-menu-artifact-names`, com versão efetiva 0.10.0,
+sem PR aberto equivalente. Esta consolidação recebe PATCH 0.10.1; permanece
+candidata até testes e confirmação explícita do responsável. Identidade do commit
+e resultado do CI ficam no PR, sem tag ou publicação definitiva antecipada.
+
+Evidências locais novas em `results/thesis_consolidation_audit/`, ignoradas pelo
+Git. O snapshot `reference_src/`, status, HEAD e tags iniciais foram preservados
+antes desta consolidação. As verificações abaixo usam o código runtime 0.10.1.
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Suíte completa 0.10.1 | **289 testes em 395,975 s: 287 aprovados, dois ignorados, zero falhas/erros** (`full_suite.log`). Omissões: symlink sem privilégio no Windows e integração real opt-in, executada separadamente abaixo. |
+| Integração ESM-2 real CPU | **14 testes aprovados em 161,566 s**, zero falhas/erros (`esm2_cpu.log`). Inclui tokenizer/padding/pooling reais, freeze/eval, limite de tokens e pipeline reduzido BR. Os demais casos usam mocks e verificam cache, contratos, scaler e os cinco regressores. A resolução inicial tentou HEAD na rede restrita e reutilizou os pesos locais; não foi necessário novo download. |
+| Menu → preparo → cinco modelos → recarga → AG | Smoke real CPU `smoke_menu_cpu.log`, com `HF_HUB_OFFLINE=1`, cache local de pesos e alvos sintéticos. 13 linhas/12 sequências distintas, matriz **13×320**, CV 2×1, teste 25%, RF 3 árvores, KNN 2 vizinhos, MLP 4 unidades/2 épocas, população 4, uma geração/execução por modelo. Cinco bundles recarregados com previsões equivalentes à pipeline; **55 artefatos identificados com hashes conferidos**. |
+| Cache/associação | Segunda base do smoke sem rótulos: três linhas, duas sequências distintas, **dois vetores únicos reaproveitados, zero novos**, uma duplicata preservada. Evidência em `smoke/synthetic_cpu_menu_smoke_20261111T145649_98b88ec51659/smoke_evidence.json`. |
+| Comparação com release estável | `comparison_v082/comparison.json`: **11 tabelas e previsões persistidas dos cinco algoritmos exatamente iguais à tag v0.8.2**, no mesmo ambiente. Script existente, AAC/CV 2×1, RF 4 árvores, MLP 4 unidades/2 épocas, dois AGs/modelo de três gerações e validação externa sintética. Não é reprodução integral. |
+| Código científico | `protected_code.json`: SHA-256 dos bytes de `descriptors.py`, `descriptor_policy.py`, `ga.py`, `domain.py` e `esm2.py` idênticos ao snapshot anterior. O extrator também é idêntico no índice Git: `d535437f4d2a2e8db29382566faf7f54793772df6bac0d74c04c8dac9d6b2869`. Regra LF explícita preserva esse hash entre plataformas. |
+| Distribuição e originais | Nenhum dado, resultado operacional, modelo, peso ou cache novo no patch. 81 arquivos históricos em `analises/` e dez CSVs de referência continuam rastreados. Sete caminhos representativos de produtos/segredos locais conferidos no ignore. As 28 fontes canônicas de análise agora usam LF explícito e hashes atualizados; hashes dos originais mantidos e conferidos. Fontes Python passaram por AST; análises/LaTeX/apresentações não foram regenerados. |
+| Instalação/versões | Instalação editável 0.10.1 aprovada, `pip check` sem dependências quebradas; pacote/API/CLI/metadados sincronizados. Instalação local reutilizou dependências (`--no-deps --no-build-isolation`); resolução limpa é verificada no CI. Links locais da documentação e YAML dos dois workflows conferidos. |
+
+Ambiente: Windows/Python 3.11.9, NumPy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1,
+SciPy 1.17.1, matplotlib 3.11.2, joblib 1.6.0, torch 2.15.0 (CPU),
+transformers 4.57.6, tokenizers 0.22.2, huggingface-hub 0.36.2.
+Checkpoint `facebook/esm2_t6_8M_UR50D`, revisão
+`c731040fcd8d73dceaa04b0a8e6329b345b0f5df`.
+Restrições opcionais em `requirements/constraints-tested.txt` não substituem
+o contrato de ambiente de bundles antigos.
+
+O workflow `Tests` mantém Linux/Windows e instalação base sem ESM-2; o novo
+`ESM-2 CPU integration` isola dependências/pesos públicos e executa o teste real
+e o smoke em CPU nos PRs afetados ou por disparo manual. Status remoto e commit
+final devem ser conferidos no PR. Sem CUDA, campanha extensa, tuning, novo docking,
+ensaio biológico ou comprovação das métricas do artigo. Aprovação automática não
+substitui a confirmação do responsável para merge.
+
+### Menu ESM-2 e identidade de artefatos — candidata 0.10.0 (11/11/2026)
+
+Branch `codex/esm2-menu-artifact-names`, entrega local aguardando testes e
+autorização do responsável. Sem merge, auto-merge, tag, release ou submissão de
+docking. As modificações locais anteriores, incluindo a candidata documental
+0.9.1, foram preservadas. [Contrato e roteiro](artifacts_and_preparation.md).
+
+| Verificação | Evidência e alcance |
+| --- | --- |
+| Suíte integral | **289 testes em 255,971 s: 287 aprovados, dois ignorados, zero falhas/erros**. Log `results/interface_artifacts_validation/full_release.log`. Os **16 testes novos** também passaram isoladamente em 20,101 s (`menu_artifacts_final.log`). Duas omissões esperadas: symlink Windows sem privilégio e integração ESM real opt-in, executada separadamente abaixo. |
+| Integração real ESM-2 CPU | `esm2_cpu_v0100.log`: 14 testes aprovados em 47,189 s, incluindo pesos reais e pipeline reduzido. Padding/pooling/especiais, freeze/eval/sem gradientes e rejeição de 51 tokens conferidos. |
+| Menu → matriz → treino → recarga → AG | `smoke_delivery.log`: menu 2 real, 13 linhas/12 sequências distintas, matriz 13×320, IDs e duplicata preservados, cinco regressores BR/RF/KNN/SVR/MLP. CV 2×1, hold-out 25%, RF 3 árvores, KNN 2 vizinhos, MLP 4 unidades/2 épocas, AG de uma geração, população 4, uma execução/modelo. Alvos explicitamente sintéticos; não são docking ou métricas do artigo. |
+| Cache entre bases e sem rótulos | Outra preparação do smoke tem três linhas/duas sequências distintas, nenhuma com score. Dois vetores únicos reaproveitados, zero vetores novos, uma duplicata preservada. Cache físico por contrato/sequência, com escopo identificado `compartilhado`. |
+| Manifestos e consumidores | Smoke verificou SHA-256 de 55 artefatos identificados. Testes cobrem nomes portáveis/colisões de caixa, composição agregada, hashes, links Markdown, snapshots imutáveis de índices filhos, leitura sem nomes curtos, descoberta/menu de experimentos e nomes históricos. Treino a partir da matriz testado com execução do extrator proibida pelo mock. |
+| Preservação determinística | `comparison/comparison.json`: 11 tabelas e previsões persistidas dos cinco regressores exatamente iguais à árvore local anterior. Script existente, AAC/CV 2×1, RF 4 árvores, MLP 4 unidades/2 épocas, dois AGs/modelo de três gerações e validação externa sintética. Não constitui reprodução integral. |
+| Código científico | `protected_code.json`: bytes SHA-256 idênticos de `descriptors.py`, `descriptor_policy.py`, `ga.py`, `domain.py` e `esm2.py` contra `reference_src/sagapep/`, copiada antes da implementação. Nenhuma mudança do encoder, pooling, operadores, fitness, AD ou descritores. |
+| Índice e ignore | `initial_tracked.json` e comparação com `git ls-files`: nenhum arquivo retirado do índice. 81 arquivos históricos em `analises/` e dez CSVs de referência preservados. Regras verificadas com `git check-ignore -z --no-index`, incluindo exemplos, fixtures e dados que devem continuar visíveis. |
+| Código de análise | 28 fontes próprias preservadas em `scripts/analysis/`, originais mantidos. 19 fontes Python passaram por AST; cinco PowerShell e quatro MJS passaram por parse/syntax check sem executar geração/PowerPoint/LaTeX. Mapa e hashes em `scripts/analysis/sources.json`; nenhum `node_modules` incluído. |
+| Instalação | Distribuição editable local 0.10.0 instalada; versão do pacote, CLI e metadados sincronizada. Build com TEMP/TMP sob `results/interface_artifacts_validation/build_tmp`, evitando o caminho temporário com chaves do sandbox. `pip check` e `git diff --check` conferidos. |
+
+Smoke persistente disponível em
+`results/interface_artifacts_smoke/synthetic_cpu_menu_smoke_20261111T133534_e2ee3f0b803d/`:
+
+- `smoke_evidence.json`: configuração, versões, contrato, shape, cache, IDs dos
+  modelos, execução e índices conferidos;
+- `preparations/`: veja a subpasta exata em `smoke_evidence.json`; matriz,
+  associação de linhas e manifestos;
+- `training_*`, `models/`, `optimization_*`: métricas de software, pipelines,
+  previsões/fitness e relatórios reduzidos.
+
+Exemplos **reais** de nomes produzidos por esse smoke com dados sintéticos
+(caminhos completos mapeados em `results/interface_artifacts_validation/real_names.json`):
+
+```text
+synthetic_targets__sem_modelo__ESM2-8M__preparacao__embeddings-3b9e24cb76__preparation_2-e493ca87-e4e572e8.npz
+synthetic_targets__BR__ESM2-8M__treinamento__seed42-model-ff7e69dd22__training_2026-3634c75e-d14812f8.joblib
+synthetic_targets__multimodelo__ESM2-8M__otimizacao__seed42-ga_evaluations-7bfeaa9b27__experiment_20-272a5c03-0a1da046.csv
+```
+
+Os nomes identificados são publicados em `_artifacts/`; nomes contratuais curtos
+continuam disponíveis. O manifestador é local e não autentica arquivos externos;
+joblib continua exigindo fontes confiáveis. Resultados antigos não foram
+renomeados ou migrados. A reindexação opcional usa `artifacts` em simulação por
+padrão, com `--apply` explícito apenas para acrescentar views/manifesto.
+
+Limites: validação local Windows/Python 3.11.9/CPU, numpy 2.4.6, pandas 3.0.5,
+scikit-learn 1.9.1, torch 2.15.0, transformers 4.57.6. CUDA e CI remoto não foram
+executados. Os comandos da suíte acima podem ser executados em Linux/Python 3.11;
+CUDA requer ambiente PyTorch correspondente e `prepare --esm-device cuda`.
+Apresentações e compilação LaTeX históricas não foram regeneradas. Não se declara
+reprodução integral do artigo, tuning ou validação biológica nesta entrega.
+
+### ESM-2 — candidata 0.9.0 (09/11/2026, não publicada)
+
+Escopo autorizado: nova representação congelada conforme seção III-C do artigo
+de Duarte et al.; sem nova busca de hiperparâmetros, campanha extensa ou submissão
+de docking. [Contrato científico e comandos](esm2.md). A árvore local anterior
+foi copiada, preservando bytes, para `results/esm2_validation/reference_src/`
+antes das alterações. Mudanças locais da candidata documental 0.8.3 e análises
+preexistentes foram mantidas; pacote/CLI/metadados novos identificam 0.9.0.
+
+| Verificação | Resultado e alcance |
+| --- | --- |
+| Suíte integral da candidata | 273 testes em 202,142 s: 271 aprovados, dois ignorados (privilégio Windows de symlink e integração real opt-in), zero falhas/erros. `results/esm2_validation/full_suite_v090.log`. A integração real é executada separadamente na linha abaixo. |
+| Unidade ESM-2 | Testes offline com mocks: padding fixo/limite incluindo especiais, pooling, especiais com máscara 1, dimensão, lote/ordem/duplicatas, cache/revisão/corrupção/falha atômica, freeze/eval/inference, CPU/CUDA opcional, dependências ausentes e divergentes, scaler por fold/treino, cinco regressores, persistência/AG, CLI/menu e seeds pareadas opt-in. |
+| Integração real CPU | 14 testes aprovados em 46,863 s, incluindo teste opt-in com pesos reais e smoke completo BR. `results/esm2_validation/esm2_cpu_v090.log`. 48 resíduos aceitos como 50 tokens, 49 rejeitados; média manual de posições com máscara 1 confere numericamente com o extrator. Nenhuma métrica do artigo usada como asserção. |
+| Smoke persistente dos cinco regressores | `scripts/smoke_esm2.py --local-files-only`: 12 sequências/alvos sintéticos, CV 2×1, teste 25%, população 4, uma geração/execução por BR/RF/KNN/SVR/MLP. RF 3 árvores, KNN 2 vizinhos, MLP 4 unidades/2 épocas apenas no ensaio. Treino, hold-out, recarga/inferência, domínio, AG e relatórios concluídos; nenhuma submissão. Evidência: `results/esm2_smoke/synthetic_cpu_smoke_20261110T012610_3dc725a90272/smoke_evidence.json`; log `results/esm2_validation/smoke_all_families_v090.log`. |
+| Preservação determinística | Script existente `compare_static_baseline.py`: 11 tabelas (CV, previsões, AG, domínio, rankings e métricas externas sintéticas) e previsões recarregadas dos cinco algoritmos exatamente iguais à referência local anterior no mesmo ambiente. `results/esm2_validation/comparison/comparison.json`; configuração reduzida AAC/CV 2×1, RF 4 árvores, MLP 4 unidades/2 épocas, dois AGs/modelo de três gerações. Não é reprodução integral. |
+| Código protegido | SHA-256 idêntico dos bytes de `descriptors.py`, `descriptor_policy.py`, `ga.py` e `domain.py` antes/depois; `results/esm2_validation/protected_code.json`. Não se editam dados/modelos científicos existentes. |
+| Checkpoint | `facebook/esm2_t6_8M_UR50D`, revisão efetiva `c731040fcd8d73dceaa04b0a8e6329b345b0f5df`; seis blocos, 320 atributos, float32/CPU. Tokenizer e encoder fixados no mesmo SHA; source hash e versões registrados nos bundles. |
+| Ambiente efetivo | Windows/Python 3.11.9, numpy 2.4.6, pandas 3.0.5, scikit-learn 1.9.1, torch 2.15.0 (runtime CPU), transformers 4.57.6, tokenizers 0.22.2, huggingface-hub 0.36.2. Escolhas da implementação, não atribuídas aos autores. Bundles históricos sklearn 1.8.0 continuam exigindo seu ambiente; não foram convertidos. |
+| Instalação e interfaces | Instalação editable local concluída; versão declarada, distribuição instalada, CLI e metadados iguais a 0.9.0. `pip check` sem requisitos quebrados; help da CLI e `git diff --check` aprovados. O build usou TEMP/TMP em `results/esm2_validation/build_tmp` para contornar a interpretação de chaves no caminho temporário do sandbox pelo setuptools; não exigiu mudança no pacote. Log `results/esm2_validation/editable_install.log`. |
+
+Inventário da implementação (separado das análises locais preexistentes):
+
+| Área | Arquivos |
+| --- | --- |
+| Extrator e despacho novos | `src/sagapep/esm2.py`, `src/sagapep/representations.py` |
+| Integração | `src/sagapep/config.py`, `data.py`, `training.py`, `surrogates.py`, `registry.py`, `optimization.py`, `workflow.py`, `cli.py`, `interactive.py`, `reporting.py` (todos sob `src/sagapep/`) |
+| Testes e exemplo | `tests/test_esm2.py`, `tests/test_consolidation.py`, `scripts/smoke_esm2.py`, `examples/esm2_quick.json` |
+| Documentação e versão | `README.md`, `docs/esm2.md`, `docs/architecture.md`, `docs/validation.md`, `CHANGELOG.md`, `pyproject.toml`, `src/sagapep/artifacts.py` e versão da CLI |
+
+Os logs usam identificadores UTC de 10/11; a execução ocorreu em 09/11 no fuso
+America/Sao_Paulo. Artefatos e pesos operacionais permanecem locais em `results/`
+e `storage/`, sem sobrescrever as execuções anteriores. Testes/smokes não avaliam
+superioridade científica, não reproduzem tuning/seleção integral dos autores e
+não confirmam afinidade biológica. A candidata não declara publicação nem CI remoto.
+
 ### Consolidação da baseline 0.8.2 (08/11/2026)
 
 Escopo: integração sequencial #9 → #10 → #11 por merge commits, atualização

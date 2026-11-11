@@ -187,7 +187,7 @@ class IntegrationTests(unittest.TestCase):
 
     def test_menu_two_default_representations_success_and_cancel(self):
         output = self.root / 'menu_output'
-        answers = ['2', str(self.source), '', '', '', '', 's', str(output), '', '', '', 's', '0']
+        answers = ['2', str(self.source), '', '', '', '', '', 's', str(output), '', '', '', 's', '0']
         with redirect_stdout(StringIO()) as terminal, patch('builtins.input', side_effect=answers):
             interactive_main()
         self.assertIn('Política de representação: zero_vector', terminal.getvalue())
@@ -202,6 +202,6 @@ class IntegrationTests(unittest.TestCase):
             self.assertTrue(np.isfinite(prepared.features((descriptor,))).all())
         before = {p: p.stat().st_mtime_ns for p in self.root.rglob('*') if p.is_file()}
         with redirect_stdout(StringIO()), patch('builtins.input', side_effect=[
-                '2', str(self.source), '', '', '', '', 'n', 'n', '0']):
+                '2', str(self.source), '', '', '', '', '', 'n', 'n', '0']):
             interactive_main()
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in self.root.rglob('*') if p.is_file()})

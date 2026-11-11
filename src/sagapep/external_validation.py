@@ -9,6 +9,7 @@ import pandas as pd
 from scipy.stats import kendalltau, pearsonr, spearmanr
 
 from .artifacts import file_digest, new_experiment, now, versions, write_json
+from .artifact_names import identified_run, artifact_path
 from .external_import import import_poses, read_csv
 from .external_discovery import resolve_experiment
 from .external_progress import ValidationProgress
@@ -114,6 +115,7 @@ def _figures(output, peptides):
     return paths
 
 
+@identified_run('validacao_externa')
 def validate_external(experiment_dir: Path | None, files, output_root: Path, *, catalog: ModelCatalog | None = None,
                       mapping_path=None, protocol_path=None, expected_poses=None, k=10,
                       relevance_threshold=None, search_root=Path("results"), status=print, database=None,
@@ -145,11 +147,11 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     experiment = Path(experiment_dir).resolve() if experiment_dir is not None else resolve_experiment(poses, search_root)
     status(f"Experimento associado: {experiment}")
     progress.stage(2, 'Lendo artefatos do experimento e carregando modelos persistidos...')
-    metadata = json.loads((experiment / "experiment.json").read_text(encoding="utf-8"))
-    selected = read_csv(experiment / "selected_surrogates.csv")
-    evaluations = read_csv(experiment / "ga_evaluations.csv")
-    history = read_csv(experiment / "ga_history.csv")
-    domain = read_csv(experiment / "applicability_domain.csv")
+    metadata = json.loads(artifact_path(experiment, "experiment.json").read_text(encoding="utf-8"))
+    selected = read_csv(artifact_path(experiment, "selected_surrogates.csv"))
+    evaluations = read_csv(artifact_path(experiment, "ga_evaluations.csv"))
+    history = read_csv(artifact_path(experiment, "ga_history.csv"))
+    domain = read_csv(artifact_path(experiment, "applicability_domain.csv"))
     protocol = json.loads(Path(protocol_path).read_text(encoding="utf-8")) if protocol_path else {}
     if not isinstance(protocol, dict):
         raise ValueError("O protocolo JSON deve conter um objeto.")
@@ -271,7 +273,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     if set(poses.peptide) - set(peptides.peptide):
         raise ValueError("Mapeamento de modelo/sequência não corresponde às avaliações.")
     metrics = pd.DataFrame(metrics_rows)
-    top_path = experiment / "top10_by_model.csv"
+    top_path = artifact_path(experiment, "top10_by_model.csv")
     top_pairs = None
     if top_path.is_file():
         top = read_csv(top_path)
@@ -323,12 +325,12 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     if analysis_mode == "exploratory":
         grouped.to_csv(output / "external_validation_groups.csv", index=False)
     jobs.to_csv(output / "external_validation_jobs.csv", index=False)
-    source_paths = [experiment / name for name in ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv", "ga_history.csv", "applicability_domain.csv")]
+    source_paths = [artifact_path(experiment, name) for name in ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv", "ga_history.csv", "applicability_domain.csv")]
     if top_path.is_file():
         source_paths.append(top_path)
     source_paths += [Path(p).resolve() for p in files]
     source_paths += [Path(p).resolve() for p in (mapping_path, protocol_path) if p]
-    source_paths += [catalog.root / model_id / name for model_id in bundles for name in ("metadata.json", "model.joblib")]
+    source_paths += [artifact_path(catalog.root / model_id, name) for model_id in bundles for name in ("metadata.json", "model.joblib")]
     write_json(output / "external_validation.json", {"created_at": now(), "versions": versions(),
         "experiment": str(experiment), "experiment_id": metadata["experiment_id"], "protocol": protocol,
         "experiment_resolution": "explicit" if experiment_dir is not None else "unique_exact_sequence_match",
@@ -372,7 +374,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         poses.to_csv(snapshot / 'selected_poses.csv', index=False)
         for name in ('experiment.json', 'selected_surrogates.csv', 'ga_evaluations.csv',
                      'ga_history.csv', 'applicability_domain.csv', 'top10_by_model.csv'):
-            path = experiment / name
+            path = artifact_path(experiment, name)
             if path.is_file():
                 shutil.copyfile(path, snapshot / name)
         shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')

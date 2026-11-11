@@ -6,7 +6,7 @@ from itertools import combinations
 import json
 from pathlib import Path
 
-from .descriptors import canonical_descriptors
+from .representations import canonical_descriptors
 from .ga import GAConfig
 
 PRIMARY_DESCRIPTORS = ("AAC", "AAL", "CKSNAP:5", "CKSAAGP:1")
@@ -72,8 +72,17 @@ class TrainingConfig:
     n_splits: int = 10
     n_repeats: int = 10
     test_fraction: float = 0.0
+    esm2_options: dict = field(default_factory=dict)
+    paired_representation_seeds: bool = False
 
     def __post_init__(self):
+        if type(self.paired_representation_seeds) is not bool:
+            raise ValueError('paired_representation_seeds deve ser booleano.')
+        if not isinstance(self.esm2_options, dict):
+            raise ValueError('esm2_options deve ser um objeto de opções operacionais.')
+        if self.esm2_options:
+            from .esm2 import ESM2Options
+            ESM2Options(**self.esm2_options)
         if not self.models or set(self.models) - {"BR", "RF", "KNN", "SVM", "SVR", "MLP"}:
             raise ValueError("Selecione BR, RF, KNN, SVM/SVR ou MLP.")
         if self.n_splits < 2 or self.n_repeats < 1 or not 0 <= self.test_fraction < 1 or self.seed < 0:

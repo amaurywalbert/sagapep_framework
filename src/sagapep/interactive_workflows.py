@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .config import FrameworkConfig
+from .artifact_names import artifact_path
 from .interactive_context import (Back, ExitMenu, Field, ask, choose_experiment, choose_protocol,
     confirm, database_choice, experiment_summary, form, help_context, input_path, once, path_choice, run_cli, show_table)
 
@@ -39,7 +40,51 @@ def external_options(*, database=False):
 
 
 def option_args(options):
-    return [item for key, value in options.items() if value is not None for item in ('--' + key, value)]
+    return [item for key, value in options.items() if value is not None and value is not False
+            for item in (('--' + key,) if value is True else ('--' + key, value))]
+
+
+def preparation_representations():
+    from .config import ALL_DESCRIPTORS
+    from .interactive import _select_descriptor_sets
+    print('Representação da preparação:\n1 — Todos os descritores tradicionais (padrão)\n'
+          '2 — Selecionar representações existentes\n3 — ESM-2 8M (com ou sem scores)\n0 — Voltar')
+    while True:
+        value = ask('Representações', default='1')
+        if value == '0':
+            raise Back
+        if value == '1':
+            return tuple((d,) for d in ALL_DESCRIPTORS)
+        if value == '2':
+            return _select_descriptor_sets()
+        if value == '3':
+            return (('esm2_vinicius',),)
+        print('Escolha 1, 2, 3 ou 0.')
+
+
+def preparation_esm_options(representations):
+    from .representations import is_esm2
+    if not any(is_esm2(s) for s in representations):
+        return {}
+    from .esm2 import ESM2Options
+    from .interactive import _ask_int
+    defaults = ESM2Options()
+    print(f'ESM-2: checkpoint facebook/esm2_t6_8M_UR50D; CPU; lote {defaults.batch_size}; '
+          f'cache compartilhado {defaults.cache_dir}; pesos {defaults.model_cache_dir}; '
+          '50 tokens sem truncar; última camada; pooling pela máscara incluindo especiais com máscara 1.')
+    if not confirm('Personalizar dispositivo, lote e caches (Enter mantém os padrões)'):
+        return {}
+    while True:
+        options = {'device': ask('Dispositivo cpu/auto/cuda/cuda:N', default='cpu'),
+            'batch_size': _ask_int('Tamanho do lote', default=32, minimum=1),
+            'cache_dir': str(input_path(ask('Cache compartilhado de embeddings', default=defaults.cache_dir))),
+            'model_cache_dir': str(input_path(ask('Cache dos pesos/tokenizer', default=defaults.model_cache_dir))),
+            'local_files_only': confirm('Usar somente pesos locais')}
+        try:
+            ESM2Options(**options)
+            return {'esm-' + k.replace('_', '-'): v for k, v in options.items()}
+        except ValueError as error:
+            print(f'Configuração ESM-2 inválida: {error}')
 
 
 def analysis_choice():
@@ -88,7 +133,7 @@ def database_validation():
         try:
             from .docking_repository import DockingRepository
             from .external_import import read_csv
-            frame = read_csv(v['experiment'] / 'ga_evaluations.csv')
+            frame = read_csv(artifact_path(v['experiment'], 'ga_evaluations.csv'))
             sequences = sorted(set(frame.peptide))
             with DockingRepository(database, readonly=True) as repo, repo.transaction(write=False):
                 protocol = repo.protocol(v['protocol'].document)
@@ -251,14 +296,21 @@ def data_operation(module):
     defaults = FrameworkConfig()
     def data_input():
         from .dataset_builder import discover_datasets
-        datasets = [r for r in discover_datasets() if r['state'] in ('READY', 'EXTERNAL_VALID')]
+        datasets = [dict(r) for r in discover_datasets() if r['state'] in ('READY', 'EXTERNAL_VALID') or
+                    (module == '2' and r['state'] in ('PENDING', 'PARTIAL'))]
+        for record in datasets:
+            if Path(record['path']).is_dir():
+                record['path'] = str(Path(record['path']) / 'sequences.csv')
         show_table([{'number': i, **r} for i, r in enumerate(datasets, 1)],
                    [('number', 'Nº'), ('dataset_id', 'Dataset válido'), ('rows', 'Observações'), ('path', 'CSV')])
         value = ask('CSV de entrada (número da lista ou caminho)', default=defaults.data.path)
-        path = Path(datasets[int(value) - 1]['path']) if value.isdigit() and 1 <= int(value) <= len(datasets) else input_path(value)
+        selected = datasets[int(value) - 1] if value.isdigit() and 1 <= int(value) <= len(datasets) else None
+        path = Path(selected['path']) if selected else input_path(value)
+        default_id = selected['dataset_id'] if selected else (path.parent.name
+            if path.name == 'sequences.csv' and (path.parent / 'manifest.json').is_file() else path.stem)
         data = {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
             'target_column': ask('Coluna-alvo', default=defaults.data.target_column),
-            'dataset_id': ask('Identificador da base', default=path.stem),
+            'dataset_id': ask('Identificador da base', default=default_id),
             'objective': ask('Objetivo (minimize/maximize)', default=defaults.data.objective)}
         try:
             from .dataset_builder import audit_dataset
@@ -274,6 +326,14 @@ def data_operation(module):
         return data
     values = data_input()
     fields = [Field('data', 'Dados e objetivo', lambda: values)]
+    selected_representations = ()
+    if module == '2':
+        def collect_representations():
+            nonlocal selected_representations
+            selected_representations = preparation_representations()
+            return selected_representations
+        fields += [Field('descriptors', 'Representações', collect_representations),
+                   Field('esm_options', 'Operação ESM-2', lambda: preparation_esm_options(selected_representations))]
     if module in ('1', '3'):
         fields += [Field('models', 'Surrogates', _select_models), Field('descriptors', 'Representações', _select_descriptor_sets)]
     if module == '1':
@@ -310,7 +370,10 @@ def data_operation(module):
         if module in ('2', '3', '4'):
             options['prepared'] = path_choice('Dataset preparado (pasta com dataset.json)', kind='catalog', optional=True)
         if module == '2':
-            options['representations'] = ask('Representações CLI (vazio=todas; ex.: AAC;AAL+CKSAAGP:1)') or None
+            options['representations'] = ask('Representações CLI (vazio=manter seleção; ex.: AAC;AAL+CKSAAGP:1)') or None
+            from .representations import is_esm2
+            if any(is_esm2(s) for s in selected_representations):
+                options['id-column'] = ask('Coluna de identificador (vazio=autodetectar sequence_id/peptide_id/id/identifier)') or None
         if module in ('1', '3'):
             for flag, label in [('cv-splits', 'Dobras CV'), ('cv-repeats', 'Repetições CV')]:
                 options[flag] = _external_number(label + ' (vazio=padrão da CLI)', integer=True)
@@ -344,6 +407,11 @@ def data_operation(module):
             argv += ['--allow-singletons']
         if module in ('1', '3'):
             argv += ['--algorithms', ','.join(v['models']), '--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+        if module == '2':
+            argv += ['--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+            argv += option_args(v['esm_options'])
+            if v['esm_options'].get('esm-local-files-only') is False:
+                argv += ['--no-esm-local-files-only']
         if module == '1':
             argv += ['--all-trained', '--runs', v['runs'], '--seed', v['seed']]
             argv += [item for key, value in asdict(v['ga']).items() if key != 'objective' and value is not None for item in ('--' + key.replace('_', '-'), value)]
@@ -363,8 +431,29 @@ def data_operation(module):
             change_selection()
         return values
     fields[0] = Field('data', 'Dados e objetivo', collect_data)
-    form(MAIN_LABELS[int(module) - 1], fields, build,
-         preview=lambda v: print('Política de monômeros: zero_vector; AAC normal, pares zerados somente em sequências unitárias.') if v['data'].get('allow_singletons') else None,
+    def preview(v):
+        from .representations import is_esm2
+        if module == '2' and any(is_esm2(s) for s in v['descriptors']):
+            from .embedding_preparation import sequence_input
+            from .config import DataConfig
+            try:
+                data = {**v['data'], 'path': str(v['data']['path'])}
+                rows, _, _ = sequence_input(DataConfig(**data), v['advanced'].get('id-column'))
+                base = FrameworkConfig.load(v['advanced']['config']) if v['advanced'].get('config') else defaults
+                from .esm2 import ESM2Options
+                runtime = asdict(ESM2Options(**base.training.esm2_options))
+                for flag, value in v['esm_options'].items():
+                    runtime[flag.removeprefix('esm-').replace('-', '_')] = value
+                print('Operação ESM-2 efetiva: ' + '; '.join(f'{key}={value}' for key, value in runtime.items()))
+                print(f"Base {data['dataset_id']}: {len(rows)} sequências, matriz esperada {len(rows)} × 320; "
+                      'checkpoint facebook/esm2_t6_8M_UR50D. Scores são opcionais nesta preparação.')
+                print(f"Destino: {v['advanced'].get('output') or base.output}/preparations/<run_id>; "
+                      'NPZ bruto, associação CSV e manifestos; dados originais preservados.')
+            except (ValueError, OSError, KeyError) as error:
+                print(f'Prévia indisponível: {error}; corrija o campo de dados se necessário.')
+        elif v['data'].get('allow_singletons'):
+            print('Política de monômeros: zero_vector; AAC normal, pares zerados somente em sequências unitárias.')
+    form(MAIN_LABELS[int(module) - 1], fields, build, preview=preview,
          change='Grava artefatos em pasta própria após confirmação. Não modifica dados originais; usa os contratos científicos da CLI.')
 
 

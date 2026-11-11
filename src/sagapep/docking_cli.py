@@ -99,6 +99,9 @@ def execute(args):
                 from .artifacts import new_experiment, write_json
                 output = new_experiment(args.output, 'docking_query')
                 write_json(output / 'query.json', result)
+                from .artifact_names import publish_artifacts
+                publish_artifacts(output, dataset='multibase', stage='docking_consulta',
+                    run_id=output.name, configuration={'query': result, 'database': str(args.database)})
                 print(f'Consulta exportada: {output}')
         elif command == 'submit':
             origins = candidates(args.experiment) if args.experiment else []

@@ -12,8 +12,10 @@ from .experiment import SEQUENCE_COLUMN, TARGET_COLUMN, validate_stored_descript
 from .optimization import optimize
 from .registry import ModelCatalog
 from .training import train_models
+from .artifact_names import identified_run, artifact_path
 
 
+@identified_run('pipeline')
 def run_pipeline(config: FrameworkConfig, *, output_dir: Path | None = None,
                  evaluate: bool = True, status=print) -> dict:
     started = perf_counter()
@@ -22,9 +24,10 @@ def run_pipeline(config: FrameworkConfig, *, output_dir: Path | None = None,
     if output_dir is not None:
         output.mkdir(parents=True, exist_ok=False)
     write_json(output / "framework_configuration.json", config.as_dict())
-    dataset = prepare_data(config.data, root / "datasets", config.training.descriptor_sets)
+    dataset = prepare_data(config.data, root / "datasets", config.training.descriptor_sets,
+                           **({'esm2_options': config.training.esm2_options} if config.training.esm2_options else {}))
     prepared_seconds = perf_counter() - started
-    shutil.copyfile(dataset.directory / "data_audit.csv", output / "data_audit.csv")
+    shutil.copyfile(artifact_path(dataset.directory, "data_audit.csv"), output / "data_audit.csv")
     if (config.data.sequence_column == SEQUENCE_COLUMN and config.data.target_column == TARGET_COLUMN
             and Path(config.data.path).stem == "base_uesb"):
         legacy_frame = dataset.frame.rename(columns={"sequence": SEQUENCE_COLUMN, "target": TARGET_COLUMN})
@@ -32,7 +35,8 @@ def run_pipeline(config: FrameworkConfig, *, output_dir: Path | None = None,
     catalog = ModelCatalog(root / "models")
     training_started = perf_counter()
     try:
-        trained = train_models(dataset, config.training, catalog, root, output_dir=output / "training", status=status, evaluate=evaluate)
+        trained = train_models(dataset, config.training, catalog, root, output_dir=output / "training", status=status, evaluate=evaluate,
+                               artifact_run_id=output.name)
     finally:
         history_path = output / "training" / "trained_models.csv"
         if history_path.exists():
@@ -53,7 +57,9 @@ def run_pipeline(config: FrameworkConfig, *, output_dir: Path | None = None,
         else:
             model_ids = tuple(trained["model_ids"])
     result = optimize(dataset, catalog, root, model_ids=model_ids, ga_config=config.ga,
-                      runs=config.runs, seed=config.seed, output_dir=output, status=status)
+                      runs=config.runs, seed=config.seed, output_dir=output, status=status,
+                      artifact_run_id=output.name,
+                      **({'esm2_options': config.training.esm2_options} if config.training.esm2_options else {}))
     for artifact in (output / "training").glob("*.csv"):
         shutil.copyfile(artifact, output / artifact.name)
     timing = {"preparation_seconds": prepared_seconds, "training_seconds": training_seconds,

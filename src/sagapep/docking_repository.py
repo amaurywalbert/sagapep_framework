@@ -108,6 +108,9 @@ class DockingRepository:
                 raise ValueError('Backup inválido; migração não executada.')
         write_json(directory / 'manifest.json', {'source': str(self.path.resolve()),
             'schema_version': version, 'created_at': now(), 'files': {backup.name: file_digest(backup)}})
+        from .artifact_names import publish_artifacts
+        publish_artifacts(directory, dataset='multibase', stage='backup_migracao', run_id=directory.name,
+            configuration={'source': str(self.path.resolve()), 'schema_version': version})
 
     def _open_schema(self):
         # SQLite requires disabling FK enforcement BEFORE the transaction that

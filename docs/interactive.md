@@ -1,5 +1,12 @@
 # Menu interativo: navegação e revisão de usabilidade
 
+Na candidata **0.10.0**, a opção **2 → 3 — ESM-2 8M** prepara embeddings com ou
+sem scores, preservando IDs, posições e duplicatas. Os modos 1 (todos os
+descritores tradicionais) e 2 (seleção existente) permanecem disponíveis.
+CPU/lote/cache têm padrões visíveis, com personalização opcional. A conclusão
+informa shape, cache e a pasta diretamente utilizável em `train --prepared`.
+Veja o [roteiro completo, artefatos e navegação](artifacts_and_preparation.md).
+
 Na versão 0.8.2, o menu 4 mostra Python/scikit-learn ativos, modelos
 cadastrados/associados/compatíveis, IDs aptos e motivos dos incompatíveis. A
 opção 3 permite escolher o treinamento se houver mais de um compatível. A

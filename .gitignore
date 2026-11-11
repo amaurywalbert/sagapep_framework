@@ -198,3 +198,14 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# Local analysis products. Canonical analysis source lives in scripts/analysis/.
+# Historical tracked scientific evidence remains tracked intentionally.
+/analises/
+/análise/
+/analise/
+
+# Local environment overrides; distributable examples remain available.
+.env.*
+!.env.example
+!.env.template

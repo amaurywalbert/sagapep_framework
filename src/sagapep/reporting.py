@@ -7,6 +7,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+from .artifact_names import artifact_path
 
 
 def table(frame: pd.DataFrame, columns=None) -> str:
@@ -19,9 +20,28 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
     figures = output / "figures"
     figures.mkdir(exist_ok=True)
     ranked = summary.sort_values("rmse_mean", kind="stable")
+    esm_note = ''
+    from .representations import is_esm2
+    if any(is_esm2(descriptors) for descriptors in config.descriptor_sets):
+        if dataset.embedding_preparation:
+            from .embedding_preparation import EmbeddingPreparation
+            preparation = EmbeddingPreparation.load(dataset.embedding_preparation)
+            manifest = {'representation_contract': preparation.metadata['representation_contract'],
+                        'runtime': preparation.metadata['representation_runtime'],
+                        'embedding_preparation': str(preparation.directory), 'dataset_fingerprint': dataset.fingerprint}
+        else:
+            manifest = json.loads(artifact_path(dataset.directory, 'esm2_vinicius.json').read_text(encoding='utf-8'))
+        esm_note = ('\n\n## Representação ESM-2\n\nEncoder congelado; média pela máscara incluindo '
+            'tokens especiais com máscara 1; padding excluído. StandardScaler ajustado apenas no treino '
+            'de cada fold/divisão e persistido com o regressor.\n\n```json\n' +
+            json.dumps(manifest, ensure_ascii=False, indent=2) + '\n```\n\n'
+            'Implementação funcional do extrator; não constitui reprodução integral do artigo. '
+            'Busca aleatória de 5 minutos não executada; defaults do framework preservados. '
+            'O ajuste final operacional usa toda a base, distinto do modelo de teste em desenvolvimento. '
+            'Random é extensão; consulte docs/esm2.md para limites e diferenças.\n')
     if predictions.empty:
         report = output / "training_report.md"
-        report.write_text("# Smoke test SAGAPEP\n\nCV omitida explicitamente. Modelos sem métricas de validação; inelegíveis para seleção automática padrão.\n\n" + table(summary) + "\n", encoding="utf-8")
+        report.write_text("# Smoke test SAGAPEP\n\nCV omitida explicitamente. Modelos sem métricas de validação; inelegíveis para seleção automática padrão.\n\n" + table(summary) + "\n" + esm_note, encoding="utf-8")
         return report
     figure, axis = plt.subplots(figsize=(11, max(4, len(ranked) * .22)))
     axis.barh(ranked.config, ranked.rmse_mean, xerr=ranked.rmse_std, color="#20639B")
@@ -59,7 +79,7 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
         "Métricas por dobra e previsões: surrogate_cv_folds.csv e surrogate_cv_predictions.csv. Avisos de convergência do MLP permanecem registrados nesses artefatos e nos metadados do catálogo.",
         "trained_models.csv registra os metadados persistidos na ordem efetiva de treinamento; surrogate_cv_summary.csv mantém sua ordenação por RMSE."]
     report = output / "training_report.md"
-    report.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    report.write_text("\n\n".join(lines) + "\n" + esm_note, encoding="utf-8")
     return report
 
 

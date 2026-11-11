@@ -17,7 +17,7 @@ from sagapep.cli import main as cli_main
 from sagapep.config import DataConfig, FrameworkConfig
 from sagapep.data import PreparedDataset, extractor_signature, prepare_data
 from sagapep.external_import import import_poses
-from sagapep.interactive import _select_descriptor_sets, main as menu_main
+from sagapep.interactive import DESCRIPTOR_OPTIONS, _select_descriptor_sets, main as menu_main
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -92,7 +92,7 @@ class InterfaceValidationTests(unittest.TestCase):
         self.assertEqual(output.getvalue().strip(), f"SAGAPEP {version}")
 
     def test_zero_negative_and_out_of_range_descriptor_choices_are_rejected(self):
-        cases = ((["1", "0", "1", "-1", "1", "13", "1", "1,2"], (("AAC",), ("AAL",))),
+        cases = ((["1", "0", "1", "-1", "1", str(len(DESCRIPTOR_OPTIONS) + 1), "1", "1,2"], (("AAC",), ("AAL",))),
                  (["2", "0,1", "2", "-1,1", "2", "1,2"], (("AAC", "AAL"),)))
         for answers, expected in cases:
             with self.subTest(answers=answers), patch("builtins.input", side_effect=answers), patch("sys.stdout", new_callable=StringIO):
@@ -100,7 +100,7 @@ class InterfaceValidationTests(unittest.TestCase):
 
     def test_invalid_module_can_be_corrected_and_quoted_input_path_reaches_cli(self):
         path = str(ROOT / "folder with spaces/input.csv")
-        with patch("builtins.input", side_effect=["invalid", "2", f'"{path}"', "", "", "", "", 'n', 's', '0']), patch(
+        with patch("builtins.input", side_effect=["invalid", "2", f'"{path}"', "", "", "", "", "", 'n', 's', '0']), patch(
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
             menu_main()
         self.assertEqual(execute.call_args.args[0][2], path)

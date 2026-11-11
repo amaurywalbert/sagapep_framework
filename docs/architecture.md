@@ -1,5 +1,51 @@
 # Arquitetura do SAGAPEP
 
+## Preparação e identidade de artefatos — candidata 0.10.0
+
+`embedding_preparation.py` adapta a extração ESM-2 existente para CSVs com ou sem
+rótulos. `sequence_input` preserva IDs/posições/duplicatas; `EmbeddingPreparation`
+valida NPZ/tabela/contrato/hashes. O preparo supervisionado continua em `data.py`;
+`PreparedDataset.load` reconhece a preparação tipada, valida seu vínculo e fornece
+os vetores persistidos ao treinamento. O scaler continua dentro da pipeline de
+cada fold/divisão. `esm2.py` e sua assinatura científica permanecem intactos.
+
+`artifact_names.py` centraliza componentes portáveis, formatação, publicação,
+simulação e resolução por papel. Os produtores publicam views `_artifacts/` e
+`artifact_manifest.json` ao concluir a etapa. Modelos e matrizes são imutáveis;
+relatórios têm cópias identificadas com links ajustados, mantendo originais.
+O cache compartilhado usa escopo `compartilhado`, sem um cache por base. Leitura
+idempotente não regrava índices. Pipeline, treino e modelos correlacionam o run;
+operações independentes registram inputs, fingerprints e IDs de origem.
+
+Nomes curtos continuam sendo os caminhos contratuais de compatibilidade.
+`artifact_path` também resolve os nomes identificados quando esses caminhos não
+existem. Catálogo, datasets, descoberta, menus e validação usam o resolvedor;
+os adaptadores históricos continuam funcionando. Não há migração automática dos
+resultados existentes. O comando `artifacts` simula por padrão e só adiciona
+exportações quando se informa `--apply`. [Contrato e inventário](artifacts_and_preparation.md).
+
+## Representação opcional — candidata 0.9.0
+
+`representations.py` acrescenta despacho mínimo para `esm2_vinicius` sem alterar
+`descriptors.py`, sua assinatura ou `descriptor_policy.py`. `esm2.py` mantém
+perfil fixo, dependências opcionais tardias, revisão efetiva do checkpoint,
+tokenizer, encoder reutilizado e cache bruto atômico validado. A configuração
+operacional fica em `TrainingConfig.esm2_options`; `PreparedDataset.features`
+e `ModelBundle.transform` usam o mesmo extrator/contrato. O AG continua usando
+`PersistedPredictor`, com a pipeline e AD persistidos, sem novos operadores.
+
+Para ESM-2, `fit_surrogate` constrói `StandardScaler + regressor`, sem normalização
+L2 adicional no BR. Cada fold/divisão tem um scaler próprio. Os bundles novos
+guardam `representation_contract` e `representation_runtime`; os históricos
+mantêm a semântica anterior. Validação do contrato não importa torch/transformers.
+Inferência verifica ambiente, revisão e código; o encoder só executa em faltas
+do cache. Dispositivo efetivo aparece nos metadados de treino e otimização.
+
+`paired_representation_seeds` é opt-in para novas comparações controladas;
+default falso preserva a derivação histórica de seeds. O perfil ESM-2 tem
+categoria custom: não altera seleção padrão 2+2. Relatórios apresentam o contrato
+e os limites da reprodução. [Contrato, comandos e decisões](esm2.md).
+
 ## Consolidação 0.8.2
 
 Dataset Builder, política zero_vector e diagnóstico de seleção integram a

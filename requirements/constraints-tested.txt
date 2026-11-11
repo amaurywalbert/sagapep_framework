@@ -1,0 +1,14 @@
+# Optional constraints for the locally validated Python 3.11 CPU environment.
+# This is not a lock of historical models or a claim about the paper's software.
+# Constraints do not install ESM-2 when only the base package is requested.
+numpy==2.4.6
+pandas==3.0.5
+scikit-learn==1.9.1
+scipy==1.17.1
+matplotlib==3.11.2
+joblib==1.6.0
+tabulate==0.10.0
+torch==2.15.0
+transformers==4.57.6
+tokenizers==0.22.2
+huggingface-hub==0.36.2

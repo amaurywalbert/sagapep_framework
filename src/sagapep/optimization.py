@@ -15,12 +15,14 @@ from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
 from .registry import ModelBundle, ModelCatalog
 from .surrogates import configuration_seed
+from .artifact_names import identified_run
 
 
 class PersistedPredictor:
-    def __init__(self, bundle: ModelBundle):
+    def __init__(self, bundle: ModelBundle, *, esm2_options=None):
         bundle.validate()
         self.bundle = bundle
+        self.esm2_options = esm2_options
         y = bundle.training_targets
         span = max(float(np.ptp(y)), 1.0)
         self.rejection_fitness = float(y.max() + span if bundle.metadata["objective"] == "minimize" else y.min() - span)
@@ -29,7 +31,8 @@ class PersistedPredictor:
     def __call__(self, sequences: list[str]) -> np.ndarray:
         unseen = list(dict.fromkeys(s for s in sequences if s not in self.records))
         if unseen:
-            X = self.bundle.transform(unseen)
+            X = (self.bundle.transform(unseen, esm2_options=self.esm2_options)
+                 if self.esm2_options else self.bundle.transform(unseen))
             raw = self.bundle.estimator.predict(X)
             distances = self.bundle.domain.distances(X)
             percentiles = self.bundle.domain.percentiles(distances)
@@ -42,14 +45,24 @@ class PersistedPredictor:
         return np.array([self.records[s]["fitness_used"] for s in sequences])
 
 
+@identified_run('otimizacao')
 def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path, *, model_ids=(),
              default_selection: bool = True, ga_config: GAConfig = GAConfig(), runs: int = 10,
-             seed: int = 42, output_dir: Path | None = None, status=print, training_id=None) -> dict:
+             seed: int = 42, output_dir: Path | None = None, status=print, training_id=None,
+             esm2_options=None, artifact_run_id=None) -> dict:
     if runs < 1 or seed < 0:
         raise ValueError("runs deve ser positivo e seed não negativa.")
     started = perf_counter()
     bundles = catalog.select(dataset.fingerprint, model_ids=model_ids, default=default_selection,
                              dataset=dataset, **({'training_id': training_id} if training_id is not None else {}))
+    from .representations import is_esm2, esm2_extractor
+    representation_runtimes = {}
+    for bundle in bundles:
+        if is_esm2(bundle.config.descriptors):
+            options = {k: v for k, v in bundle.metadata['representation_runtime'].items() if k != 'device_used'}
+            options.update(esm2_options or {})
+            extractor = esm2_extractor(options, bundle.metadata['representation_contract'])
+            representation_runtimes[bundle.metadata['model_id']] = extractor.runtime
     # The dataset/model objective is authoritative, including when GAConfig uses its default.
     ga_config = replace(ga_config, objective=dataset.config.objective)
     GeneticAlgorithm(ga_config, lambda s: np.zeros(len(s)), seed=seed)  # validate before creating artifacts
@@ -62,11 +75,14 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     name_by_id = {b.metadata["model_id"]: (b.config.name if names.count(b.config.name) == 1
                   else f"{b.config.name}_{b.metadata['model_id']}") for b in bundles}
     metadata = {"experiment_id": experiment_id, "dataset": asdict(dataset.config),
+        "artifact_run_id": artifact_run_id or experiment_id,
         "dataset_fingerprint": dataset.fingerprint, "dataset_artifacts": str(dataset.directory.resolve()),
         "model_ids": [b.metadata["model_id"] for b in bundles], "ga": asdict(ga_config),
         "seed": seed, "runs": runs, "created_at": now(), "versions": versions(),
         "ranking_aggregation": "best eligible prediction per sequence across models; no averaging",
         "score_origin": "surrogate_prediction"}
+    if representation_runtimes:
+        metadata['representation_runtimes'] = representation_runtimes
     write_json(output / "experiment.json", metadata)
     pd.DataFrame([{**metadata, "ga": str(metadata["ga"]), "dataset": str(metadata["dataset"])}]).to_csv(output / "configuration_manifest.csv", index=False)
     selected = pd.DataFrame([{**b.metadata, "model": b.config.model,
@@ -79,11 +95,12 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     for bundle in bundles:
         config = bundle.config
         model_id = bundle.metadata["model_id"]
-        predictor = PersistedPredictor(bundle)
+        predictor = PersistedPredictor(bundle, esm2_options=esm2_options)
         shared = {"config": name_by_id[model_id], "model_id": model_id, "model": config.model,
                   "training_config": config.name, "descriptors": bundle.metadata["representation"]}
         for run in range(1, runs + 1):
-            run_seed = configuration_seed(seed, config, purpose="ga", run=run)
+            run_seed = configuration_seed(seed, config, purpose="ga", run=run,
+                pair_representations=bundle.metadata.get('paired_representation_seeds', False))
             status(f"AG: {config.name} ({model_id}), execução {run}/{runs}")
             ga = GeneticAlgorithm(ga_config, predictor, seed=run_seed)
             final, history = ga.run()

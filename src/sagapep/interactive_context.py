@@ -9,6 +9,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 
 from .artifacts import write_json
+from .artifact_names import artifact_path, experiment_directories
 from .config import FrameworkConfig
 from .external_discovery import REQUIRED_ARTIFACTS
 
@@ -90,7 +91,7 @@ def show_table(rows, columns):
 def experiment_summary(path):
     path = Path(path)
     try:
-        meta = json.loads((path / 'experiment.json').read_text(encoding='utf-8'))
+        meta = json.loads(artifact_path(path, 'experiment.json').read_text(encoding='utf-8'))
         return {'path': str(path), 'experiment_id': meta.get('experiment_id', 'não informado'),
                 'created_at': meta.get('created_at', 'não informada'), 'models': len(meta.get('model_ids', []))}
     except (OSError, ValueError, TypeError, AttributeError):
@@ -101,16 +102,17 @@ def discover_experiments(roots=None):
     roots = roots or (Path(FrameworkConfig().output), Path('results'))
     found = {}
     for root in roots:
-        for manifest in sorted(Path(root).glob('**/experiment.json')):
-            directory = manifest.parent.resolve()
-            if 'database_snapshot' in directory.parts or not all((directory / name).is_file() for name in REQUIRED_ARTIFACTS):
+        for directory in experiment_directories(root):
+            directory = directory.resolve()
+            manifest = artifact_path(directory, 'experiment.json')
+            if 'database_snapshot' in directory.parts or not all(artifact_path(directory, name).is_file() for name in REQUIRED_ARTIFACTS):
                 continue
             try:
                 meta = json.loads(manifest.read_text(encoding='utf-8'))
                 if not isinstance(meta, dict) or not isinstance(meta.get('model_ids'), list) or not meta.get('experiment_id'):
                     continue
                 from .external_import import read_csv
-                selected = read_csv(directory / 'selected_surrogates.csv')
+                selected = read_csv(artifact_path(directory, 'selected_surrogates.csv'))
                 if set(selected.model_id) != set(meta['model_ids']) or selected.model_id.duplicated().any():
                     continue
             except (OSError, ValueError, KeyError, AttributeError, TypeError):
@@ -153,7 +155,7 @@ def validate_path(path, kind):
         elif kind == 'experiment':
             if not path.is_dir():
                 raise ValueError('Pasta de experimento inexistente.')
-            missing = [name for name in REQUIRED_ARTIFACTS if not (path / name).is_file()]
+            missing = [name for name in REQUIRED_ARTIFACTS if not artifact_path(path, name).is_file()]
             if missing:
                 raise ValueError('Pasta de experimento incompatível; arquivos ausentes: ' + ', '.join(missing))
         elif kind == 'docking_input':

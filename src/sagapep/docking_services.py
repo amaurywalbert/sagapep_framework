@@ -14,11 +14,12 @@ import pandas as pd
 from .artifacts import file_digest, new_experiment, now, write_json
 from .docking_repository import DockingRepository, protocol_document, sequence
 from .external_import import read_csv
+from .artifact_names import identified_run, artifact_path
 
 
 def candidates(experiment):
     experiment = Path(experiment).resolve()
-    meta_path, top_path = experiment / 'experiment.json', experiment / 'top10_by_model.csv'
+    meta_path, top_path = artifact_path(experiment, 'experiment.json'), artifact_path(experiment, 'top10_by_model.csv')
     metadata = json.loads(meta_path.read_text(encoding='utf-8'))
     top = read_csv(top_path)
     required = {'peptide', 'model_id', 'rank', 'predicted_score'}
@@ -75,11 +76,12 @@ def _export_pending_by_model(output, model_ids, origins, pending):
     return exports
 
 
+@identified_run('docking_plano')
 def plan_docking(experiment, database, supplied_protocol, output_root=Path('results/docking_plans')):
     origins = candidates(experiment)
     _, fingerprint, _, _ = protocol_document(supplied_protocol)
     root, experiment = Path(output_root).resolve(), Path(experiment).resolve()
-    model_ids = json.loads((experiment / 'experiment.json').read_text(encoding='utf-8'))['model_ids']
+    model_ids = json.loads(artifact_path(experiment, 'experiment.json').read_text(encoding='utf-8'))['model_ids']
     if root == experiment or experiment in root.parents:
         raise ValueError('Saída deve ficar fora do experimento original.')
     # No database file is created by planning. Missing databases mean an empty registry.
@@ -171,6 +173,7 @@ def repository_info(repo, *, peptide=None, protocol_id=None, target=None, state=
             'candidate_origins': repo.rows('''SELECT o.*,p.sequence FROM candidate_origins o JOIN peptides p USING(peptide_id)''')}
 
 
+@identified_run('docking_backup')
 def backup_repository(repo, output_root):
     output = new_experiment(Path(output_root), 'docking_backup')
     destination = output / 'docking_registry.sqlite'
@@ -183,6 +186,7 @@ def backup_repository(repo, output_root):
     return output
 
 
+@identified_run('docking_exportacao')
 def export_repository(repo, output_root):
     output = new_experiment(Path(output_root), 'docking_export')
     with repo.transaction(write=False):
