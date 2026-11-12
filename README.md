@@ -6,9 +6,9 @@ Pesquisa desenvolvida no Programa de Pós-graduação em Ciência da Computaçã
 Universidade Federal de Uberlândia (UFU), sob orientação do professor
 Dr. Murillo Guimarães Carneiro.
 
-**Candidata v0.11.0, em revisão.** A última versão consolidada é a
+**Candidata v1.0.0, em revisão.** A última versão consolidada é a
 [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2),
-commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata ESM-2 aguarda
+commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata com nomes canônicos aguarda
 testes e confirmação explícita do responsável para merge e publicação.
 Veja o [contrato da baseline](docs/thesis_baseline.md) e as
 [evidências de validação](docs/validation.md).
@@ -42,7 +42,7 @@ Python **3.11** é o ambiente coberto pelo CI. Enquanto o repositório for priva
 o clone exige acesso autorizado. Para testar a candidata:
 
 ```powershell
-git clone --branch codex/vinicius-random-search https://github.com/amaurywalbert/sagapep_framework.git
+git clone --branch codex/canonical-artifact-names https://github.com/amaurywalbert/sagapep_framework.git
 cd sagapep_framework
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[esm2]"
@@ -132,20 +132,19 @@ flowchart LR
 ```text
 results/<estudo>/
   datasets/                       # limpeza e cache supervisionado
-  preparations/preparation_*/     # embeddings.npz, sequence_rows.csv, preparation.json
+  preparations/preparation_*/     # NPZ, associação de linhas e metadados identificados
   training_*/                    # CV, teste, previsões e relatório
-  models/<model_id>/              # model.joblib e metadata.json
+  models/<model_id>/              # bundle e metadados identificados
   optimization_*/                # AG, candidatos e relatórios
-  .../_artifacts/                 # exportações com nomes identificados
-  .../artifact_manifest.json      # origens, configuração, versões, vínculos e hashes
+  .../*__manifesto__*.json        # índice dos arquivos canônicos por função
 storage/                         # caches/pesos/SQLite operacionais locais
 ```
 
-Nomes identificados combinam base, algoritmo, representação, etapa, detalhes
-e identidade da execução. Caminhos curtos contratuais continuam disponíveis;
-leitores centrais também resolvem papéis pelo manifesto. O comando
-`python -m sagapep artifacts --help` descreve a reindexação: simulação por
-padrão, `--apply` acrescenta exportações sem mover originais.
+Arquivos novos usam um único nome canônico de sete campos: base, algoritmo,
+representação, etapa, conteúdo, detalhes e execução. Leitores consultam a função
+no manifesto; os formatos históricos continuam legíveis. `python -m sagapep
+artifacts --directory PASTA --dataset BASE --audit` verifica nomes e hashes sem
+gravar. O modo `--apply` mantém a exportação adicional explícita de legados.
 Veja [preparação, nomes e consumidores](docs/artifacts_and_preparation.md).
 
 `results/`, `storage/`, produtos locais de `analises/` (e aliases

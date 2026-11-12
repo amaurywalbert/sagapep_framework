@@ -1,5 +1,10 @@
 # Treinamento e busca aleatória — candidata 0.11.0
 
+Na candidata 1.0.0, os nomes listados abaixo são **funções lógicas**: os arquivos
+físicos são canônicos e localizados por `artifact_path`/manifesto, inclusive
+checkpoints desde a primeira escrita. [Convenção e compatibilidade](artifacts_and_preparation.md).
+O protocolo de busca desta página permanece o mesmo.
+
 Perfil opt-in `vinicius_random_search`, implementado a partir das seções III-C/D/E
 e Tabela II do [manuscrito de Duarte et al.](references/Vinicius_cec_pap458s2.pdf).
 O perfil `historical` continua sendo o padrão. Esta entrega não altera o AG,

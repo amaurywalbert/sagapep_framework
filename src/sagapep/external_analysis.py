@@ -1,5 +1,8 @@
 """Additive numerical exploration of frozen predictions; never certifies protocols."""
 from __future__ import annotations
+import re
+from .artifact_names import write_markdown
+from .artifact_names import artifact_path
 
 import json
 
@@ -211,7 +214,7 @@ def top10_models_figure(output, metrics, ranking):
                 ha="center", fontsize=8)
     figure.tight_layout(rect=(0, .045, 1, 1))
     path = "figures/top10_exploratory_models_rmse.png"
-    figure.savefig(output / path, dpi=140, bbox_inches="tight")
+    figure.savefig(artifact_path(output, path, write=True, verify=False), dpi=140, bbox_inches="tight")
     plt.close(figure)
     return path
 
@@ -231,7 +234,12 @@ def exploratory_figures(output, peptides, metrics, grouped, status=None):
         axis.set_title(title + "\n" + label, fontsize=10)
         figure.tight_layout()
         relative = "figures/" + name + ".png"
-        figure.savefig(output / relative, dpi=120)
+        match = re.match(r'exploratory_model_(\d+)_', name)
+        context = None
+        if match:
+            identity = metrics.loc[metrics.model_id.eq(model_ids[int(match.group(1)) - 1])].iloc[0]
+            context = {'algorithm': identity.algorithm, 'representation': identity.representation}
+        figure.savefig(artifact_path(output, relative, write=True, verify=False, context=context), dpi=120)
         plt.close(figure)
         paths.append(relative)
         audit.append({"figure": name, "path": relative, "status": "generated", "reason": ""})
@@ -281,7 +289,7 @@ def exploratory_figures(output, peptides, metrics, grouped, status=None):
     f = peptides.loc[peptides.exploratory_eligible].drop_duplicates("peptide")
     render("exploratory_docking_distribution", "Distribuição de docking (sequências únicas)", lambda a: (a.hist(f.observed_docking_score, bins=min(30, max(1, len(f)))), a.set(xlabel="Docking rank 1", ylabel="Sequências únicas")), "nenhuma referência elegível" if f.empty else None)
     ranking = top10_exploratory_models(metrics)
-    ranking.to_csv(output / "external_validation_top10_models_rmse.csv", index=False)
+    ranking.to_csv(artifact_path(output, "external_validation_top10_models_rmse.csv", write=True, verify=False), index=False)
     path = top10_models_figure(output, metrics, ranking)
     if path:
         paths.append(path)
@@ -348,6 +356,6 @@ def exploratory_report(output, metadata, protocol, metrics, top_metrics, peptide
     lines += ["", "### Figuras não produzidas", ""]
     lines += [f"- {r['figure']}: {r['reason']}" for r in figure_audit if r["status"] == "skipped"] or ["Todas as figuras solicitadas com dados elegíveis foram produzidas."]
     lines += ["", "## 13. Conclusões e limitações", "", "O relatório descreve concordância numérica em candidatos selecionados pelo AG, com cobertura parcial. Não comprova atividade biológica, eficácia, afinidade experimental ou degradação temporal. O score ITScore não é energia livre experimental. Nenhuma linha y=x é usada como evidência de calibração na exploração. Consulte fontes, hashes, poses, jobs, protocolo e snapshots para auditoria."]
-    report = output / "external_validation_report.md"
-    report.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
+    report = artifact_path(output, "external_validation_report.md", write=True, verify=False)
+    write_markdown(report, "\n\n".join(lines) + "\n")
     return report

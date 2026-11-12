@@ -1,6 +1,7 @@
 """Figuras reproduzíveis para comunicar cada execução do framework."""
 
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 from pathlib import Path
 
@@ -50,13 +51,13 @@ def create_experiment_figures(
     Candidate scores are always labelled as surrogate predictions.  They are
     intentionally not presented as docking results or experimental validation.
     """
-    figures_dir = output_dir / "figures"
+    figures_dir = (output_dir / "figures")
     figures_dir.mkdir(parents=True, exist_ok=True)
     paths = {
-        "figura_08": figures_dir / "figura_08_distribuicao_treinamento.png",
-        "figura_15": figures_dir / "figura_15_convergencia_ag.png",
-        "figura_16": figures_dir / "figura_16_scores_treino_e_candidatos.png",
-        "figura_17": figures_dir / "figura_17_ranking_treino_e_candidatos.png",
+        "figura_08": artifact_path(figures_dir, "figura_08_distribuicao_treinamento.png", write=True, verify=False),
+        "figura_15": artifact_path(figures_dir, "figura_15_convergencia_ag.png", write=True, verify=False),
+        "figura_16": artifact_path(figures_dir, "figura_16_scores_treino_e_candidatos.png", write=True, verify=False),
+        "figura_17": artifact_path(figures_dir, "figura_17_ranking_treino_e_candidatos.png", write=True, verify=False),
     }
 
     # Figura 08: distribuição da base que deu origem ao treinamento.
@@ -144,5 +145,5 @@ def create_experiment_figures(
         ("16", paths["figura_16"].name, "Distribuição observada no treino e prevista para candidatos."),
         ("17", paths["figura_17"].name, "Ranking de scores observados no treino e previstos pelo AG."),
     ], columns=["figura", "arquivo", "descricao"])
-    manifest.to_csv(figures_dir / "figure_manifest.csv", index=False)
+    manifest.to_csv(artifact_path(figures_dir, "figure_manifest.csv", write=True, verify=False), index=False)
     return {"figures_dir": figures_dir, **paths}

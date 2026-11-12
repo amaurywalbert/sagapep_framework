@@ -1,4 +1,5 @@
 """Catalog preview delegates compatibility/selection to existing services without persistent writes."""
+from sagapep.artifact_names import artifact_path
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -66,7 +67,7 @@ class InteractiveCatalogTests(unittest.TestCase):
             main()
         select.assert_called_once_with('compatible_data', model_ids=(), default=False, dataset=dataset())
         # Preview writes only into a TemporaryDirectory and never passes that removed path to the CLI.
-        self.assertNotEqual(prepare.call_args.args[1], Path(FrameworkConfig().output) / 'datasets')
+        self.assertNotEqual(prepare.call_args.args[1], (Path(FrameworkConfig().output) / 'datasets'))
         self.assertFalse(prepare.call_args.args[1].exists())
         self.assertEqual(execute.call_args.args[0], ['ga', *COMMON, '--catalog', CATALOG, '--all-trained'])
         self.assertIn('Quantidade efetiva de modelos selecionados: 50', output.getvalue())

@@ -1,4 +1,5 @@
 """Usable protocol defaults without inferred scientific equivalence or SQLite writes."""
+from sagapep.artifact_names import artifact_path
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -21,7 +22,7 @@ class ProtocolSelectionTests(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.database = self.root / 'banco com espaços.sqlite'
+        self.database = artifact_path(self.root, 'banco com espaços.sqlite')
 
     def choose(self, answers, **kwargs):
         with patch('builtins.input', side_effect=answers), redirect_stdout(StringIO()) as output:
@@ -87,7 +88,7 @@ class ProtocolSelectionTests(unittest.TestCase):
 
     def test_invalid_id_and_json_retry_only_this_field_and_list_help_work(self):
         self.register()
-        bad = self.root / 'protocolo inválido.json'
+        bad = artifact_path(self.root, 'protocolo inválido.json')
         write_json(bad, ['not an object'])
         chosen, output = self.choose(['999', 'D 999', str(bad), '?', 'l', '1'])
         self.assertEqual(chosen.document, protocol())
@@ -98,7 +99,7 @@ class ProtocolSelectionTests(unittest.TestCase):
         self.assertFalse(preference_path(self.database).exists())
 
     def test_manual_quoted_json_with_spaces_keeps_all_fields(self):
-        path = self.root / 'protocolo existente.json'
+        path = artifact_path(self.root, 'protocolo existente.json')
         document = protocol()
         write_json(path, document)
         chosen, _ = self.choose([f'"{path}"'])
@@ -149,7 +150,7 @@ class ProtocolSelectionTests(unittest.TestCase):
     def test_default_preferences_are_independent_for_each_database(self):
         row = self.register()
         save_default(self.database, row)
-        other = self.root / 'outro.sqlite'
+        other = artifact_path(self.root, 'outro.sqlite')
         with patch('builtins.input', side_effect=['', '']), redirect_stdout(StringIO()):
             chosen = choose_protocol(other)
         self.assertEqual(chosen.document, builtin_protocol())
@@ -157,7 +158,7 @@ class ProtocolSelectionTests(unittest.TestCase):
         self.assertFalse(preference_path(other).exists())
 
     def test_confirmed_builtin_import_preserves_campaign_scopes_and_review_rules(self):
-        source = package(self.root / 'retorno.tar.gz')
+        source = package(artifact_path(self.root, 'retorno.tar.gz'))
         chosen, _ = self.choose(['', ''])
         with redirect_stdout(StringIO()):
             self.assertTrue(run_cli(['docking-import', '--database', self.database,
@@ -166,7 +167,7 @@ class ProtocolSelectionTests(unittest.TestCase):
             saved = repo.protocol(chosen.document)
             self.assertEqual(saved['verification_status'], 'UNVERIFIED')
             self.assertEqual(repo.reference('PYRYFRYFPF', saved), (None, 'REVIEW_REQUIRED'))
-        scoped = self.root / 'scoped.sqlite'
+        scoped = artifact_path(self.root, 'scoped.sqlite')
         with DockingRepository(scoped) as repo:
             declared = builtin_protocol('campaign one')
             repo.import_file(source, declared)
@@ -178,7 +179,7 @@ class ProtocolSelectionTests(unittest.TestCase):
             self.assertNotIn('comparable_to_training', json.loads(same['parameters_json']))
 
     def test_cancelled_import_using_builtin_does_not_register_anything(self):
-        source = package(self.root / 'retorno.tar.gz')
+        source = package(artifact_path(self.root, 'retorno.tar.gz'))
         with patch('builtins.input', side_effect=[str(source), '', '', '', 'n', 'n']), redirect_stdout(StringIO()), patch('sagapep.cli.main') as execute:
             import_results(self.database)
         execute.assert_not_called()

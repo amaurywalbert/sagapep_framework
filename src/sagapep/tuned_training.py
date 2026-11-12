@@ -1,5 +1,6 @@
 """Opt-in development-only training orchestration for the Duarte protocol."""
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 from dataclasses import asdict
 import json
@@ -13,7 +14,7 @@ from sklearn.model_selection import RepeatedKFold, train_test_split
 from threadpoolctl import threadpool_limits
 
 from .artifacts import digest, identifier, now, versions, write_json
-from .artifact_names import publish_artifacts
+from .artifact_names import publish_artifacts, begin_artifacts
 from .config import label, representation_category, experiment_families
 from .data import extractor_signature
 from .domain import ApplicabilityDomain
@@ -68,10 +69,13 @@ def training_plan(dataset_id, config):
 
 def train_profile(dataset, config, catalog, output, *, status=print, artifact_run_id=None):
     started = perf_counter()
-    if (output / 'training_configuration.json').exists():
+    if (artifact_path(output, 'training_configuration.json')).exists():
         raise FileExistsError(f'Treinamento já registrado em {output}; escolha outra pasta.')
     training_id = identifier('training')
     artifact_run_id = artifact_run_id or training_id
+    begin_artifacts(output, dataset=dataset.config.dataset_id, stage='treinamento', algorithm=config.models,
+                    representation=[label(s) for s in config.descriptor_sets], run_id=artifact_run_id,
+                    configuration={'config': asdict(config), 'seed': config.seed})
     seeds = {name: (getattr(config, name + '_seed') if getattr(config, name + '_seed') is not None else config.seed)
              for name in ('split', 'cv', 'sampling', 'estimator')}
     rows = np.arange(len(dataset.frame))
@@ -89,13 +93,13 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
                    'estimator_seed': (seeds['estimator'] + i) % 2**32}
                   for i, (train, valid) in enumerate(splits, 1)]}
     split_id = digest(split_document)
-    atomic_json(output / 'split_and_folds.json', {**split_document, 'split_id': split_id})
+    atomic_json(artifact_path(output, 'split_and_folds.json', write=True, verify=False), {**split_document, 'split_id': split_id})
     pd.DataFrame({'row': rows, 'sequence': dataset.frame.sequence, 'target': dataset.frame.target,
                   'partition': np.where(np.isin(rows, test), 'test', 'development')}).to_csv(
-                      output / 'partition_rows.csv', index=False)
+                      artifact_path(output, 'partition_rows.csv', write=True, verify=False), index=False)
     plan = training_plan(dataset.config.dataset_id, config)
     status('Plano de treinamento: ' + json.dumps(plan, ensure_ascii=False))
-    atomic_json(output / 'training_configuration.json', {'training_id': training_id,
+    atomic_json(artifact_path(output, 'training_configuration.json', write=True, verify=False), {'training_id': training_id,
         'artifact_run_id': artifact_run_id, 'profile': PROFILE, 'dataset_fingerprint': dataset.fingerprint,
         'config': asdict(config), 'plan': plan, 'seeds': seeds, 'split_id': split_id,
         'development_rows': development.tolist(), 'test_rows': test.tolist(),
@@ -109,39 +113,42 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
         matrices[ds] = (dataset.features(ds, esm2_options=config.esm2_options)
                         if is_esm2(ds) else dataset.features(ds))
         feature_times[label(ds)] = perf_counter() - mark
-    atomic_json(output / 'preparation_times.json', {'raw_matrix_seconds': feature_times,
+    atomic_json(artifact_path(output, 'preparation_times.json', write=True, verify=False), {'raw_matrix_seconds': feature_times,
         'includes_csv_cleaning': False, 'all_matrices_ready_before_search': True})
     summaries, folds_all, predictions_all, ids, combinations = [], [], [], [], []
     cancelled = False
 
     def checkpoint():
-        atomic_csv(output / 'trained_models.csv', catalog.table(ids))
+        atomic_csv(artifact_path(output, 'trained_models.csv', write=True, verify=False), catalog.table(ids))
         summary_frame = pd.DataFrame(summaries, columns=None if summaries else ['model_id', 'config', 'rmse_mean'])
-        atomic_csv(output / 'surrogate_cv_summary.csv', summary_frame.sort_values(['rmse_mean', 'config'], kind='stable'))
+        atomic_csv(artifact_path(output, 'surrogate_cv_summary.csv', write=True, verify=False), summary_frame.sort_values(['rmse_mean', 'config'], kind='stable'))
         if folds_all:
-            atomic_csv(output / 'surrogate_cv_folds.csv', pd.concat(folds_all, ignore_index=True))
-            atomic_csv(output / 'surrogate_cv_predictions.csv', pd.concat(predictions_all, ignore_index=True))
-        atomic_json(output / 'training_progress.json', {'training_id': training_id, 'model_ids': ids,
+            atomic_csv(artifact_path(output, 'surrogate_cv_folds.csv', write=True, verify=False), pd.concat(folds_all, ignore_index=True))
+            atomic_csv(artifact_path(output, 'surrogate_cv_predictions.csv', write=True, verify=False), pd.concat(predictions_all, ignore_index=True))
+        atomic_json(artifact_path(output, 'training_progress.json', write=True, verify=False), {'training_id': training_id, 'model_ids': ids,
                      'combinations': combinations, 'cancelled': cancelled})
 
     checkpoint()
     with threadpool_limits(limits=config.search_threads):
-        atomic_json(output / 'environment.json', {**runtime_environment(), 'thread_limit': config.search_threads,
+        atomic_json(artifact_path(output, 'environment.json', write=True, verify=False), {**runtime_environment(), 'thread_limit': config.search_threads,
                      'versions': versions()})
         for ds, X in matrices.items():
             for algorithm in config.models:
                 name = f"{algorithm}_{label(ds).replace('+', '_')}"
                 surrogate = SurrogateConfig(name, algorithm, ds)
-                combination = output / 'searches' / name
+                combination = artifact_path((output / 'searches'), name, write=True, verify=False)
                 combination.mkdir(parents=True)
+                begin_artifacts(combination, dataset=dataset.config.dataset_id, stage='tuning',
+                                algorithm=algorithm, representation=label(ds), run_id=artifact_run_id,
+                                configuration={'seed': config.seed, 'profile': PROFILE})
                 sampling_seed = configuration_seed(seeds['sampling'], surrogate, purpose='hyperparameter_sampling')
-                atomic_json(combination / 'search_space.json', {'space': SPACES['SVR' if algorithm == 'SVM' else algorithm],
+                atomic_json(artifact_path(combination, 'search_space.json', write=True, verify=False), {'space': SPACES['SVR' if algorithm == 'SVM' else algorithm],
                     'integer_log_uniform': 'P(k)=(1/k)/sum(1/j), inclusive endpoints',
                     'cv_interpretation': 'same materialized repeated CV for every candidate; no nested CV',
                     'sampling_seed': sampling_seed, 'estimator_seed': seeds['estimator'],
                     'split_id': split_id, 'profile': PROFILE})
                 def trial_checkpoint(trial):
-                    atomic_json(combination / f"trial_{trial['trial']:06d}.json", trial)
+                    atomic_json(artifact_path(combination, f"trial_{trial['trial']:06d}.json", write=True, verify=False), trial)
                 status(f'Busca: {name}; orçamento {config.search_seconds:g} s '
                        '(BR: not_applicable); matrizes brutas já disponíveis.')
                 search = random_search(X[development], y[development], surrogate, splits=splits,
@@ -154,11 +161,11 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
                     best_parameters=best['parameters'] if best else None,
                     selection_criterion='mean_fold_rmse_on_development', split_id=split_id,
                     preparation_seconds=feature_times[label(ds)], profile=PROFILE)
-                atomic_json(combination / 'search_result.json', search_metadata)
+                atomic_json(artifact_path(combination, 'search_result.json', write=True, verify=False), search_metadata)
                 # Individual JSON checkpoints contain fold metrics/warnings. CSV is a compact index.
                 pd.DataFrame([{k: json.dumps(v) if isinstance(v, (list, dict)) else v for k, v in t.items()
                                if k not in ('fold_metrics', 'partial_fold_metrics')}
-                              for t in search['trials']]).to_csv(combination / 'trials.csv', index=False)
+                              for t in search['trials']]).to_csv(artifact_path(combination, 'trials.csv', write=True, verify=False), index=False)
                 row = {'config': name, 'model': algorithm, 'descriptors': label(ds),
                        'profile': PROFILE, 'status': search['status'], 'model_id': None,
                        'grid_scope': plan['grid_scope'], 'search_seconds': search['actual_seconds'],
@@ -191,7 +198,7 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
                 except (Exception, KeyboardInterrupt) as error:
                     row.update(status='refit_or_test_failed', error=f'{type(error).__name__}: {error}')
                     cancelled = isinstance(error, KeyboardInterrupt)
-                    atomic_json(combination / 'final_fit_status.json', row)
+                    atomic_json(artifact_path(combination, 'final_fit_status.json', write=True, verify=False), row)
                     checkpoint()
                     if cancelled:
                         break
@@ -249,12 +256,12 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
                     catalog.save(ModelBundle(estimator, selected, meta, ApplicabilityDomain.fit(X[development]),
                                              tuple(dataset.frame.sequence.iloc[development]), y[development]))
                 finally:
-                    if (catalog.root / mid / 'metadata.json').exists() and (catalog.root / mid / 'model.joblib').exists():
+                    if (artifact_path(catalog.root / mid, 'metadata.json')).exists() and (artifact_path(catalog.root / mid, 'model.joblib')).exists():
                         ids.append(mid)
                         checkpoint()
                 pd.DataFrame({'row': test, 'sequence': dataset.frame.sequence.iloc[test],
                               'observed': y[test], 'predicted': predicted}).to_csv(
-                                  output / f'{name}_test_predictions.csv', index=False)
+                                  artifact_path(output, f'{name}_test_predictions.csv', write=True, verify=False), index=False)
                 row.update(model_id=mid, status='available', **metrics, **test_metrics,
                            refit_seconds=refit_seconds, test_seconds=evaluation_seconds,
                            features=X.shape[1], category=meta['category'],
@@ -263,7 +270,7 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
                 summaries.append(dict(row))
                 folds_all.append(folds.assign(model_id=mid, model=algorithm, descriptors=label(ds)))
                 predictions_all.append(predictions.assign(model_id=mid, config=name))
-                atomic_json(combination / 'selected_model.json', {'model_id': mid, 'parameters': best['parameters'],
+                atomic_json(artifact_path(combination, 'selected_model.json', write=True, verify=False), {'model_id': mid, 'parameters': best['parameters'],
                             'test_metrics': test_metrics, 'fit_scope': 'development_only'})
                 publish_artifacts(combination, dataset=dataset.config.dataset_id, algorithm=algorithm,
                     representation=label(ds), stage='busca', run_id=artifact_run_id,
@@ -279,4 +286,4 @@ def train_profile(dataset, config, catalog, output, *, status=print, artifact_ru
     status('Modelos disponíveis neste treinamento (nenhuma seleção para o AG):')
     status(summary.to_string(index=False) if len(summary) else 'Nenhum modelo concluído; consulte training_progress.json.')
     return {'output_dir': output, 'report': report, 'model_ids': ids,
-            'summary': output / 'surrogate_cv_summary.csv', 'cancelled': cancelled}
+            'summary': artifact_path(output, 'surrogate_cv_summary.csv', write=True, verify=False), 'cancelled': cancelled}

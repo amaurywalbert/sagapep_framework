@@ -1,5 +1,6 @@
 """Module 3: independently run the original genetic operators with persisted models."""
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -15,7 +16,7 @@ from .figures import create_experiment_figures
 from .ga import GAConfig, GeneticAlgorithm
 from .registry import ModelBundle, ModelCatalog
 from .surrogates import configuration_seed
-from .artifact_names import identified_run
+from .artifact_names import identified_run, begin_artifacts
 
 
 class PersistedPredictor:
@@ -68,7 +69,7 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     GeneticAlgorithm(ga_config, lambda s: np.zeros(len(s)), seed=seed)  # validate before creating artifacts
     output = output_dir or new_experiment(Path(output_root), "optimization")
     output.mkdir(parents=True, exist_ok=True)
-    if (output / "experiment.json").exists():
+    if (artifact_path(output, 'experiment.json')).exists():
         raise FileExistsError(f"Experimento já registrado em {output}; escolha outra pasta.")
     experiment_id = identifier("experiment")
     names = [b.config.name for b in bundles]
@@ -83,14 +84,18 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
         "score_origin": "surrogate_prediction"}
     if representation_runtimes:
         metadata['representation_runtimes'] = representation_runtimes
-    write_json(output / "experiment.json", metadata)
-    pd.DataFrame([{**metadata, "ga": str(metadata["ga"]), "dataset": str(metadata["dataset"])}]).to_csv(output / "configuration_manifest.csv", index=False)
+    begin_artifacts(output, dataset=dataset.config.dataset_id, stage='otimizacao',
+                    algorithm=['AG-' + b.config.model for b in bundles],
+                    representation=[b.metadata['representation'] for b in bundles],
+                    run_id=metadata['artifact_run_id'], configuration={'seed': seed, 'model_sources': [b.metadata for b in bundles]})
+    write_json(artifact_path(output, "experiment.json", write=True, verify=False), metadata)
+    pd.DataFrame([{**metadata, "ga": str(metadata["ga"]), "dataset": str(metadata["dataset"])}]).to_csv(artifact_path(output, "configuration_manifest.csv", write=True, verify=False), index=False)
     selected = pd.DataFrame([{**b.metadata, "model": b.config.model,
         "config": name_by_id[b.metadata["model_id"]], "training_config": b.config.name,
         "descriptors": b.metadata["representation"],
         "selection_group": {"simple": "simples", "hybrid": "híbridos", "custom": "personalizado"}[b.metadata["category"]],
         "selection_rank": i} for i, b in enumerate(bundles, 1)])
-    selected.to_csv(output / "selected_surrogates.csv", index=False)
+    selected.to_csv(artifact_path(output, "selected_surrogates.csv", write=True, verify=False), index=False)
     details, histories, candidates, run_rows, finals, domain_rows = [], [], [], [], [], []
     for bundle in bundles:
         config = bundle.config
@@ -133,35 +138,35 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
             "accepted_by_domain": accepted, "rejected_by_domain": len(predictor.records) - accepted,
             "acceptance_rate": accepted / len(predictor.records), "rejection_fitness": predictor.rejection_fitness})
     evaluated = pd.concat(candidates, ignore_index=True)
-    evaluated.to_csv(output / "ga_evaluations.csv", index=False)
+    evaluated.to_csv(artifact_path(output, "ga_evaluations.csv", write=True, verify=False), index=False)
     eligible = evaluated.loc[evaluated.within_applicability_domain]
     by_model = deduplicate_candidates(eligible, objective=ga_config.objective)
     if by_model.empty:
         # Keep a usable schema even when the domain rejects every candidate.
         by_model = by_model.assign(occurrences=pd.Series(dtype=int), runs_found=pd.Series(dtype=int))
     by_model = by_model.sort_values(["predicted_score", "peptide"], ascending=[ga_config.objective == "minimize", True], kind="stable")
-    by_model.to_csv(output / "ga_candidates_by_model.csv", index=False)
+    by_model.to_csv(artifact_path(output, "ga_candidates_by_model.csv", write=True, verify=False), index=False)
     ranking = unique_peptide_ranking(by_model, objective=ga_config.objective)
-    ranking.to_csv(output / "ga_candidates.csv", index=False)
+    ranking.to_csv(artifact_path(output, "ga_candidates.csv", write=True, verify=False), index=False)
     top10 = by_model.groupby("model_id", sort=False).head(10).copy()
     top10["rank"] = top10.groupby("model_id").cumcount() + 1
-    top_dir = output / "top10_by_model"
+    top_dir = (output / "top10_by_model")
     top_dir.mkdir(exist_ok=False)
     for bundle in bundles:
         model_id = bundle.metadata["model_id"]
-        top10.loc[top10.model_id.eq(model_id)].to_csv(top_dir / f"{model_id}.csv", index=False)
-    top10.to_csv(output / "top10_by_model.csv", index=False)
+        top10.loc[top10.model_id.eq(model_id)].to_csv(artifact_path(top_dir, f"{model_id}.csv", write=True, verify=False), index=False)
+    top10.to_csv(artifact_path(output, "top10_by_model.csv", write=True, verify=False), index=False)
     history = pd.concat(histories, ignore_index=True)
     run_frame = pd.DataFrame(run_rows)
-    history.to_csv(output / "ga_history.csv", index=False)
-    run_frame.to_csv(output / "ga_runs.csv", index=False)
-    pd.concat(finals, ignore_index=True).to_csv(output / "ga_final_populations.csv", index=False)
-    pd.DataFrame(details).to_csv(output / "configuration_details.csv", index=False)
-    pd.DataFrame(domain_rows).to_csv(output / "applicability_domain.csv", index=False)
+    history.to_csv(artifact_path(output, "ga_history.csv", write=True, verify=False), index=False)
+    run_frame.to_csv(artifact_path(output, "ga_runs.csv", write=True, verify=False), index=False)
+    pd.concat(finals, ignore_index=True).to_csv(artifact_path(output, "ga_final_populations.csv", write=True, verify=False), index=False)
+    pd.DataFrame(details).to_csv(artifact_path(output, "configuration_details.csv", write=True, verify=False), index=False)
+    pd.DataFrame(domain_rows).to_csv(artifact_path(output, "applicability_domain.csv", write=True, verify=False), index=False)
     agg = "min" if ga_config.objective == "minimize" else "max"
     experiment_ranking = selected.merge(run_frame.groupby("model_id", as_index=False).agg(
         ga_best_predicted_score=("predicted_score", agg), ga_mean_best_predicted_score=("predicted_score", "mean")), on="model_id")
-    experiment_ranking.sort_values("rmse_mean", kind="stable").to_csv(output / "experiment_ranking.csv", index=False)
+    experiment_ranking.sort_values("rmse_mean", kind="stable").to_csv(artifact_path(output, "experiment_ranking.csv", write=True, verify=False), index=False)
     figures = create_experiment_figures(output, training_scores=dataset.frame.target,
         training_lengths=dataset.frame.sequence.str.len(), selected=selected, history=history,
         candidates_by_configuration=by_model, objective=ga_config.objective,
@@ -169,8 +174,8 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     from .reporting import optimization_report
     elapsed = perf_counter() - started
     metadata["elapsed_seconds"] = elapsed
-    write_json(output / "experiment.json", metadata)
+    write_json(artifact_path(output, "experiment.json", write=True, verify=False), metadata)
     report = optimization_report(output, metadata, selected, run_frame, ranking, top10, history, pd.DataFrame(domain_rows))
     status(f"Concluído: {report}")
-    return {"output_dir": output, "report": report, "selected_surrogates": output / "selected_surrogates.csv",
-            "figures_dir": figures["figures_dir"], "ranking": output / "experiment_ranking.csv"}
+    return {"output_dir": output, "report": report, "selected_surrogates": artifact_path(output, "selected_surrogates.csv", write=True, verify=False),
+            "figures_dir": figures["figures_dir"], "ranking": artifact_path(output, "experiment_ranking.csv", write=True, verify=False)}

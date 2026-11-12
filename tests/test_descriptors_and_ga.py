@@ -1,3 +1,4 @@
+from sagapep.artifact_names import artifact_path
 import unittest
 import warnings
 from pathlib import Path
@@ -152,7 +153,7 @@ class ExperimentCoverageTests(unittest.TestCase):
 
     def test_domain_guard_rejects_extreme_cksnap_extrapolation(self):
         root = Path(__file__).resolve().parents[1]
-        data = load_data(root / "data" / "base_uesb.csv")
+        data = load_data(artifact_path((root / "data"), "base_uesb.csv"))
         y = data.best_docking_score.to_numpy(float)
         config = SurrogateConfig("BR_CKSNAP_k5", "BR", ("CKSNAP:5",))
         from sagapep.descriptors import transform_sequences
@@ -187,10 +188,10 @@ class ExperimentCoverageTests(unittest.TestCase):
         ga_config = GAConfig(population_size=8, tournament_size=2, generations=2, max_peptide_size=4)
         with TemporaryDirectory() as temporary:
             output = Path(temporary)
-            full = output / "full"
-            interactive = output / "interactive"
+            full = (output / "full")
+            interactive = (output / "interactive")
             run_reproduction(
-                root / "data" / "base_uesb.csv",
+                artifact_path((root / "data"), "base_uesb.csv"),
                 full,
                 runs=1,
                 seed=19,
@@ -198,7 +199,7 @@ class ExperimentCoverageTests(unittest.TestCase):
                 ga_config=ga_config,
             )
             run_selected_experiments(
-                root / "data" / "base_uesb.csv",
+                artifact_path((root / "data"), "base_uesb.csv"),
                 interactive,
                 models=("BR",),
                 descriptor_sets=(("AAL",),),
@@ -209,12 +210,12 @@ class ExperimentCoverageTests(unittest.TestCase):
                 ga_config=ga_config,
                 status=lambda _message: None,
             )
-            full_row = pd.read_csv(full / "ga_runs.csv").query("config == 'BR_AAL'").iloc[0]
-            interactive_row = pd.read_csv(interactive / "ga_runs.csv").iloc[0]
-            report = (interactive / "experiment_report.md").read_text(encoding="utf-8")
-            candidates = pd.read_csv(interactive / "ga_candidates.csv")
-            ranking = pd.read_csv(interactive / "experiment_ranking.csv")
-            figures = sorted((interactive / "figures").glob("figura_*.png"))
+            full_row = pd.read_csv(artifact_path(full, "ga_runs.csv")).query("config == 'BR_AAL'").iloc[0]
+            interactive_row = pd.read_csv(artifact_path(interactive, "ga_runs.csv")).iloc[0]
+            report = (artifact_path(interactive, "experiment_report.md")).read_text(encoding="utf-8")
+            candidates = pd.read_csv(artifact_path(interactive, "ga_candidates.csv"))
+            ranking = pd.read_csv(artifact_path(interactive, "experiment_ranking.csv"))
+            figures = sorted((interactive / "figures").glob("*.png"))
         self.assertEqual(full_row.seed, interactive_row.seed)
         self.assertEqual(full_row.best_peptide, interactive_row.best_peptide)
         self.assertAlmostEqual(full_row.predicted_score, interactive_row.predicted_score)

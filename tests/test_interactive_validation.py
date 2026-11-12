@@ -1,4 +1,5 @@
 """Interaction-only tests and equivalence with the existing external-validation CLI."""
+from sagapep.artifact_names import artifact_path
 from contextlib import ExitStack
 from io import StringIO
 import json
@@ -23,10 +24,10 @@ REQUIRED = ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv", 
 
 
 def experiment_stub(root):
-    experiment = root / "experimento com espaços"
+    experiment = (root / "experimento com espaços")
     experiment.mkdir()
     for name in REQUIRED:
-        (experiment / name).write_text("{}" if name.endswith(".json") else "fixture\n", encoding="utf-8")
+        (artifact_path(experiment, name)).write_text("{}" if name.endswith(".json") else "fixture\n", encoding="utf-8")
     return experiment
 
 
@@ -60,12 +61,12 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = experiment_stub(root)
-            first, second = root / "docking um.csv", root / "docking dois.out"
-            mapping, protocol = root / "mapa de sequências.csv", root / "protocolo verificado.json"
+            first, second = artifact_path(root, "docking um.csv"), artifact_path(root, "docking dois.out")
+            mapping, protocol = artifact_path(root, "mapa de sequências.csv"), artifact_path(root, "protocolo verificado.json")
             for path in (first, second, mapping):
                 path.write_text("fixture", encoding="utf-8")
             protocol.write_text("{}", encoding="utf-8")
-            catalog, output = root / "catálogo de modelos", root / "novos resultados"
+            catalog, output = (root / "catálogo de modelos"), (root / "novos resultados")
             catalog.mkdir()
             values = ["6", "2", f'"{experiment}"', f'"{first}"', "s", f"'{second}'", "n", f'"{protocol}"',
                       '2', 's', f'"{mapping}"', f'"{catalog}"', "100", "3", "-180,25", f'"{output}"', "s"]
@@ -85,7 +86,7 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = experiment_stub(root)
-            destination = root / "cancelled"
+            destination = (root / "cancelled")
             before = {p: file_digest(p) for p in root.rglob("*") if p.is_file()}
             with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE, options=["", "", "", "", "", str(destination)], confirm="n"))), patch(
                     "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
@@ -99,18 +100,18 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = experiment_stub(root)
-            incomplete = root / "incomplete"
+            incomplete = (root / "incomplete")
             incomplete.mkdir()
-            malformed = root / "protocolo inválido.json"
+            malformed = artifact_path(root, "protocolo inválido.json")
             malformed.write_text("{not json}", encoding="utf-8")
-            mapping = root / "mapping.csv"
+            mapping = artifact_path(root, "mapping.csv")
             mapping.write_text("source,peptide\n", encoding="utf-8")
-            catalog = root / "catalog"
+            catalog = (root / "catalog")
             catalog.mkdir()
-            destination = root / "output"
-            values = ["6", "2", str(root / "missing"), str(incomplete), str(experiment), str(root / "missing.csv"), str(REFERENCE),
-                      "maybe", "n", str(malformed), "", '2', 's', str(root / "bad_mapping.csv"), str(mapping),
-                      str(root / "bad_catalog"), str(catalog), "0", "101", "invalid", "2", "0", "invalid", "10",
+            destination = (root / "output")
+            values = ["6", "2", str((root / "missing")), str(incomplete), str(experiment), str(artifact_path(root, "missing.csv")), str(REFERENCE),
+                      "maybe", "n", str(malformed), "", '2', 's', str(artifact_path(root, "bad_mapping.csv")), str(mapping),
+                      str((root / "bad_catalog")), str(catalog), "0", "101", "invalid", "2", "0", "invalid", "10",
                       "nan", "inf", "invalid", "-2.5", str(mapping), str(destination), "maybe", "n"]
             with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
                 main()
@@ -125,7 +126,7 @@ class InteractiveExternalTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             experiment = experiment_stub(root)
-            replacement = root / "replacement.csv"
+            replacement = artifact_path(root, "replacement.csv")
             replacement.write_text("fixture", encoding="utf-8")
             values = answers(experiment, REFERENCE) + ["2", str(replacement), "n", "s"]
             with patch("builtins.input", side_effect=terminal_answers(values)), patch("sagapep.cli.main", side_effect=[SystemExit(2), None]) as execute, patch("sys.stdout", new_callable=StringIO) as output:
@@ -148,7 +149,7 @@ class InteractiveExternalTests(unittest.TestCase):
     def test_omitted_options_use_actual_cli_defaults_and_display_results(self):
         with TemporaryDirectory() as tmp:
             experiment = experiment_stub(Path(tmp))
-            result = {"output_dir": Path(tmp) / "generated", "report": Path(tmp) / "generated/external_validation_report.md"}
+            result = {"output_dir": (Path(tmp) / "generated"), "report": artifact_path(Path(tmp), "generated/external_validation_report.md")}
             with patch("builtins.input", side_effect=terminal_answers(answers(experiment, REFERENCE))), patch("sagapep.external_validation.validate_external", return_value=result) as validate, patch(
                     "sys.stdout", new_callable=StringIO) as output:
                 main()
@@ -179,28 +180,28 @@ class InteractiveEquivalenceTests(unittest.TestCase):
             sequences = sorted(poses.peptide.unique())
             metadata = dict(experiment_id="frozen_experiment", dataset_fingerprint="fixture_hash", model_ids=["frozen_model"],
                             dataset=dict(objective="minimize", target_column="best_docking_score"))
-            (experiment / "experiment.json").write_text(json.dumps(metadata), encoding="utf-8")
-            pd.DataFrame(dict(model_id=["frozen_model"])).to_csv(experiment / "selected_surrogates.csv", index=False)
+            (artifact_path(experiment, "experiment.json")).write_text(json.dumps(metadata), encoding="utf-8")
+            pd.DataFrame(dict(model_id=["frozen_model"])).to_csv(artifact_path(experiment, "selected_surrogates.csv"), index=False)
             pd.DataFrame([dict(model_id="frozen_model", peptide=s, run=1, predicted_score=-240. + i, fitness_used=-240. + i,
                 within_applicability_domain=True, nearest_feature_distance=float(i), distance_percentile_vs_training=i / 10)
-                for i, s in enumerate(sequences)]).to_csv(experiment / "ga_evaluations.csv", index=False)
-            pd.DataFrame(dict(model_id=["frozen_model"], run=[1], generation=[0], best_peptide=[sequences[0]])).to_csv(experiment / "ga_history.csv", index=False)
-            pd.DataFrame(dict(model_id=["frozen_model"], nearest_feature_distance_threshold=[10.], threshold_percentile=[95.])).to_csv(experiment / "applicability_domain.csv", index=False)
-            protocol = root / "protocol.json"
+                for i, s in enumerate(sequences)]).to_csv(artifact_path(experiment, "ga_evaluations.csv"), index=False)
+            pd.DataFrame(dict(model_id=["frozen_model"], run=[1], generation=[0], best_peptide=[sequences[0]])).to_csv(artifact_path(experiment, "ga_history.csv"), index=False)
+            pd.DataFrame(dict(model_id=["frozen_model"], nearest_feature_distance_threshold=[10.], threshold_percentile=[95.])).to_csv(artifact_path(experiment, "applicability_domain.csv"), index=False)
+            protocol = artifact_path(root, "protocol.json")
             protocol.write_text(json.dumps(dict(comparable_to_training=True, reference_definition="rank1", target_column="best_docking_score",
                 objective="minimize", method="HPEPDOCK", scoring_function="ITScore", comparability_evidence="Synthetic test contract only.")), encoding="utf-8")
-            catalog = root / "models"
+            catalog = (root / "models")
             directory = catalog / "frozen_model"
             directory.mkdir(parents=True)
             for name in ("metadata.json", "model.joblib"):
-                (directory / name).write_text("fixture; loading mocked", encoding="utf-8")
+                (artifact_path(directory, name)).write_text("fixture; loading mocked", encoding="utf-8")
             model_metadata = dict(model_id="frozen_model", dataset_id="fixture_dataset", dataset_fingerprint="fixture_hash",
                 target_column="best_docking_score", objective="minimize", algorithm="BR", representation="AAL", training_id="fixture_training",
-                rmse_mean=10., training_artifacts=str(root / "training"), dataset_artifacts=str(root / "dataset"))
+                rmse_mean=10., training_artifacts=str((root / "training")), dataset_artifacts=str((root / "dataset")))
             bundle = ModelBundle(None, None, model_metadata, None, tuple(sequences), np.array([-240., -200.]))
             protected = {p: file_digest(p) for p in root.rglob("*") if p.is_file()}
             protected[REFERENCE] = file_digest(REFERENCE)
-            cli_output, menu_output = root / "cli", root / "menu"
+            cli_output, menu_output = (root / "cli"), (root / "menu")
             with ExitStack() as stack:
                 stack.enter_context(patch("sagapep.registry.ModelCatalog.load", return_value=bundle))
                 for target in ("sagapep.training.fit_surrogate", "sagapep.domain.ApplicabilityDomain.fit", "sagapep.registry.ModelBundle.predict",
@@ -215,11 +216,12 @@ class InteractiveEquivalenceTests(unittest.TestCase):
             self.assertEqual(protected, {p: file_digest(p) for p in protected})
             cli_result, menu_result = next(cli_output.iterdir()), next(menu_output.iterdir())
             for name in ("external_validation_peptides.csv", "external_validation_poses.csv", "external_validation_metrics.csv"):
-                pd.testing.assert_frame_equal(pd.read_csv(cli_result / name, float_precision="round_trip"), pd.read_csv(menu_result / name, float_precision="round_trip"), check_exact=True)
+                pd.testing.assert_frame_equal(pd.read_csv(artifact_path(cli_result, name), float_precision="round_trip"), pd.read_csv(artifact_path(menu_result, name), float_precision="round_trip"), check_exact=True)
             for original in (cli_result / "figures").glob("*.png"):
-                self.assertEqual(file_digest(original), file_digest(menu_result / "figures" / original.name))
+                from sagapep.artifact_names import artifact_record
+                self.assertEqual(file_digest(original), file_digest(artifact_path(menu_result,artifact_record(original)['role'])))
             self.assertEqual(len(list((menu_result / "figures").glob("*.png"))), 4)
-            self.assertTrue((menu_result / "external_validation_report.md").is_file())
+            self.assertTrue((artifact_path(menu_result, "external_validation_report.md")).is_file())
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Deterministic discovery of docking input files; parsing remains in external_import."""
+from .artifact_names import artifact_path
 import os
 from pathlib import Path
 import re
@@ -33,9 +34,9 @@ def expand_docking_inputs(paths):
                 raise error
             for current, directories, files in os.walk(source, followlinks=False, onerror=unreadable):
                 directory = Path(current)
-                directories[:] = sorted(name for name in directories if not _linked_entry(directory / name))
+                directories[:] = sorted(name for name in directories if not _linked_entry(artifact_path(directory, name, write=True, verify=False)))
                 for name in files:
-                    path = directory / name
+                    path = artifact_path(directory, name, write=True, verify=False)
                     if supported_docking_file(path) and not _linked_entry(path) and path.is_file():
                         candidates.append(path.resolve(strict=True))
             candidates.sort(key=lambda p: p.relative_to(source).as_posix())

@@ -19,7 +19,7 @@ from .representations import feature_names, is_esm2, esm2_extractor
 from .descriptor_policy import validate_contract, transform_sequences as transform_with_policy
 from .domain import ApplicabilityDomain
 from .surrogates import SurrogateConfig
-from .artifact_names import artifact_path, publish_artifacts
+from .artifact_names import artifact_path, publish_artifacts, begin_artifacts, artifact_directories
 
 MODEL_TABLE_COLUMNS = (
     "model_id", "dataset_id", "target_column", "objective", "algorithm",
@@ -86,10 +86,13 @@ class ModelCatalog:
     def save(self, bundle: ModelBundle) -> str:
         bundle.validate()
         model_id = bundle.metadata["model_id"]
-        directory = self.root / model_id
+        directory = (self.root / model_id)
         directory.mkdir(parents=True, exist_ok=False)
-        joblib.dump(bundle, directory / "model.joblib", compress=3)
-        write_json(directory / "metadata.json", {**bundle.metadata, "artifact_sha256": file_digest(directory / "model.joblib")})
+        begin_artifacts(directory, dataset=bundle.metadata['dataset_id'], stage='treinamento',
+                        algorithm=bundle.config.model, representation=bundle.metadata['representation'],
+                        run_id=bundle.metadata.get('artifact_run_id', bundle.metadata['training_id']), configuration=bundle.metadata)
+        joblib.dump(bundle, artifact_path(directory, "model.joblib", write=True, verify=False), compress=3)
+        write_json(artifact_path(directory, "metadata.json", write=True, verify=False), {**bundle.metadata, "artifact_sha256": file_digest(artifact_path(directory, 'model.joblib'))})
         publish_artifacts(directory, dataset=bundle.metadata['dataset_id'], algorithm=bundle.metadata['algorithm'],
             representation=bundle.metadata['representation'], stage='treinamento',
             run_id=bundle.metadata.get('artifact_run_id', bundle.metadata['training_id']),
@@ -98,13 +101,13 @@ class ModelCatalog:
         return model_id
 
     def entries(self) -> list[dict]:
-        directories = sorted({p.parent for pattern in ('*/metadata.json', '*/artifact_manifest.json') for p in self.root.glob(pattern)})
+        directories = artifact_directories(self.root, 'metadata.json', recursive=False)
         return [json.loads(artifact_path(p, 'metadata.json').read_text(encoding='utf-8')) for p in directories]
 
     def table(self, model_ids=None) -> pd.DataFrame:
         """Project persisted metadata; explicit IDs retain execution order."""
         entries = self.entries() if model_ids is None else [
-            json.loads(artifact_path(self.root / model_id, "metadata.json").read_text(encoding="utf-8"))
+            json.loads(artifact_path((self.root / model_id), "metadata.json").read_text(encoding="utf-8"))
             for model_id in model_ids]
         return pd.DataFrame([{key: m[key] for key in MODEL_TABLE_COLUMNS} for m in entries],
                             columns=MODEL_TABLE_COLUMNS)
@@ -112,7 +115,7 @@ class ModelCatalog:
     def load(self, model_id: str) -> ModelBundle:
         if Path(model_id).name != model_id or model_id in {".", ".."} or "/" in model_id or "\\" in model_id:
             raise ValueError("Identificador de modelo inválido.")
-        directory = self.root / model_id
+        directory = (self.root / model_id)
         if not artifact_path(directory, "metadata.json").exists():
             raise ValueError(f"Modelo não encontrado no catálogo: {model_id}")
         metadata = json.loads(artifact_path(directory, "metadata.json").read_text(encoding="utf-8"))
@@ -154,7 +157,8 @@ class ModelCatalog:
             entries = self.entries()
         except (OSError, ValueError, TypeError):
             entries = []
-            for path in sorted(self.root.glob('*/metadata.json')):
+            for directory in artifact_directories(self.root, 'metadata.json', recursive=False):
+                path = artifact_path(directory, 'metadata.json', verify=False)
                 try:
                     entry = json.loads(path.read_text(encoding='utf-8'))
                     if not isinstance(entry, dict):
@@ -205,7 +209,7 @@ class ModelCatalog:
             if verify:
                 mid = row['model_id']
                 safe = isinstance(mid, str) and mid not in ('', '.', '..') and '/' not in mid and '\\' not in mid
-                artifact = artifact_path(self.root / mid, 'model.joblib', verify=False) if safe else None
+                artifact = artifact_path((self.root / mid), 'model.joblib', verify=False) if safe else None
                 try:
                     intact = artifact is not None and artifact.is_file() and file_digest(artifact) == entry.get('artifact_sha256')
                 except OSError:

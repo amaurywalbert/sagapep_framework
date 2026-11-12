@@ -1,4 +1,5 @@
 """Directory discovery and batch import reuse existing per-file persistence contracts."""
+from sagapep.artifact_names import artifact_path
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
@@ -23,10 +24,10 @@ class DockingDirectoryTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.inputs = self.root / 'retornos com espaços'
+        self.inputs = (self.root / 'retornos com espaços')
         self.inputs.mkdir()
-        self.database = self.root / 'registry.sqlite'
-        self.protocol = self.root / 'protocol.json'
+        self.database = artifact_path(self.root, 'registry.sqlite')
+        self.protocol = artifact_path(self.root, 'protocol.json')
         write_json(self.protocol, protocol())
 
     def tearDown(self):
@@ -43,29 +44,29 @@ class DockingDirectoryTests(unittest.TestCase):
         nested.mkdir()
         for directory, name in [(nested,'b.out'), (self.inputs,'a.tar.gz'), (nested,'a.csv'),
                                 (self.inputs,'protocol.json'), (nested,'readme.txt')]:
-            (directory/name).write_text('discovery fixture',encoding='utf-8')
+            (artifact_path(directory, name)).write_text('discovery fixture',encoding='utf-8')
         actual = expand_docking_inputs([self.inputs])
-        expected = [self.inputs/'a.tar.gz', nested/'a.csv', nested/'b.out']
+        expected = [self.inputs/'a.tar.gz', artifact_path(nested, 'a.csv'), nested/'b.out']
         self.assertEqual(actual,[p.resolve() for p in expected])
 
     def test_overlapping_inputs_do_not_repeat_the_same_path(self):
         nested = self.inputs/'nested'
         nested.mkdir()
-        first, second = self.inputs/'one.out', nested/'two.csv'
+        first, second = self.inputs/'one.out', artifact_path(nested, 'two.csv')
         first.write_text('fixture',encoding='utf-8')
         second.write_text('fixture',encoding='utf-8')
         actual=expand_docking_inputs([first,self.inputs,nested,second])
         self.assertEqual(actual,[first.resolve(),second.resolve()])
 
     def test_empty_or_missing_input_is_rejected_before_database_creation(self):
-        for path in (self.inputs,self.root/'missing'):
+        for path in (self.inputs,(self.root / 'missing')):
             with self.subTest(path=path), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
                 main(['docking-import','--database',str(self.database),'--protocol',str(self.protocol),'--files',str(path)])
             self.assertEqual(error.exception.code,2)
             self.assertFalse(self.database.exists())
 
     def test_directory_links_do_not_import_outside_files(self):
-        outside=self.root/'outside'
+        outside=(self.root / 'outside')
         outside.mkdir()
         (outside/'outside.out').write_text('outside',encoding='utf-8')
         own=self.inputs/'own.out'
@@ -121,7 +122,7 @@ class DockingDirectoryTests(unittest.TestCase):
     def test_empty_directory_can_be_corrected_without_losing_selected_files(self):
         first=package(self.inputs/'one.tar.gz',job='one')
         second=package(self.inputs/'two.tar.gz',job='two')
-        empty=self.root/'empty'
+        empty=(self.root / 'empty')
         empty.mkdir()
         with patch('builtins.input',side_effect=[str(first),'s',str(empty),str(second),'n']),redirect_stdout(StringIO()) as output:
             selected=_external_files(allow_directories=True)

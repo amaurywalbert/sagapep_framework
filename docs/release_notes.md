@@ -1,3 +1,22 @@
+# Candidata v1.0.0 — artefatos canônicos (rascunho)
+
+Substitui nomes físicos genéricos nas execuções novas por um arquivo canônico
+com base, algoritmo, representação, etapa, conteúdo, detalhes e execução.
+Dados/modelos anteriores continuam legíveis; não há migração automática.
+Menu, CLI, catálogo, tuning, AG, docking e relatórios resolvem por função.
+Os protocolos científicos e a seleção de todos os algoritmos permanecem disponíveis.
+
+Validação: 322 testes (320 aprovados, duas omissões esperadas); integração real
+ESM-2 em CPU aprovada separadamente; 11 tabelas e previsões dos cinco algoritmos
+exatamente iguais à candidata 0.11.0; matriz ESM-2 6×320 e contrato exatamente iguais.
+[Auditoria, smokes e limites](validation.md) e [convenção/exemplos](artifacts_and_preparation.md).
+
+**Sem merge, auto-merge, tag ou release definitiva.** Aguardar CI remoto e testes
+e autorização do responsável. As notas abaixo são o rascunho histórico 0.10.1;
+a release em draft anterior não foi modificada.
+
+---
+
 # v0.10.1 — baseline computacional com ESM-2 (rascunho)
 
 **Candidata, aguardando testes e confirmação explícita do responsável.**

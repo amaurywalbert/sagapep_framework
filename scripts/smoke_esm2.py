@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from sagapep.artifact_names import artifact_path, begin_artifacts, publish_artifacts
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,9 @@ def main():
     parser.add_argument('--local-files-only', action='store_true')
     args = parser.parse_args()
     root = new_experiment(args.output, 'synthetic_cpu_smoke')
-    source = root / 'synthetic_targets.csv'
+    begin_artifacts(root, dataset='synthetic_esm2_smoke', stage='smoke', representation='esm2_vinicius',
+                    algorithm=['BR','RF','KNN','SVR','MLP'],run_id=root.name)
+    source = artifact_path(root, 'synthetic_targets.csv', write=True, context={'algorithm':'SEM_MODELO','representation':'SEM_REPRESENTACAO'})
     sequences = ['AA', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AK', 'AL', 'AM', 'AN']
     pd.DataFrame({'sequence': sequences, 'target': np.arange(12.) - 20}).to_csv(source, index=False)
     config = FrameworkConfig(
@@ -45,11 +48,12 @@ def main():
         checks.append({'algorithm': metadata['algorithm'], 'model_id': metadata['model_id'],
             'finite_reload_predictions': bool(np.isfinite(bundle.predict(sequences[:3])).all()),
             'representation_contract': metadata['representation_contract']})
-    write_json(root / 'smoke_evidence.json', {'kind': 'software_smoke_synthetic_targets_real_weights_cpu',
+    write_json(artifact_path(root, 'smoke_evidence.json', write=True), {'kind': 'software_smoke_synthetic_targets_real_weights_cpu',
         'config': config.as_dict(), 'versions': versions(), 'checks': checks,
         'output_dir': str(result['output_dir'].resolve()), 'docking_submissions': 0,
         'scientific_reproduction': False})
-    print(json.dumps({'evidence': str(root / 'smoke_evidence.json')}, indent=2))
+    publish_artifacts(root, dataset='synthetic_esm2_smoke', stage='smoke')
+    print(json.dumps({'evidence': str(artifact_path(root, 'smoke_evidence.json'))}, indent=2))
 
 
 if __name__ == '__main__':

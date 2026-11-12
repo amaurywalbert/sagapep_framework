@@ -1,5 +1,6 @@
 """Command-line interfaces for each module and the complete pipeline."""
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 import argparse
 from dataclasses import replace
@@ -9,6 +10,7 @@ import sys
 import sqlite3
 
 from .artifacts import identifier
+from .artifact_names import begin_artifacts
 from ._version import __version__
 from .config import ALL_DESCRIPTORS, FrameworkConfig
 from .data import PreparedDataset, prepare_data
@@ -89,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     artifact_command.add_argument('--run-id')
     artifact_command.add_argument('--configuration', type=Path, help='JSON com parâmetros/composição exata da análise.')
     artifact_command.add_argument('--apply', action='store_true', help='Publicar índice e nomes identificados; omitir faz somente simulação.')
+    artifact_command.add_argument('--audit', action='store_true', help='Auditar nomes, papéis e hashes, sem modificar arquivos.')
     external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
     external.add_argument("--experiment", type=Path, help="Opcional: identificado por sequências exatas quando omitido.")
     external.add_argument("--search-root", type=Path, default=Path("results"), help="Raiz da busca de experimentos (padrão: results).")
@@ -115,6 +118,13 @@ def main(argv: list[str] | None = None) -> None:
         return
     try:
         if args.module == 'artifacts':
+            if args.audit:
+                from .artifact_names import audit_artifacts
+                audit = audit_artifacts(args.directory)
+                print(json.dumps(audit, ensure_ascii=False, indent=2))
+                if not audit['ok']:
+                    parser.exit(1)
+                return
             from .artifact_names import publish_artifacts
             configuration = json.loads(args.configuration.read_text(encoding='utf-8')) if args.configuration else {}
             result = publish_artifacts(args.directory, dataset=args.dataset.split(','),
@@ -148,7 +158,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.data:
             data_updates["path"] = str(args.data)
             if args.dataset_id is None:
-                data_updates["dataset_id"] = args.data.stem
+                from .dataset_builder import ready_source
+                managed = ready_source(args.data)
+                data_updates["dataset_id"] = managed['dataset_id'] if managed else args.data.stem
         training_updates = {}
         if getattr(args, 'training_profile', None) is not None:
             training_updates['profile'] = args.training_profile
@@ -195,11 +207,12 @@ def main(argv: list[str] | None = None) -> None:
                 if args.output:
                     from .artifacts import new_experiment, write_json
                     destination = new_experiment(args.output, 'model_diagnosis')
-                    write_json(destination / 'diagnosis.json', report)
+                    begin_artifacts(destination, dataset=config.data.dataset_id, stage='diagnostico', run_id=destination.name)
+                    write_json(artifact_path(destination, 'diagnosis.json', write=True, verify=False), report)
                     from .artifact_names import publish_artifacts
                     publish_artifacts(destination, dataset=config.data.dataset_id, stage='diagnostico',
                         run_id=destination.name, configuration=report)
-                    print(f"Diagnóstico: {destination / 'diagnosis.json'}")
+                    print(f"Diagnóstico: {artifact_path(destination, 'diagnosis.json', write=True, verify=False)}")
                 print(json.dumps(report, ensure_ascii=False, indent=2))
                 return
             if args.verify_models:
@@ -226,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
                 prepare_embeddings(config.data, root, esm2_options=esm2_options, id_column=args.id_column)
                 return
             defer_features = args.module == 'train' and config.training.profile == 'vinicius_random_search'
-            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, root / "datasets", sets if args.module != "ga" and not defer_features else (),
+            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, (root / "datasets"), sets if args.module != "ga" and not defer_features else (),
                 **({'esm2_options': esm2_options} if esm2_options else {}))
             if (getattr(dataset, 'embedding_preparation', None) and args.module in {'prepare', 'train'}
                     and not args.config and not args.representations):

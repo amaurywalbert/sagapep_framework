@@ -164,7 +164,7 @@ def validate_path(path, kind):
         elif not path.is_file():
             raise ValueError('Arquivo não encontrado.')
         if kind in ('protocol', 'experiment'):
-            source = path / 'experiment.json' if kind == 'experiment' else path
+            source = artifact_path(path, 'experiment.json') if kind == 'experiment' else path
             if not isinstance(json.loads(source.read_text(encoding='utf-8-sig')), dict):
                 raise ValueError('O JSON deve conter um objeto.')
         return True
@@ -260,7 +260,7 @@ def run_cli(argv):
             if isinstance(value, ProtocolInput):
                 if value.path is None:
                     directory = Path(stack.enter_context(TemporaryDirectory()))
-                    path = directory / 'protocol.json'
+                    path = artifact_path(directory, 'protocol.json', write=True, verify=False)
                     write_json(path, value.document)
                 else:
                     path = value.path
@@ -312,8 +312,8 @@ def render_docking_output(command, text):
             if line.startswith('Planejamento: '):
                 directory = Path(line.removeprefix('Planejamento: '))
                 from .external_import import read_csv
-                plan = read_csv(directory / 'docking_plan.csv')
-                manifest = json.loads((directory / 'docking_plan_manifest.json').read_text(encoding='utf-8'))
+                plan = read_csv(artifact_path(directory, 'docking_plan.csv'))
+                manifest = json.loads((artifact_path(directory, 'docking_plan_manifest.json')).read_text(encoding='utf-8'))
                 print(f"Indicações dos modelos: {len(manifest['origins'])}; sequências distintas: {len(plan)}.")
                 for status in ('AVAILABLE', 'SUBMITTED', 'NEW', 'OTHER_PROTOCOL', 'REVIEW_REQUIRED'):
                     print(f'{status}: {int(plan.status.eq(status).sum())}')

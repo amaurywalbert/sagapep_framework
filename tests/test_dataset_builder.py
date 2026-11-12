@@ -1,4 +1,5 @@
 """Synthetic software fixtures only: no real docking or biological measurements."""
+from sagapep.artifact_names import artifact_path
 from collections import Counter
 from contextlib import closing, redirect_stdout
 from dataclasses import asdict
@@ -110,13 +111,13 @@ class LifecycleTests(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.database = self.root / 'docking.sqlite'
+        self.database = artifact_path(self.root, 'docking.sqlite')
         self.output = generate_dataset('fixture', SamplingConfig(method='random', size=12,
             min_residues=1, max_residues=3), self.root)
         self.sequences = read_pending(self.root, 'fixture')[2]
 
     def results(self, name, sequences, *, job='job1', offset=0):
-        path = self.root / (name + '.csv')
+        path = artifact_path(self.root, name + '.csv')
         pd.DataFrame([{'peptide': s, 'rank': rank, 'docking_score': -10. - i - offset if rank == 1 else -999.,
                        'job_id': job} for i, s in enumerate(reversed(sequences)) for rank in (1, 2)]).to_csv(path, index=False)
         return path
@@ -126,14 +127,14 @@ class LifecycleTests(unittest.TestCase):
 
     def test_pending_files_no_scores_no_database_and_exclusive_id(self):
         self.assertFalse(self.database.exists())
-        self.assertEqual(pd.read_csv(self.output / 'sequences.csv').columns.tolist(), [SEQUENCE_COLUMN])
-        self.assertEqual((self.output / 'pending.fasta').read_text().count('>'), 12)
+        self.assertEqual(pd.read_csv(artifact_path(self.output, 'sequences.csv')).columns.tolist(), [SEQUENCE_COLUMN])
+        self.assertEqual((artifact_path(self.output, 'pending.fasta')).read_text().count('>'), 12)
         status = dataset_status('fixture', self.root)
         self.assertEqual(status['state'], 'PENDING')
         with self.assertRaises(FileExistsError):
             generate_dataset('fixture', SamplingConfig(), self.root)
         with self.assertRaisesRegex(ValueError, 'PENDING'):
-            prepare_data(DataConfig(path=str(self.output / 'sequences.csv')), self.root / 'prepared', ())
+            prepare_data(DataConfig(path=str(artifact_path(self.output, 'sequences.csv'))), (self.root / 'prepared'), ())
 
     def test_invalid_ids_and_impossible_generation_leave_no_files(self):
         for identifier in ('../escape', '.', 'CON', 'a/b', 'a b'):
@@ -141,7 +142,7 @@ class LifecycleTests(unittest.TestCase):
                 generate_dataset(identifier, SamplingConfig(), self.root)
         with self.assertRaises(ValueError):
             generate_dataset('impossible', SamplingConfig(size=21, max_residues=1), self.root)
-        self.assertFalse((self.root / 'pending' / 'impossible').exists())
+        self.assertFalse((((self.root / 'pending') / 'impossible')).exists())
 
     def test_article_manifests_round_trip_two_digit_lengths(self):
         for method in ('lhs', 'random'):
@@ -159,11 +160,11 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual((status['state'], status['available']), ('PARTIAL', 5))
         with self.assertRaisesRegex(ValueError, 'Cobertura'):
             finalize_dataset('fixture', self.database, self.root)
-        self.assertFalse((self.root / 'datasets' / 'fixture.csv').exists())
-        exported = self.root / 'export'
+        self.assertFalse((artifact_path((self.root / 'datasets'), 'fixture.csv')).exists())
+        exported = (self.root / 'export')
         result = export_pending('fixture', exported, self.root, database=self.database)
         self.assertEqual(result['count'], 7)
-        self.assertEqual(set(pd.read_csv(exported / 'sequences.csv', keep_default_na=False)[SEQUENCE_COLUMN]), set(self.sequences[5:]))
+        self.assertEqual(set(pd.read_csv(artifact_path(exported, 'sequences.csv'), keep_default_na=False)[SEQUENCE_COLUMN]), set(self.sequences[5:]))
         with self.assertRaises(FileExistsError):
             export_pending('fixture', exported, self.root, database=self.database)
         self.load(self.results('part2', self.sequences[5:], job='job2'))
@@ -174,7 +175,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(frame[SEQUENCE_COLUMN].tolist(), self.sequences)
         self.assertTrue(frame[TARGET_COLUMN].gt(-999).all())
         self.assertEqual(dataset_status('fixture', self.root, database=self.database)['state'], 'READY')
-        manifest = load_manifest(self.root / 'manifests' / 'fixture.json')
+        manifest = load_manifest(artifact_path((self.root / 'manifests'), 'fixture.json'))
         self.assertEqual(len(manifest['references']), 12)
         self.assertEqual(len(manifest['imports']), 2)
         self.assertEqual(manifest['final_sha256'], file_digest(final))
@@ -218,17 +219,17 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual((status['state'], status['available']), ('READY', 12))
 
     def test_interrupted_publication_cannot_be_discovered_as_external(self):
-        destination = self.root / 'datasets' / 'fixture.csv'
+        destination = artifact_path((self.root / 'datasets'), 'fixture.csv')
         destination.parent.mkdir()
         pd.DataFrame({SEQUENCE_COLUMN: self.sequences, TARGET_COLUMN: range(12)}).to_csv(destination, index=False)
         with self.assertRaisesRegex(ValueError, 'READY'):
-            prepare_data(DataConfig(path=str(destination)), self.root / 'prepared', ())
+            prepare_data(DataConfig(path=str(destination)), (self.root / 'prepared'), ())
         self.assertFalse(any(row['path'] == str(destination) for row in discover_datasets(self.root)))
 
     def test_mapping_change_during_preflight_is_rejected_before_database(self):
-        mapping = self.root / 'mapping.csv'
+        mapping = artifact_path(self.root, 'mapping.csv')
         mapping.write_text('peptide_id,peptide\np1,' + self.sequences[0] + '\n')
-        source = self.root / 'mapped_scores.csv'
+        source = artifact_path(self.root, 'mapped_scores.csv')
         source.write_text('peptide_id,docking_score\np1,-10\n')
         original = import_poses
         def mutate(*args, **kwargs):
@@ -243,7 +244,7 @@ class LifecycleTests(unittest.TestCase):
         with DockingRepository(self.database) as repo:
             repo.register_submissions(self.sequences[:1], PROTOCOL, reason='Synthetic submission only', min_residues=1)
         before = file_digest(self.database)
-        result = export_pending('fixture', self.root / 'plan', self.root, database=self.database, protocol=PROTOCOL)
+        result = export_pending('fixture', (self.root / 'plan'), self.root, database=self.database, protocol=PROTOCOL)
         self.assertEqual(result['count'], 11)
         self.assertEqual(file_digest(self.database), before)
         self.assertEqual(result['status']['sequences'][0]['status'], 'SUBMITTED')
@@ -267,23 +268,23 @@ class LifecycleTests(unittest.TestCase):
         original.unlink()
         read_pending(self.root, 'fixture')  # preserved independent copy
         path, manifest, _ = read_pending(self.root, 'fixture')
-        (path.parent / manifest['imports'][0]['preserved']).write_text('modified')
+        (artifact_path(path.parent, manifest['imports'][0]['preserved'])).write_text('modified')
         with self.assertRaisesRegex(ValueError, 'Integridade'):
             finalize_dataset('fixture', self.database, self.root)
 
     def test_manifest_and_sequence_hash_tampering(self):
-        manifest = self.output / 'manifest.json'
+        manifest = artifact_path(self.output, 'manifest.json')
         text = manifest.read_text()
         manifest.write_text(text.replace('"seed": 42', '"seed": 43'))
         with self.assertRaisesRegex(ValueError, 'Integridade'):
             read_pending(self.root, 'fixture')
         manifest.write_text(text)
-        (self.output / 'sequences.csv').write_text(SEQUENCE_COLUMN + '\nA\nA\n')
+        (artifact_path(self.output, 'sequences.csv')).write_text(SEQUENCE_COLUMN + '\nA\nA\n')
         with self.assertRaises(ValueError):
             read_pending(self.root, 'fixture')
 
     def test_native_unitary_parser_opt_in(self):
-        source = self.root / 'native.out'
+        source = artifact_path(self.root, 'native.out')
         source.write_text('1 1 peptide_1.pdb -10.0 A\n')
         with self.assertRaises(ValueError):
             import_poses([source])
@@ -294,49 +295,49 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(repo.integrity()['foreign_key_check'], [])
 
     def test_discovery_and_external_literals_mapping_and_strict_audit(self):
-        external = self.root / 'external.csv'
+        external = artifact_path(self.root, 'external.csv')
         external.write_text(SEQUENCE_COLUMN + ',' + TARGET_COLUMN + '\nNA,-1\nNAN,-2\nA,-3\n')
         self.assertEqual(audit_dataset(external)['rows'], 3)
-        prepared = prepare_data(DataConfig(path=str(external), allow_singletons=True), self.root / 'prepared', (('AAC',),))
+        prepared = prepare_data(DataConfig(path=str(external), allow_singletons=True), (self.root / 'prepared'), (('AAC',),))
         self.assertEqual(prepared.frame.sequence.tolist(), ['NA', 'NAN', 'A'])
         before = file_digest(external)
         records = discover_datasets(self.root)
         self.assertEqual({r['dataset_id'] for r in records}, {'fixture', 'external'})
         self.assertEqual(file_digest(external), before)
         for directory in ('processed', 'pending', 'operational'):
-            (self.root / directory).mkdir(exist_ok=True)
-            (self.root / directory / 'hidden.csv').write_bytes(external.read_bytes())
+            (artifact_path(self.root, directory)).mkdir(exist_ok=True)
+            (artifact_path(artifact_path(self.root, directory), 'hidden.csv')).write_bytes(external.read_bytes())
         self.assertEqual(len(discover_datasets(self.root)), 2)
         external.write_text(external.read_text() + 'A,-3\n')
         with self.assertRaises(ValueError):
             audit_dataset(external)
-        mapped = self.root / 'mapped.csv'
+        mapped = artifact_path(self.root, 'mapped.csv')
         mapped.write_text('seq,value\nNA,-1\nNAN,-2\n')
         self.assertEqual(audit_dataset(mapped, sequence_column='seq', target_column='value')['rows'], 2)
 
     def test_ready_dataset_training_and_ga_with_singleton_pair_policy(self):
         self.load(self.results('complete', self.sequences))
         final = finalize_dataset('fixture', self.database, self.root)
-        prepared = prepare_data(DataConfig(path=str(final), dataset_id='fixture'), self.root / 'prepared', (('AAC',),))
+        prepared = prepare_data(DataConfig(path=str(final), dataset_id='fixture'), (self.root / 'prepared'), (('AAC',),))
         self.assertEqual(len(prepared.frame), 12)
         self.assertTrue(np.isfinite(prepared.features(('AAC',))).all())
         pairs = prepared.features(('AAL',))
         np.testing.assert_array_equal(pairs[prepared.frame.sequence.str.len().eq(1)], 0.)
-        catalog = ModelCatalog(self.root / 'models')
+        catalog = ModelCatalog((self.root / 'models'))
         trained = train_models(prepared, TrainingConfig(models=('BR',), descriptor_sets=(('AAC',),),
-            n_splits=2, n_repeats=1), catalog, self.root / 'training', status=lambda _: None)
-        result = optimize(prepared, catalog, self.root / 'ga', model_ids=tuple(trained['model_ids']),
+            n_splits=2, n_repeats=1), catalog, (self.root / 'training'), status=lambda _: None)
+        result = optimize(prepared, catalog, (self.root / 'ga'), model_ids=tuple(trained['model_ids']),
             ga_config=GAConfig(population_size=6, tournament_size=2, generations=1), runs=1, status=lambda _: None)
         self.assertTrue(result['report'].is_file())
-        all_features = prepare_data(DataConfig(path=str(final)), self.root / 'pairs')
+        all_features = prepare_data(DataConfig(path=str(final)), (self.root / 'pairs'))
         self.assertEqual(len(all_features.frame), 12)
         final.write_text(final.read_text() + 'WW,-3\n')
         with self.assertRaisesRegex(ValueError, 'íntegra'):
-            prepare_data(DataConfig(path=str(final)), self.root / 'tampered', ())
+            prepare_data(DataConfig(path=str(final)), (self.root / 'tampered'), ())
 
     def test_historical_fingerprint_preserved(self):
-        config = DataConfig(path=str(Path(__file__).resolve().parents[1] / 'data/base_uesb.csv'))
-        prepared = prepare_data(config, self.root / 'historical', ())
+        config = DataConfig(path=str(artifact_path(Path(__file__).resolve().parents[1], 'data/base_uesb.csv')))
+        prepared = prepare_data(config, (self.root / 'historical'), ())
         identity = asdict(config)
         identity.pop('allow_singletons')
         expected = digest({'source_sha256': file_digest(Path(config.path)), 'config': identity,
@@ -344,7 +345,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(prepared.fingerprint, expected)
 
     def test_cli_lifecycle_and_menu_cancel(self):
-        protocol = self.root / 'protocol.json'
+        protocol = artifact_path(self.root, 'protocol.json')
         protocol.write_text(json.dumps(PROTOCOL))
         with redirect_stdout(StringIO()) as output:
             main(['dataset-status', '--root', str(self.root), '--dataset-id', 'fixture'])
@@ -354,10 +355,10 @@ class LifecycleTests(unittest.TestCase):
         with redirect_stdout(StringIO()), patch('builtins.input', side_effect=[
                 '8', str(self.root), '1', 'cancelled', 'random', 'article-296', '42', '296', '1', '10', '', 'n', '0', '0']):
             interactive_main()
-        self.assertFalse((self.root / 'pending' / 'cancelled').exists())
+        self.assertFalse((((self.root / 'pending') / 'cancelled')).exists())
 
     def test_cli_generate_import_finalize_and_prepare(self):
-        protocol = self.root / 'protocol.json'
+        protocol = artifact_path(self.root, 'protocol.json')
         protocol.write_text(json.dumps(PROTOCOL))
         with redirect_stdout(StringIO()):
             main(['dataset-generate', '--root', str(self.root), '--dataset-id', 'cli_fixture',
@@ -368,12 +369,12 @@ class LifecycleTests(unittest.TestCase):
                   '--database', str(self.database), '--protocol', str(protocol), '--files', str(source)])
             main(['dataset-finalize', '--root', str(self.root), '--dataset-id', 'cli_fixture',
                   '--database', str(self.database)])
-            main(['prepare', '--data', str(self.root / 'datasets' / 'cli_fixture.csv'),
-                  '--representations', 'AAC', '--output', str(self.root / 'cli_prepared')])
-        self.assertTrue((self.root / 'manifests' / 'cli_fixture.json').is_file())
+            main(['prepare', '--data', str(artifact_path((self.root / 'datasets'), 'cli_fixture.csv')),
+                  '--representations', 'AAC', '--output', str((self.root / 'cli_prepared'))])
+        self.assertTrue((artifact_path((self.root / 'manifests'), 'cli_fixture.json')).is_file())
 
     def test_menu_preserves_external_monomers_and_explains_zero_vector(self):
-        source = self.root / 'external.csv'
+        source = artifact_path(self.root, 'external.csv')
         source.write_text(SEQUENCE_COLUMN + ',' + TARGET_COLUMN + '\nA,-1\nNA,-2\n')
         answers = ['2', str(source), '', '', '', '', '', 'n', 's', '0']
         with redirect_stdout(StringIO()) as output, patch('builtins.input', side_effect=answers), patch('sagapep.cli.main') as execute:
@@ -387,8 +388,8 @@ class MigrationTests(unittest.TestCase):
     def test_populated_v1_backup_required_and_relations_preserved(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            current, legacy = root / 'current.sqlite', root / 'legacy.sqlite'
-            source = root / 'synthetic.csv'
+            current, legacy = artifact_path(root, 'current.sqlite'), artifact_path(root, 'legacy.sqlite')
+            source = artifact_path(root, 'synthetic.csv')
             source.write_text('peptide,docking_score\nAA,-10\nAC,-20\n')
             with DockingRepository(current) as repo:
                 repo.import_file(source, PROTOCOL)
@@ -408,7 +409,7 @@ class MigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'backup'):
                 DockingRepository(legacy)
             self.assertEqual(file_digest(legacy), before)
-            with DockingRepository(legacy, migration_backup=root / 'backups') as repo:
+            with DockingRepository(legacy, migration_backup=(root / 'backups')) as repo:
                 self.assertEqual(repo.integrity()['schema_version'], 2)
                 for table, rows in contents.items():
                     self.assertEqual(repo.rows('SELECT * FROM ' + table), rows)
@@ -416,7 +417,7 @@ class MigrationTests(unittest.TestCase):
                     repo.peptide('A', min_residues=1)
                 with self.assertRaises(sqlite3.IntegrityError), repo.transaction():
                     repo.connection.execute('INSERT INTO evaluation_sources VALUES (999,999)')
-            backup = next((root / 'backups').glob('*/docking_registry.sqlite'))
+            backup = next(((root / 'backups')).glob('*/*.sqlite'))
             with closing(sqlite3.connect(backup)) as connection:
                 self.assertEqual(connection.execute('PRAGMA user_version').fetchone()[0], 1)
                 self.assertEqual(connection.execute('SELECT count(*) FROM peptides').fetchone()[0], 2)

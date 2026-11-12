@@ -1,5 +1,6 @@
 """Post-hoc validation of frozen surrogate predictions against external docking."""
 from __future__ import annotations
+from .artifact_names import write_markdown
 
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import pandas as pd
 from scipy.stats import kendalltau, pearsonr, spearmanr
 
 from .artifacts import file_digest, new_experiment, now, versions, write_json
-from .artifact_names import identified_run, artifact_path
+from .artifact_names import identified_run, artifact_path, begin_artifacts
 from .external_import import import_poses, read_csv
 from .external_discovery import resolve_experiment
 from .external_progress import ValidationProgress
@@ -109,7 +110,8 @@ def _figures(output, peptides):
             axis.set_title(wrapped_model_labels(frame.iloc[:1], width=55)[0] + '\nSTRICT — validação externa')
             figure.tight_layout()
             relative = f"figures/model_{index}_{kind}.png"
-            figure.savefig(output / relative, dpi=140)
+            figure.savefig(artifact_path(output, relative, write=True, verify=False,
+                context={key: frame[key].iloc[0] for key in ('algorithm', 'representation') if key in frame}), dpi=140)
             plt.close(figure)
             paths.append(relative)
     return paths
@@ -132,7 +134,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
             raise ValueError('SQLite exige --experiment e --protocol; --files/--mapping são alternativas exclusivas.')
         from .docking_repository import DockingRepository
         progress.stage(1, 'Lendo previsões registradas e consultando referências no SQLite...')
-        recorded = read_csv(Path(experiment_dir) / 'ga_evaluations.csv')
+        recorded = read_csv(artifact_path(Path(experiment_dir), 'ga_evaluations.csv'))
         status(f'Consultando referências e auditando poses para as sequências de {len(recorded)} avaliações registradas; banco em somente leitura.')
         with DockingRepository(database, readonly=True) as repository:
             poses, warnings = repository.selected_poses(recorded.peptide, protocol_path, expected_poses=expected_poses)
@@ -162,7 +164,7 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     if set(evaluations.model_id) - set(selected.model_id):
         raise ValueError("Avaliações contêm modelos desconhecidos.")
     # The default is the existing sibling catalog; no estimator is fitted or invoked.
-    catalog = catalog or ModelCatalog(experiment.parent / "models")
+    catalog = catalog or ModelCatalog((experiment.parent / "models"))
     status(f"Verificando {len(selected)} modelos persistidos e previsões registradas; nenhum modelo será treinado.")
     bundles = {model_id: catalog.load(model_id) for model_id in progress.iterate(selected.model_id, 'Modelos carregados')}
     objective = metadata["dataset"]["objective"]
@@ -312,26 +314,31 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
                 raise ValueError("Saída deve ficar fora dos artefatos originais.")
     progress.stage(4, 'Gravando tabelas e calculando hashes dos arquivos de origem...')
     output = new_experiment(root, "external_validation")
-    (output / "figures").mkdir()
+    begin_artifacts(output, dataset=metadata['dataset'].get('dataset_id', list(bundles.values())[0].metadata['dataset_id']), stage='validacao_externa',
+                    algorithm=[b.metadata['algorithm'] for b in bundles.values()],
+                    representation=[b.metadata['representation'] for b in bundles.values()],
+                    run_id=output.name, configuration={'model_sources': [b.metadata for b in bundles.values()]},
+                    parent_run_id=metadata['experiment_id'])
+    ((output / "figures")).mkdir()
     poses["experiment_id"] = metadata["experiment_id"]
     poses["analysis_mode"] = analysis_mode
     poses["interpretation_level"] = interpretation(analysis_mode, comparable)
     matches = peptides.groupby("peptide").model_id.apply(lambda s: ";".join(sorted(s.unique())))
     poses["matched_model_ids"] = poses.peptide.map(matches)
-    peptides.to_csv(output / "external_validation_peptides.csv", index=False)
-    poses.to_csv(output / "external_validation_poses.csv", index=False)
-    metrics.to_csv(output / "external_validation_metrics.csv", index=False)
-    top_metrics.to_csv(output / "external_validation_top10_metrics.csv", index=False)
+    peptides.to_csv(artifact_path(output, "external_validation_peptides.csv", write=True, verify=False), index=False)
+    poses.to_csv(artifact_path(output, "external_validation_poses.csv", write=True, verify=False), index=False)
+    metrics.to_csv(artifact_path(output, "external_validation_metrics.csv", write=True, verify=False), index=False)
+    top_metrics.to_csv(artifact_path(output, "external_validation_top10_metrics.csv", write=True, verify=False), index=False)
     if analysis_mode == "exploratory":
-        grouped.to_csv(output / "external_validation_groups.csv", index=False)
-    jobs.to_csv(output / "external_validation_jobs.csv", index=False)
+        grouped.to_csv(artifact_path(output, "external_validation_groups.csv", write=True, verify=False), index=False)
+    jobs.to_csv(artifact_path(output, "external_validation_jobs.csv", write=True, verify=False), index=False)
     source_paths = [artifact_path(experiment, name) for name in ("experiment.json", "selected_surrogates.csv", "ga_evaluations.csv", "ga_history.csv", "applicability_domain.csv")]
     if top_path.is_file():
         source_paths.append(top_path)
     source_paths += [Path(p).resolve() for p in files]
     source_paths += [Path(p).resolve() for p in (mapping_path, protocol_path) if p]
-    source_paths += [artifact_path(catalog.root / model_id, name) for model_id in bundles for name in ("metadata.json", "model.joblib")]
-    write_json(output / "external_validation.json", {"created_at": now(), "versions": versions(),
+    source_paths += [artifact_path((catalog.root / model_id), name) for model_id in bundles for name in ("metadata.json", "model.joblib")]
+    write_json(artifact_path(output, "external_validation.json", write=True, verify=False), {"created_at": now(), "versions": versions(),
         "experiment": str(experiment), "experiment_id": metadata["experiment_id"], "protocol": protocol,
         "experiment_resolution": "explicit" if experiment_dir is not None else "unique_exact_sequence_match",
         "search_root": str(Path(search_root).resolve()) if experiment_dir is None else None,
@@ -368,24 +375,24 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
         # Freeze the exact query, poses, experiment configuration and recorded predictions.
         # No original archive or current database state is needed to audit this snapshot.
         import shutil
-        snapshot = output / 'database_snapshot'
+        snapshot = (output / 'database_snapshot')
         snapshot.mkdir()
-        write_json(snapshot / 'selection.json', pose_provenance['database_snapshot'])
-        poses.to_csv(snapshot / 'selected_poses.csv', index=False)
+        write_json(artifact_path(snapshot, 'selection.json', write=True, verify=False), pose_provenance['database_snapshot'])
+        poses.to_csv(artifact_path(snapshot, 'selected_poses.csv', write=True, verify=False), index=False)
         for name in ('experiment.json', 'selected_surrogates.csv', 'ga_evaluations.csv',
                      'ga_history.csv', 'applicability_domain.csv', 'top10_by_model.csv'):
             path = artifact_path(experiment, name)
             if path.is_file():
-                shutil.copyfile(path, snapshot / name)
-        shutil.copyfile(protocol_path, snapshot / 'validation_protocol.json')
-        write_json(snapshot / 'manifest.json', {'created_at': now(), 'experiment_id': metadata['experiment_id'],
+                shutil.copyfile(path, artifact_path(snapshot, name, write=True, verify=False))
+        shutil.copyfile(protocol_path, artifact_path(snapshot, 'validation_protocol.json', write=True, verify=False))
+        write_json(artifact_path(snapshot, 'manifest.json', write=True, verify=False), {'created_at': now(), 'experiment_id': metadata['experiment_id'],
             'analysis_mode': analysis_mode, 'k': k, 'relevance_threshold': relevance_threshold,
             'expected_poses': expected_poses,
             'files': {p.name: file_digest(p) for p in sorted(snapshot.iterdir())}})
-        manifest_path = output / 'external_validation.json'
+        manifest_path = artifact_path(output, 'external_validation.json', write=True, verify=False)
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        manifest['database_snapshot'] = {'path': 'database_snapshot/manifest.json',
-            'sha256': file_digest(snapshot / 'manifest.json'),
+        manifest['database_snapshot'] = {'path': artifact_path(snapshot, 'manifest.json', verify=False).relative_to(output).as_posix(),
+            'sha256': file_digest(artifact_path(snapshot, 'manifest.json')),
             'evaluation_ids': [e['evaluation_id'] for e in pose_provenance['database_snapshot']['evaluations']]}
         write_json(manifest_path, manifest)
     status(f"Importados: {len(poses)} poses, {poses.peptide.nunique()} peptídeos; "
@@ -395,9 +402,14 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     numeric = [c for c in metrics if c.startswith('exploratory_')]
     calculated = sum(int(frame[numeric].notna().sum().sum()) for frame in (metrics, top_metrics))
     undefined = sum(int(frame[numeric].isna().sum().sum()) for frame in (metrics, top_metrics))
-    manifest_path = output / 'external_validation.json'
+    manifest_path = artifact_path(output, 'external_validation.json', write=True, verify=False)
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    manifest.update(figures=figure_audit if analysis_mode == 'exploratory' else [{'path': f, 'status': 'generated'} for f in figures],
+    figure_records = figure_audit if analysis_mode == 'exploratory' else [{'path': f, 'status': 'generated'} for f in figures]
+    for record in figure_records:
+        if record.get('path'):
+            role = record['path']
+            record.update(role=role, path=artifact_path(output, role, verify=False).relative_to(output).as_posix())
+    manifest.update(figures=figure_records,
                     calculated_exploratory_metrics=calculated, undefined_exploratory_metrics=undefined,
                     undefined_reasons={row['model_id']: json.loads(row['undefined_reasons']) for row in metrics.to_dict('records')},
                     top10_undefined_reasons={row['model_id']: json.loads(row['undefined_reasons']) for row in top_metrics.to_dict('records')})
@@ -405,8 +417,8 @@ def validate_external(experiment_dir: Path | None, files, output_root: Path, *, 
     if analysis_mode == 'exploratory':
         status(f'EXPLORATORY: {int(metrics.n_exploratory.sum())} pares; {calculated} métricas/estatísticas calculadas; '
                f'{undefined} resultados indefinidos (conjuntos A e B); {len(figures)} gráficos gerados.')
-        status(f'Métricas: {output / "external_validation_metrics.csv"}; Top 10: {output / "external_validation_top10_metrics.csv"}')
-        status(f'Ranking dos modelos por RMSE exploratório: {output / "external_validation_top10_models_rmse.csv"}; '
+        status(f'Métricas: {artifact_path(output, "external_validation_metrics.csv", write=True, verify=False)}; Top 10: {artifact_path(output, "external_validation_top10_metrics.csv", write=True, verify=False)}')
+        status(f'Ranking dos modelos por RMSE exploratório: {artifact_path(output, "external_validation_top10_models_rmse.csv", write=True, verify=False)}; '
                'figura figures/top10_exploratory_models_rmse.png quando houver modelos elegíveis.')
     status(f'Tempo total de validação: {progress.elapsed()}.')
     status(f"Validação externa: {report}")
@@ -442,7 +454,7 @@ def _docking_figures(output, poses, objective):
         axis.set(xlabel="Score observado (rank 1)", title=f"Docking importado — fonte {index} (até 20 sequências)")
         figure.tight_layout()
         relative = f"figures/docking_{index}_rank1.png"
-        figure.savefig(output / relative, dpi=140)
+        figure.savefig(artifact_path(output, relative, write=True, verify=False), dpi=140)
         plt.close(figure)
         paths.append(relative)
     return paths
@@ -451,8 +463,8 @@ def _docking_figures(output, poses, objective):
 def _report(output, metadata, metrics, peptides, protocol, warnings, figures, jobs):
     from .external_labels import model_table as table
     top_only = False
-    original = Path(json.loads((output / "external_validation.json").read_text(encoding="utf-8"))["experiment"])
-    top_path = original / "top10_by_model.csv"
+    original = Path(json.loads((artifact_path(output, 'external_validation.json')).read_text(encoding="utf-8"))["experiment"])
+    top_path = artifact_path(original, "top10_by_model.csv")
     if top_path.exists():
         top = read_csv(top_path)
         accepted = peptides.loc[peptides.within_applicability_domain]
@@ -510,6 +522,6 @@ def _report(output, metadata, metrics, peptides, protocol, warnings, figures, jo
         lines += [f"![{path}]({path})", ""]
     if not figures:
         lines.append("Amostras comparáveis insuficientes para figuras (mínimo de dois pares por modelo).")
-    report = output / "external_validation_report.md"
-    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report = artifact_path(output, "external_validation_report.md", write=True, verify=False)
+    write_markdown(report, "\n".join(lines) + "\n")
     return report

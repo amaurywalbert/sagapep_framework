@@ -1,4 +1,5 @@
 """Regression cases found during the static-baseline consolidation audit."""
+from sagapep.artifact_names import artifact_path
 from dataclasses import asdict
 from hashlib import sha256
 from io import StringIO
@@ -26,23 +27,23 @@ class DataIdentityTests(unittest.TestCase):
     def test_literal_na_peptides_survive_cleaning_loading_and_feature_cache(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / "peptides.csv"
+            source = artifact_path(root, "peptides.csv")
             source.write_text("seq,target\nNA,1\nNaN,2\nnan,2\nACD,3\n,4\n", encoding="utf-8")
             config = DataConfig(path=str(source), sequence_column="seq", target_column="target")
-            data = prepare_data(config, root / "cache", (("AAC",),))
+            data = prepare_data(config, (root / "cache"), (("AAC",),))
             self.assertEqual(data.frame.sequence.tolist(), ["NA", "NAN", "ACD"])
-            manifest = json.loads((data.directory / "dataset.json").read_text(encoding="utf-8"))
+            manifest = json.loads((artifact_path(data.directory, "dataset.json")).read_text(encoding="utf-8"))
             self.assertEqual(manifest['cleaning_version'], 2)
             with patch("sagapep.data.transform_sequences", side_effect=AssertionError("unexpected recomputation")):
                 restored = PreparedDataset.load(data.directory)
                 self.assertEqual(restored.frame.sequence.tolist(), ["NA", "NAN", "ACD"])
                 self.assertEqual(restored.features(("AAC",)).shape, (3, 20))
-                self.assertEqual(prepare_data(config, root / "cache", ()).fingerprint, data.fingerprint)
+                self.assertEqual(prepare_data(config, (root / "cache"), ()).fingerprint, data.fingerprint)
             np.testing.assert_array_equal(data.frame.target, [1., 2., 3.])
 
     def test_unaffected_baseline_retains_legacy_fingerprint(self):
         with TemporaryDirectory() as tmp:
-            config = DataConfig(path=str(ROOT / "data/base_uesb.csv"))
+            config = DataConfig(path=str(artifact_path(ROOT, "data/base_uesb.csv")))
             data = prepare_data(config, Path(tmp), ())
             identity = dict(source_sha256=file_digest(Path(config.path)), config=asdict(config),
                             extractor_signature=extractor_signature(), cleaning_version=1)
@@ -53,7 +54,7 @@ class DataIdentityTests(unittest.TestCase):
 
     def test_streamed_digest_is_identical_for_empty_small_and_multiblock_files(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "artifact"
+            path = (Path(tmp) / "artifact")
             for content in (b"", b"scientific artifact", b"ACGT" * 600000):
                 path.write_bytes(content)
                 self.assertEqual(file_digest(path), sha256(content).hexdigest())
@@ -63,7 +64,7 @@ class MappingScopeTests(unittest.TestCase):
     def test_csv_id_mapping_restricts_model_experiment_and_pose_count(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            mapping, poses = root / "mapping.csv", root / "poses.csv"
+            mapping, poses = artifact_path(root, "mapping.csv"), artifact_path(root, "poses.csv")
             mapping.write_text("peptide_id,peptide,model_id,experiment_id,expected_poses\np1,NA,m1,e1,1\n", encoding="utf-8")
             poses.write_text("peptide_id,docking_score\np1,-5\n", encoding="utf-8")
             frame, _ = import_poses([poses], mapping_path=mapping)
@@ -99,7 +100,7 @@ class InterfaceValidationTests(unittest.TestCase):
                 self.assertEqual(_select_descriptor_sets(), expected)
 
     def test_invalid_module_can_be_corrected_and_quoted_input_path_reaches_cli(self):
-        path = str(ROOT / "folder with spaces/input.csv")
+        path = str(artifact_path(ROOT, "folder with spaces/input.csv"))
         with patch("builtins.input", side_effect=["invalid", "2", f'"{path}"', "", "", "", "", "", 'n', 's', '0']), patch(
                 "sagapep.cli.main") as execute, patch("sys.stdout", new_callable=StringIO) as output:
             menu_main()
@@ -108,7 +109,7 @@ class InterfaceValidationTests(unittest.TestCase):
 
     def test_nonobject_configuration_has_actionable_error_instead_of_traceback(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "invalid.json"
+            path = artifact_path(Path(tmp), "invalid.json")
             path.write_text("[]", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "deve conter um objeto"):
                 FrameworkConfig.load(path)

@@ -1,6 +1,7 @@
 """Execução interativa e auditável de experimentos SAGAPEP."""
 
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 import math
 from pathlib import Path
@@ -61,7 +62,7 @@ def run_selected_experiments(
         training=TrainingConfig(models=models, descriptor_sets=descriptor_sets, seed=seed,
                                 n_splits=n_splits, n_repeats=n_repeats),
         ga=ga_config, runs=runs, seed=seed, default_selection=False,
-        output=str(output_dir.parent / 'artifacts')), output_dir=output_dir, status=status)
+        output=str((output_dir.parent / 'artifacts'))), output_dir=output_dir, status=status)
 
 
 def _ask(prompt: str, *, default: str | None = None) -> str:

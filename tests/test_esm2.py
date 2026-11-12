@@ -1,4 +1,5 @@
 """Offline unit contracts; no torch/transformers or weights required."""
+from sagapep.artifact_names import artifact_path
 from contextlib import contextmanager
 from dataclasses import replace
 import json
@@ -124,7 +125,7 @@ def fake_backend():
 
 
 def fixture_csv(root):
-    source = root / 'sample.csv'
+    source = artifact_path(root, 'sample.csv')
     pd.DataFrame({'sequence': ['AA', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AK', 'AL', 'AM', 'AN'],
                   'target': np.arange(12, dtype=float) - 20}).to_csv(source, index=False)
     return DataConfig(path=str(source), sequence_column='sequence', target_column='target', dataset_id='esm2_fixture')
@@ -193,7 +194,7 @@ class ExtractionTests(unittest.TestCase):
             changed.transform(['AA'])
             self.assertEqual(len(backend.encoder.calls), 2)
             self.assertEqual(len(list(Path(tmp).glob('*'))), 2)
-            cache_root = Path(tmp) / esm2.digest({**first.contract, 'device_used': 'cpu'})
+            cache_root = artifact_path(Path(tmp), esm2.digest({**first.contract, 'device_used': 'cpu'}))
             path = next(cache_root.glob('*.npz'))
             with np.load(path, allow_pickle=False) as stored:
                 key = str(stored['key'])
@@ -237,7 +238,7 @@ class PipelineTests(unittest.TestCase):
             root = Path(tmp)
             config = fixture_csv(root)
             common = ['--data', config.path, '--sequence-column', 'sequence', '--target-column', 'target',
-                '--output', str(root / 'run'), '--esm-cache-dir', str(root / 'cache'),
+                '--output', str((root / 'run')), '--esm-cache-dir', str((root / 'cache')),
                 '--esm-batch-size', '2', '--esm-device', 'cpu']
             with patch('builtins.print'):
                 cli_main(['prepare', *common, '--representations', ESM2])
@@ -246,7 +247,7 @@ class PipelineTests(unittest.TestCase):
                     '--paired-representation-seeds'])
                 cli_main(['ga', *common, '--all-trained', '--runs', '1', '--generations', '1',
                     '--population-size', '4', '--tournament-size', '2'])
-            entries = ModelCatalog(root / 'run' / 'models').entries()
+            entries = ModelCatalog(((root / 'run') / 'models')).entries()
             self.assertEqual(entries[0]['descriptors'], [ESM2])
             self.assertTrue(entries[0]['paired_representation_seeds'])
             with patch('builtins.input', side_effect=['1', str(len(DESCRIPTOR_OPTIONS))]), patch('builtins.print'):
@@ -290,8 +291,8 @@ class PipelineTests(unittest.TestCase):
     def test_persist_reload_and_full_ga_smoke_use_same_raw_representation(self):
         with TemporaryDirectory() as tmp, fake_backend() as backend:
             root = Path(tmp)
-            options = {'cache_dir': str(root / 'cache'), 'batch_size': 3}
-            cfg = FrameworkConfig(data=fixture_csv(root), output=str(root / 'run'),
+            options = {'cache_dir': str((root / 'cache')), 'batch_size': 3}
+            cfg = FrameworkConfig(data=fixture_csv(root), output=str((root / 'run')),
                 training=TrainingConfig(models=('BR',), descriptor_sets=((ESM2,),), esm2_options=options,
                                         n_splits=2, n_repeats=1, test_fraction=.25),
                 ga=GAConfig(population_size=4, tournament_size=2, generations=2), runs=1, default_selection=False)
@@ -314,7 +315,7 @@ class PipelineTests(unittest.TestCase):
             bundle.predict(['AA', 'AC'])
             self.assertEqual(len(backend.encoder.calls), calls)
             self.assertEqual(backend.transformers.AutoModel.from_pretrained.call_count, 1)
-            self.assertTrue((result['output_dir'] / 'ga_evaluations.csv').exists())
+            self.assertTrue((artifact_path(result['output_dir'], 'ga_evaluations.csv')).exists())
             metadata['representation_contract']['truncation'] = True
             with self.assertRaisesRegex(ValueError, 'Contrato científico'):
                 esm2.validate_contract(metadata['representation_contract'])
@@ -347,7 +348,7 @@ class RealCPUIntegrationTests(unittest.TestCase):
         import torch
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            options = {'device': 'cpu', 'batch_size': 2, 'cache_dir': str(root / 'cache')}
+            options = {'device': 'cpu', 'batch_size': 2, 'cache_dir': str((root / 'cache'))}
             extractor = esm2.get_extractor(options)
             sequences = ['ACD', 'G', 'ACD', 'A' * 48]
             X = extractor.transform(sequences)
@@ -366,7 +367,7 @@ class RealCPUIntegrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '51 tokens'):
                 extractor.transform(['A' * 49])
             # Complete reduced software smoke, using real embeddings and synthetic labels.
-            cfg = FrameworkConfig(data=fixture_csv(root), output=str(root / 'real_run'),
+            cfg = FrameworkConfig(data=fixture_csv(root), output=str((root / 'real_run')),
                 training=TrainingConfig(models=('BR',), descriptor_sets=((ESM2,),), esm2_options=options,
                                         n_splits=2, n_repeats=1, test_fraction=.25),
                 ga=GAConfig(population_size=4, tournament_size=2, generations=1), runs=1, default_selection=False)
