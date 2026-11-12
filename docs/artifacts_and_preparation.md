@@ -136,6 +136,8 @@ Novas execuções não criam `_artifacts/` nem uma cópia genérica paralela.
   compartilham `artifact_run_id`; IDs próprios e `parent_run_id` registram os
   vínculos. Cache de dataset usa fingerprint, e vetores usam contrato + sequência.
   Checkpoints são reservados antes da primeira escrita e conservam o caminho.
+  Caminhos canônicos retornados são absolutos e resolvidos, inclusive quando a
+  entrada usa alias curto 8.3 do Windows; arquivos históricos não são movidos.
 - Componentes ASCII, nomes reservados do Windows e caracteres inválidos são
   normalizados. Diferenças de caixa/configuração entram no hash. Nomes completos,
   fontes e configuração permanecem no índice. Componentes têm limites individuais;

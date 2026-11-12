@@ -12,7 +12,8 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
   Leitores por função/manifestos mantêm os formatos históricos (com ou sem
   índice schema 1); não há migração automática de resultados existentes.
 - Manifestos schema 2 identificados desde a primeira escrita, com repetição
-  limitada de substituição atômica para locks transitórios no Windows; checkpoints mantêm
+  limitada de substituição atômica para locks transitórios no Windows; raízes
+  canônicas normalizadas para aliases curtos 8.3 e caminhos relativos; checkpoints mantêm
   seus caminhos na retomada. Agregados registram listas exatas; embeddings usam
   cache COMPARTILHADA. Banco operacional tem caminho estável e aceita o histórico.
   Referências do pipeline evitam cópias de CSV; snapshots de proveniência têm

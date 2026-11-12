@@ -62,7 +62,7 @@ class CanonicalArtifactsTests(unittest.TestCase):
             report=artifact_path(root,'report.md',write=True)
             report.write_text('![curve](figures/curve.png)',encoding='utf-8')
             publish_artifacts(root,dataset='UESB',stage='avaliacao')
-            self.assertEqual(figure.parent,root/'figures')
+            self.assertEqual(figure.parent,(root/'figures').resolve())
             self.assertIn(figure.name,report.read_text())
             self.assertNotIn('](figures/curve.png)',report.read_text())
 
@@ -170,6 +170,19 @@ class CanonicalArtifactsTests(unittest.TestCase):
             self.assertFalse(report['ok'])
             self.assertEqual({r['kind'] for r in report['issues']},{'unregistered','hash_mismatch'})
 
+
+    def test_first_write_and_reads_share_normalized_absolute_directory(self):
+        import os
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            relative=Path(os.path.relpath(root,Path.cwd()))
+            begin_artifacts(relative,dataset='UESB',stage='treinamento',run_id='r')
+            path=artifact_path(relative,'model.joblib',write=True)
+            path.write_bytes(b'fixture')
+            publish_artifacts(relative,dataset='UESB',stage='treinamento')
+            self.assertTrue(path.is_absolute())
+            self.assertEqual(path,artifact_path(relative,'model.joblib'))
+            self.assertEqual(path,artifact_path(root.resolve(),'model.joblib'))
 
     def test_atomic_manifest_retries_transient_windows_lock(self):
         from unittest.mock import patch

@@ -6,7 +6,9 @@ Dados/modelos anteriores continuam legíveis; não há migração automática.
 Menu, CLI, catálogo, tuning, AG, docking e relatórios resolvem por função.
 Os protocolos científicos e a seleção de todos os algoritmos permanecem disponíveis.
 
-Validação: 322 testes (320 aprovados, duas omissões esperadas); integração real
+Validação local: 322 testes (320 aprovados, duas omissões esperadas), mais
+15 regressões específicas após o ajuste de aliases 8.3 do Windows; resultado
+da suíte de 323 testes do commit final no PR #15. Integração real
 ESM-2 em CPU aprovada separadamente; 11 tabelas e previsões dos cinco algoritmos
 exatamente iguais à candidata 0.11.0; matriz ESM-2 6×320 e contrato exatamente iguais.
 [Auditoria, smokes e limites](validation.md) e [convenção/exemplos](artifacts_and_preparation.md).

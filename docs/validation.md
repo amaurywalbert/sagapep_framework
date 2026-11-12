@@ -19,7 +19,7 @@ anteriores desta página permanecem históricos. [Contrato e nomes reais](artifa
 
 | Verificação | Resultado e evidência |
 | --- | --- |
-| Suíte completa final | **322 testes em 370,865 s: 320 aprovados, duas omissões esperadas, zero falhas/erros** (`full_candidate.log`). Omissões: symlink Windows sem privilégio e integração ESM real opt-in, executada abaixo. Inclui 14 regressões novas específicas de nomes/índices/retomada/integridade/compatibilidade/atomicidade. |
+| Suíte completa local antes do ajuste 8.3 | **322 testes em 370,865 s: 320 aprovados, duas omissões esperadas, zero falhas/erros** (`full_candidate.log`). Omissões: symlink Windows sem privilégio e integração ESM real opt-in, executada abaixo. Inclui 14 regressões novas específicas de nomes/índices/retomada/integridade/compatibilidade/atomicidade. |
 | Integração real CPU | `RealCPUIntegrationTests`: **um teste aprovado em 17,664 s**, opt-in com pesos em cache (`real_cpu_integration.log`). Tokenização, padding, pooling, treino e persistência reais. |
 | Comparação tradicional | `release_comparison.log` e índice do diretório `release_comparison/`: **11 tabelas e previsões dos cinco algoritmos exatamente iguais** à fonte 0.11.0 no mesmo ambiente. AAC, CV 2×1, RF 4 árvores/MLP 4 unidades e 2 épocas, dois AGs/modelo com população 12 e três gerações, validação externa sintética. IDs/caminhos/tempos ficam fora da igualdade numérica. |
 | Comparação ESM-2 | `esm2_comparison/comparison.json`: seis linhas (incluindo duplicata), **6×320 float32 bit a bit iguais**, contrato exatamente igual, extração real CPU das duas árvores fonte, caches novos independentes, pesos/revisão idênticos. |
@@ -42,6 +42,15 @@ Inclui wrappers e temporários: os números não equivalem a 274 formatos de sa�
 Os chamadores de caminhos indiretos foram revisados; o scanner não cobre MJS,
 PowerShell ou LaTeX das fontes arquivadas, cuja exceção é explícita no contrato.
 Não se declara cobertura integral desses utilitários históricos.
+
+O primeiro CI passou em Linux e ESM-2, mas o runner Windows detectou três
+asserções afetadas pela equivalência entre o caminho curto `RUNNER~1` e o
+caminho longo. A escrita canônica agora resolve a raiz antes de retornar o
+caminho, como a leitura já fazia; o histórico continua no lugar. Foi acrescentada
+uma regressão com raiz relativa: **15 testes específicos aprovados** na rodada
+local adicional (`canonical_windows_fix.log`). A suíte do candidato passa a ter
+323 testes; o resultado remoto do commit final fica registrado no
+[PR #15](https://github.com/amaurywalbert/sagapep_framework/pull/15).
 
 As rodadas intermediárias detectaram suposições de nomes curtos, links/hashes
 calculados antes da resolução, contexto ausente em fixtures históricas e um lock

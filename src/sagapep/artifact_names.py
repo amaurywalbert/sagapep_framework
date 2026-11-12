@@ -561,7 +561,7 @@ def artifact_path(directory, role, *, verify=True, write=False, context=None):
     if stem.startswith('trial_'):
         content, details = 'tentativa', stem + '-' + details
     name = filename(**ctx, content=content, details=details, extension=suffix)
-    target = directory / relative.parent / name
+    target = directory.resolve() / relative.parent / name
     if write:
         entry = {'role': logical, 'path': target.resolve().relative_to(root).as_posix(),
                  'original_name': relative.name, 'original_role': logical, 'sha256': None,
