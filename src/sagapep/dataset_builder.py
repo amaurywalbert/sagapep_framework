@@ -1,4 +1,5 @@
 """Generated sequence artifacts, integrity contracts and read-only dataset catalog."""
+from .artifact_names import write_markdown
 from collections import Counter
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ import scipy
 from .artifacts import digest, file_digest, now, versions
 from .dataset_sampling import sample_sequences
 from .descriptors import AMINO_ACIDS
-from .artifact_names import identified_run, artifact_path
+from .artifact_names import identified_run, artifact_path, begin_artifacts, artifact_directories, artifact_record
 
 SEQUENCE_COLUMN = 'peptide_fasta_sequence'
 TARGET_COLUMN = 'best_docking_score'
@@ -26,7 +27,7 @@ def dataset_id(value):
 
 
 def manifest_path(root, identifier):
-    return Path(root) / 'pending' / dataset_id(identifier) / 'manifest.json'
+    return artifact_path(artifact_path((Path(root) / 'pending'), dataset_id(identifier), write=True, verify=False), 'manifest.json', write=True, verify=False)
 
 
 def save_manifest(path, manifest):
@@ -72,17 +73,19 @@ def read_pending(root, identifier):
             or dict(Counter(map(len, sequences))) != {int(k): v for k, v in manifest['distribution'].items() if v}):
         raise ValueError('Sequências divergem do manifesto ou contêm duplicatas.')
     if manifest['state'] == 'READY':
-        ready_source(Path(root) / 'datasets' / (identifier + '.csv'))
+        ready_source(artifact_path((Path(root) / 'datasets'), identifier + '.csv', write=True, verify=False))
     return manifest_path(root, identifier), manifest, sequences
 
 
-def export_sequences(sequences, output, identifier):
+def export_sequences(sequences, output, identifier, *, method='SEM_MODELO'):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    pd.DataFrame({SEQUENCE_COLUMN: sequences}).to_csv(output / 'sequences.csv', index=False)
-    (output / 'pending.fasta').write_text(''.join(f'>{identifier}_{i}\n{s}\n' for i, s in enumerate(sequences, 1)), encoding='utf-8')
-    (output / 'sequences.txt').write_text(''.join(s + '\n' for s in sequences), encoding='utf-8')
-    return {p.name: file_digest(p) for p in sorted(output.iterdir())}
+    begin_artifacts(output, dataset=identifier, stage='geracao_dataset', algorithm='SEM_MODELO',
+                    representation='sequencias', run_id=identifier, configuration={'sampling_method': method})
+    pd.DataFrame({SEQUENCE_COLUMN: sequences}).to_csv(artifact_path(output, 'sequences.csv', write=True, verify=False), index=False)
+    (artifact_path(output, 'pending.fasta', write=True, verify=False)).write_text(''.join(f'>{identifier}_{i}\n{s}\n' for i, s in enumerate(sequences, 1)), encoding='utf-8')
+    (artifact_path(output, 'sequences.txt', write=True, verify=False)).write_text(''.join(s + '\n' for s in sequences), encoding='utf-8')
+    return {name: file_digest(artifact_path(output, name)) for name in ('sequences.csv','pending.fasta','sequences.txt')}
 
 
 @identified_run('geracao_dataset')
@@ -93,13 +96,13 @@ def generate_dataset(identifier, config, root=Path('data'), *, protocol=None):
         from .docking_repository import protocol_document
         protocol = protocol_document(protocol)[0]
     root = Path(root)
-    destinations = [root / 'pending' / identifier, root / 'datasets' / (identifier + '.csv'),
-                    root / 'manifests' / (identifier + '.json')]
+    destinations = [((root / 'pending') / identifier), artifact_path((root / 'datasets'), identifier + '.csv', write=True, verify=False),
+                    artifact_path((root / 'manifests'), identifier + '.json', write=True, verify=False)]
     if any(p.exists() for p in destinations):
         raise FileExistsError('ID já utilizado; escolha outro dataset_id. Nenhum arquivo sobrescrito.')
     sequences, metadata = sample_sequences(config)
     output = destinations[0]
-    files = export_sequences(sequences, output, identifier)
+    files = export_sequences(sequences, output, identifier, method=config.method)
     composition = Counter(''.join(sequences))
     report = ('# Sequências pendentes de docking\n\n'
         f'Dataset: {identifier}; método: {config.method}; seed: {config.seed}.\n\n'
@@ -109,8 +112,8 @@ def generate_dataset(identifier, config, root=Path('data'), *, protocol=None):
         '\n'.join(f'| {k} | {v} |' for k, v in metadata['distribution'].items()) +
         '\n\n| Aminoácido | Contagem |\n| --- | ---: |\n' +
         '\n'.join(f'| {aa} | {composition[aa]} |' for aa in AMINO_ACIDS) + '\n')
-    (output / 'report.md').write_text(report, encoding='utf-8')
-    files['report.md'] = file_digest(output / 'report.md')
+    write_markdown(artifact_path(output, 'report.md', write=True, verify=False), report)
+    files['report.md'] = file_digest(artifact_path(output, 'report.md'))
     manifest = {**metadata, 'schema_version': 1, 'dataset_id': identifier, 'created_at': now(),
         'method': config.method, 'seed': config.seed, 'alphabet': AMINO_ACIDS,
         'expected_count': config.size, 'obtained_count': len(sequences), 'state': 'PENDING',
@@ -118,24 +121,26 @@ def generate_dataset(identifier, config, root=Path('data'), *, protocol=None):
         'files': files, 'protocol': protocol, 'imports': [], 'references': [],
         'collisions': sum(r['collisions'] for r in metadata['sampling_audit'].values()),
         'regenerations': sum(max(0, r['attempts'] - 1) for r in metadata['sampling_audit'].values())}
-    save_manifest(output / 'manifest.json', manifest)
+    save_manifest(artifact_path(output, 'manifest.json', write=True, verify=False), manifest)
     return output
 
 
 def ready_source(path):
     """Return managed provenance only for published datasets; reject staging inputs."""
     path = Path(path).resolve()
-    if path.name == 'sequences.csv' and (path.parent / 'manifest.json').is_file():
+    record = artifact_record(path)
+    if (path.name == 'sequences.csv' or (record or {}).get('role') == 'sequences.csv') and artifact_path(path.parent, 'manifest.json').is_file():
         raise ValueError('Sequências PENDING/PARTIAL não são dados de treinamento.')
-    manifest = path.parent.parent / 'manifests' / (path.stem + '.json')
-    pending = path.parent.parent / 'pending' / path.stem / 'manifest.json'
+    identifier = record['dataset'][0] if record and len(record['dataset']) == 1 else path.stem
+    manifest = artifact_path(path.parent.parent / 'manifests', identifier + '.json')
+    pending = artifact_path(path.parent.parent / 'pending' / identifier, 'manifest.json')
     if path.parent.name == 'datasets' and pending.is_file() and not manifest.is_file():
         raise ValueError('Dataset gerado ainda não possui publicação READY íntegra.')
     if path.parent.name != 'datasets' or not manifest.is_file():
         return None
     metadata = load_manifest(manifest)
     if (metadata['state'] != 'READY' or metadata['final_sha256'] != file_digest(path)
-            or metadata['dataset_id'] != path.stem):
+            or metadata['dataset_id'] != identifier):
         raise ValueError('Dataset gerado sem publicação READY íntegra.')
     return metadata
 
@@ -145,16 +150,18 @@ def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET
     from .config import DataConfig
     from .data import prepare_data
     before = file_digest(path)
+    managed = ready_source(path)
+    identifier = managed['dataset_id'] if managed else Path(path).stem
     with TemporaryDirectory() as directory:
-        prepared = prepare_data(DataConfig(path=str(path), dataset_id=Path(path).stem,
+        prepared = prepare_data(DataConfig(path=str(path), dataset_id=identifier,
             sequence_column=sequence_column, target_column=target_column,
             invalid_policy='error', conflict_policy='error', allow_singletons=True), Path(directory), ())
-        audit = pd.read_csv(prepared.directory / 'data_audit.csv').iloc[0].to_dict()
+        audit = pd.read_csv(artifact_path(prepared.directory, 'data_audit.csv')).iloc[0].to_dict()
         if audit['rows_input'] != audit['rows_clean']:
             raise ValueError('Dataset externo contém duplicatas ou linhas excluídas; consulte prepare explicitamente.')
     if file_digest(path) != before:
         raise ValueError('Fonte mudou durante a auditoria.')
-    return {'dataset_id': Path(path).stem, 'path': str(Path(path)), 'sha256': before,
+    return {'dataset_id': identifier, 'path': str(Path(path)), 'sha256': before,
             'rows': int(audit['rows_clean']), 'min_length': int(audit['min_length']),
             'max_length': int(audit['max_length']),
             'monomers': int(prepared.frame.sequence.str.len().eq(1).sum()),
@@ -164,12 +171,13 @@ def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET
 def discover_datasets(root=Path('data')):
     root = Path(root)
     records = []
-    for path in sorted([*root.glob('*.csv'), *(root / 'datasets').glob('*.csv')]):
+    for path in sorted([*root.glob('*.csv'), *((root / 'datasets')).glob('*.csv')]):
         try:
             records.append(audit_dataset(path))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    for path in sorted((root / 'pending').glob('*/manifest.json')):
+    for directory in artifact_directories(root / 'pending', 'manifest.json', recursive=False):
+        path = artifact_path(directory, 'manifest.json')
         try:
             _, manifest, _ = read_pending(root, path.parent.name)
             if manifest['state'] != 'READY':

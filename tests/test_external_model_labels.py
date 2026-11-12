@@ -1,4 +1,5 @@
 """Presentation and model ranking do not recalculate scientific quantities."""
+from sagapep.artifact_names import artifact_path
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -76,9 +77,9 @@ class ModelRankingTests(unittest.TestCase):
             original(figure)
         with TemporaryDirectory() as tmp, patch('sagapep.reporting.plt.close', side_effect=close):
             root = Path(tmp)
-            (root / 'figures').mkdir()
+            ((root / 'figures')).mkdir()
             result = top10_models_figure(root, frame, ranked)
-            self.assertEqual((root / result).read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
+            self.assertEqual((artifact_path(root, result)).read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
         actual = captured[-1]
         self.assertEqual(actual['values'], ranked.exploratory_rmse.tolist())
         expected_labels = frame.set_index('model_id').loc[ranked.model_id, 'model_label'].tolist()
@@ -152,7 +153,7 @@ class ModelDescriptionTests(unittest.TestCase):
             original(figure)
         with TemporaryDirectory() as tmp, patch('sagapep.reporting.plt.close', side_effect=close):
             root = Path(tmp)
-            (root / 'figures').mkdir()
+            ((root / 'figures')).mkdir()
             paths = _figures(root, frame)
         self.assertEqual(len(paths), 4)
         self.assertTrue(all('SVR — AAC+CKSNAP_k5' in title and 'STRICT' in title for title in titles))

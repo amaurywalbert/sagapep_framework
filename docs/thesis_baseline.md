@@ -8,8 +8,8 @@ sob orientação do professor Dr. Murillo Guimarães Carneiro.
 | Campo | Referência |
 | --- | --- |
 | Designação | Baseline computacional com ESM-2 para o desenvolvimento do framework da tese de doutorado |
-| Versão candidata | 0.11.0; ainda não consolidada |
-| Branch | `codex/vinicius-random-search`, derivada da candidata ESM-2 0.10.1 / PR #13 |
+| Versão candidata | 1.0.0; ainda não consolidada |
+| Branch | `codex/canonical-artifact-names`, derivada da candidata 0.11.0 / PR #14 |
 | Última release estável | [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2), commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22` |
 | Identidade da candidata | Commit e checks registrados no PR; não há tag definitiva |
 | Condição para integração | Testes do responsável e confirmação explícita de funcionamento do ESM-2, além do CI |
@@ -20,6 +20,9 @@ PR #13 em draft, ainda sem merge. A 0.11.0 é um incremento MINOR por acrescenta
 o perfil compatível e opt-in de busca de hiperparâmetros e avaliação; o protocolo
 histórico continua padrão. Nenhuma candidata intermediária é release estável.
 O changelog conserva seus registros de trabalho.
+A candidata 1.0.0 substitui os nomes físicos das saídas novas por arquivos
+canônicos, preservando os leitores históricos e os protocolos científicos.
+O incremento MAJOR sinaliza a mudança para consumidores externos de nomes curtos.
 
 A reprodução do SAGAPEP estabelece a referência científica inicial. Embeddings
 ESM-2 congelados ampliam as representações. A candidata passa a ser o ponto

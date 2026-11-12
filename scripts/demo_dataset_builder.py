@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from sagapep.artifact_names import artifact_path, begin_artifacts, publish_artifacts
 from sagapep.dataset_builder import generate_dataset, read_pending
 from sagapep.dataset_finalize import dataset_status, finalize_dataset, import_results
 from sagapep.dataset_sampling import SamplingConfig
@@ -16,6 +17,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path, help='New, nonexistent directory.')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    begin_artifacts(args.output, dataset=['lhs_article','random_article','demo_synthetic'], stage='demo',run_id=args.output.name)
     root = args.output / 'data'
     summary = {'scope': 'Synthetic software demonstration; no docking performed.', 'datasets': {}}
     for method in ('lhs', 'random'):
@@ -31,10 +33,10 @@ def main():
     protocol = {'method': 'synthetic_fixture', 'scoring_function': 'synthetic_fixture',
         'target_name': 'synthetic fixture only', 'campaign_id': 'demo-synthetic',
         'verification_status': 'UNVERIFIED', 'reference_definition': 'rank1'}
-    (args.output / 'synthetic_protocol.json').write_text(json.dumps(protocol, indent=2), encoding='utf-8')
-    database = args.output / 'synthetic.sqlite'
+    (artifact_path(args.output, 'synthetic_protocol.json', write=True, context={'dataset':'demo_synthetic'})).write_text(json.dumps(protocol, indent=2), encoding='utf-8')
+    database = artifact_path(args.output, 'synthetic.sqlite', write=True, context={'dataset':'demo_synthetic'})
     for index, block in enumerate((sequences[:2], sequences[2:]), 1):
-        source = args.output / f'synthetic_scores_{index}.csv'
+        source = artifact_path(args.output, f'synthetic_scores_{index}.csv', write=True, context={'dataset':'demo_synthetic'})
         pd.DataFrame({'peptide': block, 'docking_score': [-10. - i for i in range(len(block))],
                       'job_id': f'synthetic_job_{index}'}).to_csv(source, index=False)
         import_results(identifier, [source], database, root, protocol=protocol)
@@ -43,7 +45,8 @@ def main():
     final = finalize_dataset(identifier, database, root)
     summary['synthetic_final_csv'] = str(final.resolve())
     summary['synthetic_final_rows'] = pd.read_csv(final).to_dict('records')
-    (args.output / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    (artifact_path(args.output, 'summary.json', write=True, context={'dataset':'demo_synthetic'})).write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    publish_artifacts(args.output, dataset=['lhs_article','random_article','demo_synthetic'], stage='demo')
     print(json.dumps(summary, indent=2))
 
 

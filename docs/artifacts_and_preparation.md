@@ -1,9 +1,11 @@
-# Preparação ESM-2 e nomes de artefatos — candidata 0.10.1
+# Preparação e artefatos canônicos — candidata 1.0.0
 
-Entrega candidata para validação do responsável, na branch
-`codex/esm2-menu-artifact-names`. O PR e as notas de release permanecem em
-rascunho; não houve merge, auto-merge, tag ou publicação definitiva.
-As alterações locais das candidatas 0.9.0/0.9.1 e seus materiais foram preservadas.
+Entrega candidata na branch `codex/canonical-artifact-names`, derivada da
+candidata 0.11.0 (`716e1e2b2261fbc2c74d9e6b88a53a660fa8ca08`). Sem merge,
+auto-merge, tag ou release definitiva. Os PRs anteriores continuam preservados.
+A mudança é de identificação/persistência; os protocolos e a escolha de todos
+os algoritmos continuam disponíveis. MAJOR porque consumidores externos de
+nomes físicos curtos precisam consultar o manifesto nas novas execuções.
 
 ## Menu principal → 2 → ESM-2
 
@@ -45,13 +47,12 @@ erro explicativo, sem corte silencioso. Campos de label vazios não viram scores
 
 Os resultados ficam em `OUTPUT/preparations/preparation_<UTC>_<id>/`:
 
-| Papel contratual | Conteúdo |
+| Papel lógico (não é o nome físico novo) | Conteúdo |
 | --- | --- |
 | `embeddings.npz` | Arrays `embeddings` float32 N×320, `positions`, `sequences`, `identifiers`; sem pickle e sem scaler. |
 | `sequence_rows.csv` | `matrix_position` (zero inicial), `source_row` (linha CSV, cabeçalho=1), `sequence_id`, `original_sequence`, `sequence`, `target`. |
 | `preparation.json` | Origem/hash, colunas, shape, cache, contrato ESM, versões, runtime e vínculo ao dataset supervisionado, quando disponível. |
-| `artifact_manifest.json` | Localizador estável do índice de nomes identificados, funções, origens e hashes. |
-| `_artifacts/` | Exportações com os nomes padronizados descritos abaixo. |
+| `*__manifesto__*.json` | Índice canônico identificado; `manifest_path()` encontra seu caminho. |
 
 IDs são autodetectados em `sequence_id`, `peptide_id`, `id` ou `identifier`.
 `prepare --id-column COLUNA` ou o campo avançado de identificador no menu 2 escolhe
@@ -110,152 +111,173 @@ python -m sagapep prepare --data data/pending/base_lhs/sequences.csv --dataset-i
 O segundo caminho existe apenas quando esse ID foi gerado; informe o CSV real
 da lista do menu. Omita `--esm-local-files-only` no primeiro download de pesos.
 
-## Política central de nomes
-
-`artifact_names.py` é a única regra de formatação e publicação. Novas execuções
-mantêm os caminhos contratuais e publicam nomes identificados em `_artifacts/`:
+## Convenção central
 
 ```text
-{base}__{algoritmo}__{representacao}__{etapa}__{detalhes}__{run_curto}-{hash_identidade}.{extensao}
+{base}__{algoritmo}__{representacao}__{etapa}__{conteudo}__{detalhes}__{execucao}.{extensao}
 ```
 
-O hash curto considera contexto e configuração, inclusive diferenças de caixa
-que colidiriam no Windows. Componentes são ASCII, têm tamanho limitado, evitam
-nomes reservados e caracteres inválidos. UTC usa o formato sem dois-pontos.
-Os metadados preservam os valores completos, sem depender de decodificar o nome.
-`SVM` é apresentado como `SVR` apenas no nome humano; os metadados não são alterados.
+`src/sagapep/artifact_names.py` continua sendo a única implementação de nomes.
+Cada saída nova tem **um arquivo físico canônico**. Os nomes curtos das APIs
+são funções lógicas, como `model.joblib` e `surrogate_cv_summary.csv`, não aliases
+físicos. O manifesto mapeia cada função ao caminho e SHA-256 efetivamente usados.
+Novas execuções não criam `_artifacts/` nem uma cópia genérica paralela.
 
-ESM-2 aparece como `ESM2-8M`. Etapas sem modelo usam `sem_modelo`; geração de
-datasets pode mostrar o método Random/LHS efetivamente usado. Agregados usam
-`multibase`, `multimodelo` ou `multidescritor` e listas exatas no manifesto.
-Arquivos individuais de modelo e seus testes recebem algoritmo/representação
-específicos. Tabelas de CV e AG agregam folds/execuções em colunas, em vez de
-inventar um único número de fold/run no nome. Seed aparece quando aplicável.
+- Sem modelo: `SEM_MODELO`; sem representação aplicável: `SEM_REPRESENTACAO`.
+  Geração LHS/Random registra o método na configuração, sem inventar um regressor.
+- Híbridos incluem os descritores e parâmetros: `AAC-AAL`,
+  `CKSNAP-k5-CKSAAGP-k1`; ESM-2 é `ESM2-8M`. `SVM` aparece como `SVR` no
+  nome; configuração e identidade científicas conservam seus valores originais.
+- Agregados usam `MULTIBASE`, `MULTIALGORITMO`, `MULTIREPRESENTACAO`; o índice
+  registra as listas exatas. Saídas individuais de modelo/teste/figura recebem
+  algoritmo e representação específicos. Arquivos que reúnem folds, repetições
+  ou AGs mantêm essas distinções em suas colunas; não recebem um fold fictício.
+- Execução contém ID e hash do contexto/configuração. Etapas do mesmo pipeline
+  compartilham `artifact_run_id`; IDs próprios e `parent_run_id` registram os
+  vínculos. Cache de dataset usa fingerprint, e vetores usam contrato + sequência.
+  Checkpoints são reservados antes da primeira escrita e conservam o caminho.
+  Caminhos canônicos retornados são absolutos e resolvidos, inclusive quando a
+  entrada usa alias curto 8.3 do Windows; arquivos históricos não são movidos.
+- Componentes ASCII, nomes reservados do Windows e caracteres inválidos são
+  normalizados. Diferenças de caixa/configuração entram no hash. Nomes completos,
+  fontes e configuração permanecem no índice. Componentes têm limites individuais;
+  não se promete que uma raiz arbitrariamente longa caiba em Windows sem long paths.
+  Recomenda-se uma raiz curta. Não há timestamp com dois-pontos.
 
-Exemplos estruturais, com hashes/IDs produzidos na execução:
+## Produção, leitura e integridade
 
-```text
-base_uesb__sem_modelo__ESM2-8M__preparacao__embeddings-<hash>__<run>-<hash>.npz
-base_lhs__BR__ESM2-8M__treinamento__seed42-model-<hash>__<run>-<hash>.joblib
-base_random__SVR__AAC__avaliacao__seed42-<detalhes>__<run>-<hash>.csv
-base_lhs__AG-BR__ESM2-8M__otimizacao__seed42-<detalhes>__<run>-<hash>.csv
-compartilhado__sem_modelo__ESM2-8M__cache__<chave_curta>__<contrato>-<hash>.npz
+```python
+from sagapep.artifact_names import begin_artifacts, artifact_path, publish_artifacts
+
+begin_artifacts(output, dataset='UESB', algorithm='BR', representation='AAC',
+                stage='avaliacao', run_id=run_id, configuration={'seed': 42})
+metrics.to_csv(artifact_path(output, 'metrics.csv', write=True), index=False)
+publish_artifacts(output, dataset='UESB', stage='avaliacao')
+metrics = pd.read_csv(artifact_path(output, 'metrics.csv'))  # verifica o hash
 ```
 
-Os exemplos com `<...>` são abreviações explicativas, não nomes literais de
-arquivos. Nomes reais do smoke e seus caminhos constam em [validation.md](validation.md).
+`begin_artifacts` abre o contexto antes da escrita. `artifact_path(..., write=True)`
+reserva o nome e registra a função. O índice schema 2 também tem nome canônico,
+localizado por `manifest_path`; não existe localizador genérico novo. Leitores
+por função aceitam caminhos de subetapas e índices históricos schema 1. Descoberta
+usa `artifact_directories`/`experiment_directories`, sem supor nomes genéricos.
 
-| Produtor/etapa | Publicação e preservação |
+O índice contém versões, listas completas, origem, configuração/hash, estado,
+funções, nomes originais, caminhos relativos, hashes, tamanho e relacionamentos.
+O contexto inicial e `write_context` preservam as fases de um pipeline composto.
+Índices filhos recebem snapshots de proveniência em `_provenance/`, com hash,
+localizador e base de resolução: são registros de auditoria, não aliases de
+matrizes/modelos. Um cache atualizado depois não altera um snapshot concluído.
+Referências explícitas permitem ao pipeline usar o mesmo CSV da etapa filha,
+sem copiá-lo. Referências só podem permanecer dentro do mesmo estudo.
+
+Links Markdown são resolvidos antes do cálculo de hashes pelos relatórios.
+Rótulos de funções lógicas em texto continuam sendo identificadores válidos.
+Caminhos e hashes de figuras/snapshots da validação externa apontam aos arquivos
+reais. Mudança de conteúdo gera erro de integridade no leitor; os comandos de
+escrita usam acesso explícito para atualizar checkpoints. Não foi adicionado
+bloqueio transacional entre processos: use um produtor por pasta de execução.
+
+## Consumidores e pontos de escrita revisados
+
+| Etapa | Produtores e consumidores alterados |
 | --- | --- |
-| Preparação supervisionada/descritores | `data.py`: dados auditados, sidecars e caches novos; leitura de cache não regrava o índice. |
-| Embeddings e cache compartilhado | `embedding_preparation.py`: NPZ/tabela, contrato e views compartilhadas. Não cria um cache por base. |
-| Treino, CV, hold-out, modelos/checkpoints | `training.py`, `registry.py`: pipeline, métricas, previsões, histórico e relatórios; contexto específico por modelo. |
-| Pipeline/AG | `workflow.py`, `optimization.py`: run correlacionado entre pipeline, treinamento e modelos; origens, seeds, domínio, candidatos e figuras. |
-| Análise e validação externa | `external_validation.py`/`external_analysis.py`: índice de todas as tabelas, relatórios, figuras e snapshots, com protocolo e fontes. |
-| Docking e Dataset Builder | Geração, importações preservadas, finalização, exportações, planos, TXT por modelo, backups e consultas; associações e hashes permanecem intactos. |
-| Ferramentas analíticas históricas | Fontes preservadas em `scripts/analysis/`; não regeneradas nesta entrega. Novos produtos externos ao fluxo podem ser publicados explicitamente pelo comando `artifacts`. |
+| Dados/auditoria | `data.py`, `dataset_builder.py`, `dataset_finalize.py`, `experiment.py`; descoberta READY/PENDING, metadados e sidecars resolvidos por função. |
+| Representações | `data.py`, `embedding_preparation.py`, costura de cache de `esm2.py`; NPZ, associação de linhas, contratos e cache tradicional. |
+| Tuning/treino/teste | `training.py`, `tuned_training.py`, `registry.py`, `reporting.py`; tentativas/checkpoints desde a primeira escrita, tabelas, bundles e recarga. |
+| Pipeline/AG | `workflow.py`, `optimization.py`, `figures.py`, `reporting.py`, `legacy.py`; configurações, históricos, rankings, domínio, relatórios e referências entre etapas. |
+| Docking | `docking_inputs.py`, `docking_repository.py`, `docking_services.py`, `docking_cli.py`; TXT/FASTA, importações preservadas, planos, snapshots, backup/exportação e banco. |
+| Validação externa | `external_validation.py`, `external_analysis.py`; métricas STRICT/EXPLORATORY, figuras individuais/agregadas, snapshots e relatórios. |
+| Interfaces | `cli.py`, `interactive.py`, `interactive_context.py`, `interactive_workflows.py`, `interactive_protocols.py`; descoberta, prévias, preferências, diagnóstico e caminhos apresentados. |
+| Utilitários ativos | `scripts/smoke_*.py`, `compare_static_baseline.py`, `demo_dataset_builder.py`, `audit_docking_registry.py`; evidências/fixtures novas também usam o contexto central. |
 
-Os pesos do Hugging Face mantêm o layout nativo exigido pela biblioteca; sua
-identidade é checkpoint + revisão efetiva no contrato. O SQLite operacional
-mantém o caminho estável; cópias consistentes de backup/exportação recebem índice.
-FASTA, TXT, `.out` e arquivos compactados preservam extensões, cabeçalhos e bytes
-exigidos pelos consumidores externos. Não há nova submissão de docking.
-
-## Manifestos, links e compatibilidade
-
-O localizador é `artifact_manifest.json` na pasta da execução. Seu conteúdo inclui:
-
-- `run_id`, data/versões, etapa e correlação `parent_run_id`/origens;
-- listas exatas de bases, algoritmos e representações;
-- configuração/hash, fonte/fingerprint, divisão desenvolvimento/teste, seeds,
-  protocolo, IDs/origens dos modelos e contrato ESM-2 quando aplicável;
-- `artifacts`: papel lógico, caminho identificado, caminho compatível, hashes
-  do original/exportação, tamanho e contexto específico do arquivo;
-- `children`: snapshots imutáveis dos índices de etapas filhas, seus hashes,
-  localizadores e bases de resolução; atualizações posteriores de cache não
-  invalidam o snapshot da execução concluída.
-
-As configurações experimentais e matrizes/previsões de CV continuam nos arquivos
-existentes referenciados pelo índice, permitindo reconstruir os folds. Manifestos
-de domínio, docking, fontes e datasets continuam exercendo seus contratos próprios.
-Uma cópia identificada do manifesto também fica em `_artifacts/`.
-
-Os caminhos relativos são interpretados a partir da pasta que contém o localizador.
-Arquivos Markdown identificados ajustam links relativos para a nova posição;
-seus originais permanecem byte a byte inalterados. Por isso o índice distingue
-`sha256` da exportação e `source_sha256`. Matrizes/modelos usam hardlinks quando
-disponíveis; documentos mutáveis usam cópias para preservar snapshots. O cache
-é compartilhado por sequência/contrato, independentemente do nome da base.
-
-`artifact_path` procura primeiro o caminho contratual e, se ausente, resolve o
-papel no manifesto com verificação do hash. Dataset, catálogo, descoberta de
-experimentos, validação externa e menus usam esse resolvedor. Resultados antigos
-sem o índice continuam legíveis pelos caminhos originais. Não remova nomes curtos
-manualmente: scripts históricos e links preservados continuam podendo usá-los.
-Nenhum resultado existente foi renomeado, movido ou sobrescrito automaticamente.
-
-Para auditar/publicar nomes de uma análise externa, a simulação é padrão:
+O inventário estático é reproduzível:
 
 ```powershell
-# Somente inspeciona e exibe o plano; não grava arquivos
-python -m sagapep artifacts --directory results/minha_analise --dataset UESB,LHS --algorithm BR,RF --representation AAC,esm2_vinicius --stage analise --run-id revisao_01
-# Publicação adicional explicitamente solicitada; originais permanecem
-python -m sagapep artifacts --directory results/minha_analise --dataset UESB,LHS --algorithm BR,RF --representation AAC,esm2_vinicius --stage analise --run-id revisao_01 --apply
+python scripts/audit_artifact_writers.py > results/inventario_escritas.json
+python -m sagapep artifacts --directory results/EXECUCAO --dataset BASE --audit
 ```
 
-`--configuration arquivo.json` acrescenta parâmetros exatos, composição e fontes.
-Não há migração destrutiva. Uma pasta inexistente deve ser criada pela operação
-produtora; a simulação não a cria.
+O primeiro lista chamadas candidatas, inclusive wrappers, cópias e fontes
+históricas; não prova cobertura por si só. A revisão dos chamadores é combinada
+com a auditoria dinâmica: arquivos não registrados, ausentes, hashes divergentes
+e nomes fora da convenção são problemas. A auditoria é somente leitura e retorna
+status 1 se detectar problemas. `historical_files`, `declared_inputs`,
+`temporary_files` e `operational_files` explicitam as categorias de exceção;
+um arquivo desconhecido não é presumido como entrada automaticamente.
 
-## `.gitignore` baseado no inventário
+## Caches, operações estáveis e exceções
 
-A pasta real é `analises/`, sem acento e no plural. `analise/` e `análise/` não
-existiam no inventário; seus nomes alternativos também foram cobertos por escopo
-de diretório. Foram acrescentadas somente estas regras:
+| Caso | Política |
+| --- | --- |
+| Embeddings por sequência | Base `COMPARTILHADA`, sem duplicar por dataset. Mesmo contrato/sequência reutiliza o mesmo vetor; NPZ bruto e matriz por preparação têm funções distintas. |
+| Pesos/tokenizer Hugging Face | Layout nativo em `storage/esm2_weights`, identidade checkpoint/revisão no contrato. Arquivos internos exigidos pela biblioteca não são renomeados. |
+| Banco incremental | Nome estável com `COMPARTILHADA`, etapa docking e conteúdo banco, construído pela função central. Se `storage/docking_registry.sqlite` existe, permanece o default histórico. Caminho explícito do usuário prevalece. Sem timestamp novo a cada acesso. |
+| Preferência de protocolo | Ponteiro operacional estável, escopo por caminho do banco; identidade/fingerprint continuam verificados. Sidecar histórico existente é lido no lugar. |
+| SQLite journals/temporários | `-wal`, `-shm`, `-journal`, arquivos atômicos `.tmp`/locks e JSON transitório do menu são operacionais. O JSON transitório é removido ao encerrar a chamada. |
+| Entradas/fontes | CSVs, modelos válidos e resultados externos existentes não são renomeados. Importações preservadas/snapshots novos recebem identificação, mantendo bytes originais e hashes. |
+| Evidência de comparação histórica | O worker que carrega a fonte anterior usa seu layout original deliberadamente; o worker candidato usa nomes canônicos. Logs de validação redirecionados pelo operador são arquivos escolhidos explicitamente, não logs de execução criados pelo framework. |
+| Fontes históricas de análise | As 28 fontes em `scripts/analysis/` e seus hashes em `sources.json` permanecem intactos; scripts MJS/PowerShell/LaTeX mantêm convenções de ferramentas/campanhas arquivadas. Não foram regenerados nem convertidos nesta entrega. Esta é uma exceção de escopo explícita, não cobertura total dos utilitários históricos. |
 
-```gitignore
-/analises/
-/análise/
-/analise/
-.env.*
-!.env.example
-!.env.template
-```
+A alteração de I/O em `esm2.py` muda o SHA físico do módulo. A assinatura
+científica normaliza **somente** a importação e as duas chamadas auditadas de
+resolução de caminho/assinatura para sua grafia anterior; todo o restante dos
+bytes continua participando do hash. Assim, contratos e caches anteriores
+permanecem válidos sem permitir mudanças silenciosas no encoder/pooling.
+O teste de alteração da dimensão confirma a invalidação. O SHA físico dos
+artefatos/fontes continua registrado separadamente.
 
-Ambientes, caches Python/testes, `results/`, `storage/` (incluindo pesos e cache
-ESM-2), datasets operacionais e logs já estavam cobertos. Não foram adicionadas
-regras globais para CSV, JSON, pickle ou checkpoints. Fontes e exemplos continuam
-visíveis ao Git.
+## Compatibilidade histórica e exportação explícita
 
-O inventário encontrou **81 arquivos rastreados em `analises/`**, nove matrizes
-de referência em `data/processed/` e o CSV UESB, e nenhum modelo/checkpoint em
-`results/`/`storage/` no índice. Esses materiais científicos históricos foram
-preservados. **Nenhum arquivo foi retirado do rastreamento.** Ignorar a pasta
-não altera arquivos já rastreados.
+Resultados sem manifesto, e resultados schema 1 com exportações identificadas,
+continuam sendo lidos. Abrir resultados antigos não os migra, renomeia, move ou
+exclui. Em pastas antigas, `begin_artifacts` registra os arquivos preexistentes
+como históricos; somente novas funções recebem nomes novos. Não reutilize a
+pasta de um experimento concluído para iniciar outro experimento.
 
-As **28 fontes próprias** de análise foram preservadas em `scripts/analysis/`,
-com ajustes de localização e sem incluir dependências de `node_modules`.
-[sources.json](../scripts/analysis/sources.json) mapeia origens e hashes. As cópias
-originais continuam no disco e as duas fontes históricas já rastreadas permanecem
-como registros da entrega anterior. Não se confundiu código com produtos gerados.
-
-## Verificações e limites
+A antiga operação `artifacts` sem `--audit` continua oferecendo **exportação
+adicional de legados**, não uma migração para schema 2:
 
 ```powershell
-python -m unittest discover -s tests -v
-python scripts/smoke_menu_preparation.py
-git diff --check
+# Simulação; não altera arquivos nem cria uma pasta inexistente
+python -m sagapep artifacts --directory results/LEGADO --dataset UESB --stage analise
+# Somente se desejar uma vista adicional de compatibilidade
+python -m sagapep artifacts --directory results/LEGADO --dataset UESB --stage analise --apply
 ```
 
-O smoke usa pesos reais CPU e scores sintéticos explicitamente identificados,
-13 linhas/12 sequências distintas, CV 2×1, hold-out 25%, RF 3 árvores, KNN 2
-vizinhos, MLP 4 unidades/2 épocas e AG de uma geração, população 4. É teste de
-software. O segundo preparo sem labels reaproveita duas sequências em cache.
-`--download-weights` permite o primeiro download se o cache local não existir.
+Nesse modo explícito, os originais ficam no lugar e o schema 1 pode manter
+`_artifacts/` e seu localizador antigo. Essa exceção tem finalidade de compatibilidade;
+nenhum fluxo novo do framework depende dela. Não existe migração destrutiva
+nesta entrega. Para scripts externos novos, use `artifact_path` ou o índice;
+concatenação direta com `model.joblib` só serve para os formatos históricos.
 
-A implementação não modifica encoder/pooling, dados originais, descritores,
-defaults dos regressores, operadores/fitness/AD, protocolo experimental ou
-comparabilidade externa. Não implementa tuning nem reproduz integralmente o
-artigo. Recompilação das apresentações/LaTeX históricos depende de seus runtimes
-registrados e não foi executada. Evidências efetivas e limitações de ambiente
-ficam em [validation.md](validation.md).
+## Exemplos reais por etapa
+
+Nomes observados nos smokes locais; mapeamento completo em
+`results/canonical_names_validation/real_canonical_names.json`. Os IDs abaixo
+não são placeholders; configurações reduzidas e alvos sintéticos.
+
+| Etapa | Nome físico observado |
+| --- | --- |
+| Preparação ESM-2 | `synthetic_targets__SEM_MODELO__ESM2-8M__preparacao__embeddings__c5a72c694f__preparati-4f24e226-bb130d1b.npz` |
+| Cache compartilhado | `COMPARTILHADA__SEM_MODELO__ESM2-8M__cache__embeddings_brutos__vetor-071d7b2eb159__7eb84aca8-980660ae-52af9497.npz` |
+| Cache tradicional | `synthetic-ebdca6c9__SEM_MODELO__AAC__cache_descritores__atributos__9e8224e6c3__dataset_2-995ccd38-33a08794.csv` |
+| Tuning / tentativa | `synthetic-ebdca6c9__BR__AAC__tuning__tentativa__trial_000001-se-83b3f346__training_-46f4c2e3-a6534c36.json` |
+| Treinamento / pipeline | `synthetic-ebdca6c9__BR__AAC__treinamento__pipeline__seed42-18fb9fa0b9__training_-46f4c2e3-8c6e2dae.joblib` |
+| Avaliação / CV | `synthetic-ebdca6c9__MULTIALGORITMO__MULTIREPRESENTACAO__avaliacao__cv_folds__seed42-ad64c22cba__training_-46f4c2e3-300ded2e.csv` |
+| Teste reservado | `synthetic-ebdca6c9__BR__AAC__avaliacao__predicoes_teste__seed42-304b7aeff9__training_-46f4c2e3-16a07ee2.csv` |
+| AG / histórico | `synthetic-ebdca6c9__AG-BR__AAC__otimizacao__ga_history__seed42-19fe00fbcd__experimen-77fddee4-e19ab65a.csv` |
+| Validação externa | `base_uesb__MULTIALGORITMO__AAC__validacao_externa__metrics__5f6475f824__external_-3f60abac-66a744dc.csv` |
+| Dataset / sequências | `demo_synthetic__SEM_MODELO__sequencias__geracao_dataset__pending__12adac54ac__demo_synthetic-e9e5773d.fasta` |
+| Docking / TXT por modelo | `base_uesb__BR__AAC__docking_plano__pendentes_modelo__model_2026-909a2047e0__docking_p-2d75caf0-6ef09650.txt` |
+| Docking / backup | `COMPARTILHADA__SEM_MODELO__SEM_REPRESENTACAO__docking_backup__docking_registry__5bdc9433f3__docking_b-9f280510-db66774b.sqlite` |
+| Evidência agregada | `synthetic-ebdca6c9__MULTIALGORITMO__MULTIREPRESENTACAO__smoke__smoke_evidence__6bccc84833__synthetic-057a26a3-977b7371.json` |
+
+## Validação e limites
+
+Os ensaios usam alvos sintéticos e configurações reduzidas; não executam docking
+nem reproduzem a campanha científica integral. Valores, previsões e seleção de
+modelos são comparados com a candidata 0.11.0 no mesmo ambiente. O módulo do AG,
+fitness/domínio, descritores, amostragem, busca e defaults científicos permanecem
+preservados. Todos os algoritmos e modalidades atuais de escolha continuam disponíveis.
+Veja números, evidências, exemplos reais e limitações em [validation.md](validation.md).

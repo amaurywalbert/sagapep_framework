@@ -1,4 +1,5 @@
 """Dataset coverage and publication through the existing docking repository."""
+from .artifact_names import artifact_path
 import math
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from .dataset_builder import (SEQUENCE_COLUMN, TARGET_COLUMN, export_sequences,
                               read_pending, save_manifest)
 from .docking_repository import DockingRepository, protocol_document
 from .external_import import import_poses
-from .artifact_names import identified_run, publish_artifacts
+from .artifact_names import identified_run, publish_artifacts, begin_artifacts
 
 
 def _protocol(manifest, supplied):
@@ -81,7 +82,7 @@ def export_pending(identifier, output, root=Path('data'), *, database=None, prot
     declared = _protocol(manifest, protocol) if protocol is not None or manifest.get('protocol') else None
     sequences = [r['sequence'] for r in status['sequences'] if r['status'] in ('NEW', 'OTHER_PROTOCOL')]
     files = export_sequences(sequences, output, identifier)
-    save_manifest(Path(output) / 'export.json', {**{k: v for k, v in status.items() if k != 'sequences'},
+    save_manifest(artifact_path(Path(output), 'export.json', write=True, verify=False), {**{k: v for k, v in status.items() if k != 'sequences'},
         'created_at': now(), 'files': files, 'exported_count': len(sequences),
         'protocol': declared, 'source_manifest_sha256': file_digest(source_manifest),
         'sequence_status': status['sequences'], 'submission_registered': False})
@@ -114,15 +115,17 @@ def import_results(identifier, files, database, root=Path('data'), *, protocol=N
             raise ValueError('Mapeamento mudou durante a leitura.')
         validated.append((source, before))
     records = []
+    begin_artifacts(path.parent, dataset=identifier, stage='docking_importacao', representation='sequencias',
+                    run_id=identifier, configuration=manifest)
     with DockingRepository(database) as repo:
         registered = repo.protocol(document)
         if registered and document.get('campaign_id'):
             if json.loads(registered['parameters_json']).get('campaign_id') != document['campaign_id']:
                 raise ValueError('Campanha das avaliações diverge da declaração do dataset.')
         for source, expected_hash in validated:
-            directory = path.parent / 'imports' / expected_hash
+            directory = artifact_path((path.parent / 'imports'), expected_hash, write=True, verify=False)
             directory.mkdir(parents=True, exist_ok=True)
-            preserved = directory / source.name
+            preserved = artifact_path(directory, source.name, write=True, verify=False)
             if not preserved.exists():
                 with source.open('rb') as incoming, preserved.open('xb') as destination:
                     shutil.copyfileobj(incoming, destination)
@@ -130,7 +133,7 @@ def import_results(identifier, files, database, root=Path('data'), *, protocol=N
                 raise ValueError('Cópia preservada não corresponde à fonte validada.')
             mapping = None
             if mapping_path:
-                mapping = directory / ('mapping_' + mapping_hash + '.csv')
+                mapping = artifact_path(directory, 'mapping_' + mapping_hash + '.csv', write=True, verify=False)
                 if not mapping.exists():
                     with Path(mapping_path).open('rb') as incoming, mapping.open('xb') as destination:
                         shutil.copyfileobj(incoming, destination)
@@ -160,8 +163,8 @@ def finalize_dataset(identifier, database, root=Path('data'), *, protocol=None):
         raise FileExistsError('Dataset já finalizado; publicação imutável.')
     document = _protocol(manifest, protocol)
     root = Path(root)
-    final = root / 'datasets' / (identifier + '.csv')
-    published = root / 'manifests' / (identifier + '.json')
+    final = artifact_path((root / 'datasets'), identifier + '.csv', write=True, verify=False)
+    published = artifact_path((root / 'manifests'), identifier + '.json', write=True, verify=False)
     if final.exists() or published.exists():
         raise FileExistsError('Destino de publicação existente; nenhum arquivo sobrescrito.')
     with DockingRepository(database, readonly=True) as repo:
@@ -182,6 +185,14 @@ def finalize_dataset(identifier, database, root=Path('data'), *, protocol=None):
         raise ValueError('Scores de referência não finitos.')
     final.parent.mkdir(parents=True, exist_ok=True)
     published.parent.mkdir(parents=True, exist_ok=True)
+    begin_artifacts(final.parent, dataset='MULTIBASE', stage='finalizacao_dataset',
+                    representation='sequencias', run_id='catalogo_datasets')
+    begin_artifacts(published.parent, dataset='MULTIBASE', stage='finalizacao_dataset',
+                    representation='sequencias', run_id='catalogo_manifestos')
+    file_context = {'dataset': identifier, 'algorithm': 'SEM_MODELO',
+                    'representation': 'sequencias', 'run_id': identifier}
+    final = artifact_path(final.parent, identifier + '.csv', write=True, verify=False, context=file_context)
+    published = artifact_path(published.parent, identifier + '.json', write=True, verify=False, context=file_context)
     # Exclusive creation prevents replacement of previous datasets, including
     # concurrent publication. The READY manifest is the publication commit marker.
     with final.open('x', encoding='utf-8', newline='') as stream:
@@ -192,8 +203,10 @@ def finalize_dataset(identifier, database, root=Path('data'), *, protocol=None):
     with published.open('x', encoding='utf-8'):
         pass
     save_manifest(published, result)
+    publish_artifacts(final.parent, dataset='MULTIBASE', stage='finalizacao_dataset')
+    publish_artifacts(published.parent, dataset='MULTIBASE', stage='finalizacao_dataset')
     save_manifest(path, result)
-    snapshot = path.parent / 'final_dataset.csv'
+    snapshot = artifact_path(path.parent, 'final_dataset.csv', write=True, verify=False)
     with final.open('rb') as source, snapshot.open('xb') as destination:
         shutil.copyfileobj(source, destination)
     publish_artifacts(path.parent, dataset=identifier, stage='finalizacao_dataset',

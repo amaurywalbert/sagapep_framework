@@ -15,7 +15,7 @@ from .descriptors import (AMINO_ACIDS, DESCRIPTOR_VERSION,
                           feature_names, transform_sequences)
 from .descriptor_policy import policy_contract, validate_contract, transform_sequences as transform_with_policy
 from .representations import canonical_descriptors, is_esm2, esm2_extractor
-from .artifact_names import artifact_path, publish_artifacts
+from .artifact_names import artifact_path, publish_artifacts, begin_artifacts
 
 
 def extractor_signature() -> str:
@@ -74,7 +74,7 @@ class PreparedDataset:
             values = extractor.transform(self.frame.sequence)
             from .embedding_preparation import publish_cache
             publish_cache(extractor, self.frame.sequence)
-            write_json(self.directory / 'esm2_vinicius.json', {
+            write_json(artifact_path(self.directory, 'esm2_vinicius.json', write=True, verify=False), {
                 'representation_contract': extractor.contract, 'runtime': extractor.runtime,
                 'dataset_fingerprint': self.fingerprint, 'rows': len(values),
                 'cache_values': 'before_StandardScaler'})
@@ -91,8 +91,10 @@ class PreparedDataset:
         if contract:
             identity['transformation_contract'] = contract
         key = digest(identity)
-        path = self.directory / f"{safe_name(self.config.dataset_id)}_{label(descriptors)}_{key[:16]}.csv"
-        metadata_path = path.with_suffix(".json")
+        role = f"{safe_name(self.config.dataset_id)}_{label(descriptors)}_{key[:16]}.csv"
+        ctx = {'representation': label(descriptors), 'stage': 'cache_descritores'}
+        path = artifact_path(self.directory, role, verify=False, context=ctx)
+        metadata_path = artifact_path(self.directory, str(Path(role).with_suffix('.json')), verify=False, context=ctx)
         if path.exists() and metadata_path.exists():
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             if (metadata["key"] == key and metadata["sha256"] == file_digest(path)
@@ -101,6 +103,9 @@ class PreparedDataset:
                 if stored.columns.tolist() == ["sequence", "target", *names] and stored.sequence.tolist() == self.frame.sequence.tolist():
                     return stored[names].to_numpy(float)
             raise ValueError(f"Cache de atributos inconsistente: {path}")
+        begin_artifacts(self.directory, dataset=self.config.dataset_id, stage='preparacao', run_id='dataset_' + self.fingerprint[:20])
+        path = artifact_path(self.directory, role, write=True, verify=False, context=ctx)
+        metadata_path = artifact_path(self.directory, str(Path(role).with_suffix('.json')), write=True, verify=False, context=ctx)
         values = (transform_with_policy(self.frame.sequence, descriptors,
                     singleton_pair_policy=contract['singleton_pair_policy']) if contract
                   else transform_sequences(self.frame.sequence, descriptors))
@@ -157,12 +162,15 @@ def prepare_data(config: DataConfig, root: Path,
                                    & np.isfinite(numeric_targets)).any():
         identity['transformation_contract'] = policy_contract()
     fingerprint = digest(identity)
-    directory = Path(root) / f"{safe_name(config.dataset_id)}_{fingerprint[:20]}"
+    directory = artifact_path(Path(root), f"{safe_name(config.dataset_id)}_{fingerprint[:20]}", write=True, verify=False)
     created = not artifact_path(directory, 'dataset.json').exists()
     if not created:
         prepared = PreparedDataset.load(directory)
     else:
         directory.mkdir(parents=True, exist_ok=True)
+        begin_artifacts(directory, dataset=config.dataset_id, stage='preparacao',
+                        run_id='dataset_' + fingerprint[:20], configuration={'data': asdict(config), 'fingerprint': fingerprint},
+                        representation=[label(s) for s in (descriptor_sets or ())] or 'SEM_REPRESENTACAO')
         if raw.empty:
             raise ValueError("O CSV não contém observações.")
         rows, audit = [], []
@@ -196,21 +204,21 @@ def prepare_data(config: DataConfig, root: Path,
             audit.append({**row, "action": "excluded", "reason": "duplicate_sequence_and_target"})
         valid = valid.loc[~duplicates].reset_index(drop=True)
         audit_frame = pd.DataFrame(audit, columns=[*valid.columns, "action", "reason"])
-        audit_frame.to_csv(directory / "validation_log.csv", index=False)
+        audit_frame.to_csv(artifact_path(directory, "validation_log.csv", write=True, verify=False), index=False)
         if (config.invalid_policy == "error" and any(r["action"] == "excluded" and r["reason"] not in {"conflicting_targets", "duplicate_sequence_and_target"} for r in audit)) or (conflict_mask.any() and config.conflict_policy == "error"):
-            raise ValueError(f"Inconsistências no CSV; consulte {directory / 'validation_log.csv'}.")
+            raise ValueError(f"Inconsistências no CSV; consulte {artifact_path(directory, 'validation_log.csv', write=True, verify=False)}.")
         if len(valid) < 2:
             raise ValueError("Restaram menos de duas sequências válidas e distintas.")
-        valid.to_csv(directory / "cleaned_data.csv", index=False)
+        valid.to_csv(artifact_path(directory, "cleaned_data.csv", write=True, verify=False), index=False)
         pd.DataFrame([{"dataset_id": config.dataset_id, "rows_input": len(raw), "rows_clean": len(valid),
             "rows_excluded": len(raw) - len(valid), "logged_events": len(audit),
             "min_length": int(valid.sequence.str.len().min()), "max_length": int(valid.sequence.str.len().max()),
             "mean_length": float(valid.sequence.str.len().mean()), "target_min": float(valid.target.min()),
             "target_max": float(valid.target.max()), "target_mean": float(valid.target.mean()),
-            "objective": config.objective}]).to_csv(directory / "data_audit.csv", index=False)
-        write_json(directory / "dataset.json", {**identity, "fingerprint": fingerprint,
+            "objective": config.objective}]).to_csv(artifact_path(directory, "data_audit.csv", write=True, verify=False), index=False)
+        write_json(artifact_path(directory, "dataset.json", write=True, verify=False), {**identity, "fingerprint": fingerprint,
             "source_path": str(source), "created_at": now(), "rows_input": len(raw), "rows_clean": len(valid),
-            "cleaned_sha256": file_digest(directory / "cleaned_data.csv"), "versions": versions()})
+            "cleaned_sha256": file_digest(artifact_path(directory, 'cleaned_data.csv')), "versions": versions()})
         prepared = PreparedDataset.load(directory)
     for descriptors in (descriptor_sets if descriptor_sets is not None else tuple((d,) for d in ALL_DESCRIPTORS)):
         if is_esm2(descriptors):

@@ -4,6 +4,35 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### Changed — candidata 1.0.0 (não publicada)
+
+- Novos artefatos físicos usam a infraestrutura central existente, com sete
+  campos: base, algoritmo, representação, etapa, conteúdo, detalhes e execução.
+  Um arquivo canônico por função, sem duplicata genérica de modelo/tabela/matriz.
+  Leitores por função/manifestos mantêm os formatos históricos (com ou sem
+  índice schema 1); não há migração automática de resultados existentes.
+- Manifestos schema 2 identificados desde a primeira escrita, com repetição
+  limitada de substituição atômica para locks transitórios no Windows; raízes
+  canônicas normalizadas para aliases curtos 8.3 e caminhos relativos; checkpoints mantêm
+  seus caminhos na retomada. Agregados registram listas exatas; embeddings usam
+  cache COMPARTILHADA. Banco operacional tem caminho estável e aceita o histórico.
+  Referências do pipeline evitam cópias de CSV; snapshots de proveniência têm
+  finalidade própria. Links Markdown são resolvidos antes do cálculo de hashes.
+- Consumidores de menu/CLI, datasets, modelos, tuning, AG, docking, validação
+  externa, relatórios e utilitários ativos consultam funções centrais. Auditoria
+  somente leitura via `artifacts --audit` e inventário estático reproduzível.
+- MAJOR por substituir os nomes físicos contratuais nas novas execuções: scripts
+  externos que acessam diretamente `model.joblib`/`metrics.csv` precisam usar
+  `artifact_path` ou o manifesto. Não significa novo método científico.
+- Algoritmos, defaults, operadores/fitness/domínio, descritores e seleção de
+  modelos preservados. ESM-2 muda somente o caminho do cache e normaliza essa
+  costura de I/O na assinatura científica; o SHA físico continua distinto.
+  Validação local: 322 testes, 320 aprovados e duas omissões; integração real CPU
+  aprovada separadamente, 11 tabelas/previsões tradicionais e embeddings brutos
+  ESM-2 6×320 exatamente iguais ao código anterior.
+  Evidências, exceções e limites em `docs/artifacts_and_preparation.md` e
+  `docs/validation.md`. Branch própria, sem merge/tag/release definitiva.
+
 ### Added — candidata 0.11.0 (não publicada)
 
 - Perfil opt-in `vinicius_random_search`: split único 90/10, CV repetida 10×10

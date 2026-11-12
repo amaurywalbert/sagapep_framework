@@ -10,29 +10,23 @@ splits persistidos, seeds e parada entre folds. Pipeline/scaler são criados por
 fold; o teste permanece fora da seleção. Catálogo, AG, domínio e seleção do menu
 4 não recebem alterações. [Contrato e ambiguidades](hyperparameter_search.md).
 
-## Preparação e identidade de artefatos — candidata 0.10.0
+## Persistência por função — candidata 1.0.0
 
-`embedding_preparation.py` adapta a extração ESM-2 existente para CSVs com ou sem
-rótulos. `sequence_input` preserva IDs/posições/duplicatas; `EmbeddingPreparation`
-valida NPZ/tabela/contrato/hashes. O preparo supervisionado continua em `data.py`;
-`PreparedDataset.load` reconhece a preparação tipada, valida seu vínculo e fornece
-os vetores persistidos ao treinamento. O scaler continua dentro da pipeline de
-cada fold/divisão. `esm2.py` e sua assinatura científica permanecem intactos.
+`artifact_names.py` reserva um caminho físico canônico antes de cada saída,
+publica um índice schema 2 identificado e resolve leituras por função com hashes.
+Não há cópia genérica paralela nas novas execuções. `manifest_path` encontra o
+índice; `artifact_directories` descobre pastas antigas e novas. Referências do
+pipeline evitam cópias de tabelas e snapshots dos índices filhos conservam sua
+proveniência. Os formatos históricos sem índice ou com schema 1 continuam legíveis.
+A exportação adicional explícita `artifacts --apply` mantém a vista histórica;
+os produtores novos não dependem dela. [Contrato, auditoria e exceções](artifacts_and_preparation.md).
 
-`artifact_names.py` centraliza componentes portáveis, formatação, publicação,
-simulação e resolução por papel. Os produtores publicam views `_artifacts/` e
-`artifact_manifest.json` ao concluir a etapa. Modelos e matrizes são imutáveis;
-relatórios têm cópias identificadas com links ajustados, mantendo originais.
-O cache compartilhado usa escopo `compartilhado`, sem um cache por base. Leitura
-idempotente não regrava índices. Pipeline, treino e modelos correlacionam o run;
-operações independentes registram inputs, fingerprints e IDs de origem.
-
-Nomes curtos continuam sendo os caminhos contratuais de compatibilidade.
-`artifact_path` também resolve os nomes identificados quando esses caminhos não
-existem. Catálogo, datasets, descoberta, menus e validação usam o resolvedor;
-os adaptadores históricos continuam funcionando. Não há migração automática dos
-resultados existentes. O comando `artifacts` simula por padrão e só adiciona
-exportações quando se informa `--apply`. [Contrato e inventário](artifacts_and_preparation.md).
+`embedding_preparation.py` preserva IDs/posições/duplicatas e valida matriz,
+linhas e contrato. `PreparedDataset.load` valida vínculo e alinhamento; o scaler
+permanece dentro da pipeline de cada fold/divisão. O cache de vetores compartilhado
+é identificado por contrato/sequência. Em `esm2.py`, somente a costura de I/O foi
+adaptada; sua normalização explícita conserva a assinatura científica anterior.
+Nenhum encoder, pooling ou protocolo foi alterado nesta entrega.
 
 ## Representação opcional — candidata 0.9.0
 

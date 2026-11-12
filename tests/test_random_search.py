@@ -1,4 +1,5 @@
 """Protocol invariants, controlled-time search, and compatible persisted models."""
+from sagapep.artifact_names import artifact_path
 from dataclasses import replace
 from io import StringIO
 from contextlib import redirect_stdout
@@ -33,11 +34,11 @@ class Clock:
 
 def fixture(root, count=48):
     import itertools
-    source = root / 'synthetic.csv'
+    source = artifact_path(root, 'synthetic.csv')
     seq = [''.join(s) for s in itertools.islice(itertools.product('ACDE', repeat=4), count)]
     pd.DataFrame({'seq': seq, 'score': np.arange(count) * .1 + np.sin(np.arange(count))}).to_csv(source, index=False)
     return prepare_data(DataConfig(path=str(source), dataset_id='synthetic', sequence_column='seq',
-                                   target_column='score'), root / 'datasets', (('AAC',),))
+                                   target_column='score'), (root / 'datasets'), (('AAC',),))
 
 
 class SearchSpaceTests(unittest.TestCase):
@@ -221,7 +222,7 @@ class ProfileIntegrationTests(unittest.TestCase):
     def test_transient_windows_checkpoint_lock_retries_without_losing_previous(self):
         from sagapep.tuned_training import atomic_json
         with TemporaryDirectory() as tmp:
-            path = Path(tmp)/'checkpoint.json'
+            path = artifact_path(Path(tmp), 'checkpoint.json')
             path.write_text('{"old":true}',encoding='utf-8')
             error = PermissionError('temporary scanner lock')
             error.winerror = 32
@@ -244,12 +245,12 @@ class ProfileIntegrationTests(unittest.TestCase):
             dataset = fixture(root)
             config = TrainingConfig(profile=PROFILE, models=('BR',), descriptor_sets=(('AAC',),),
                                     n_splits=2, n_repeats=1, paired_representation_seeds=True)
-            catalog = ModelCatalog(root / 'models')
+            catalog = ModelCatalog((root / 'models'))
             result = train_models(dataset, config, catalog, root, status=lambda s: None)
             self.assertEqual(len(result['model_ids']), 1)
             bundle = catalog.load(result['model_ids'][0])
             metadata = bundle.metadata
-            split = json.loads((result['output_dir'] / 'split_and_folds.json').read_text())
+            split = json.loads((artifact_path(result['output_dir'], 'split_and_folds.json')).read_text())
             dev, test = np.array(split['development_rows']), np.array(split['test_rows'])
             self.assertFalse(set(dev) & set(test))
             self.assertEqual(len(dev) + len(test), len(dataset.frame))
@@ -261,7 +262,7 @@ class ProfileIntegrationTests(unittest.TestCase):
             X = dataset.features(('AAC',))
             np.testing.assert_allclose(bundle.estimator.named_steps['scale'].mean_, X[dev].mean(axis=0))
             np.testing.assert_allclose(bundle.domain.scaler.mean_, X[dev].mean(axis=0))
-            recorded = pd.read_csv(result['output_dir'] / 'BR_AAC_test_predictions.csv')
+            recorded = pd.read_csv(artifact_path(result['output_dir'], 'BR_AAC_test_predictions.csv'))
             np.testing.assert_allclose(recorded.predicted, bundle.predict(recorded.sequence))
             report = catalog.diagnose(dataset.fingerprint, dataset=dataset, verify=True)
             self.assertEqual(report['compatible'], 1)
@@ -269,7 +270,7 @@ class ProfileIntegrationTests(unittest.TestCase):
                              model_ids=result['model_ids'], dataset=dataset)], result['model_ids'])
             all_models = catalog.select(dataset.fingerprint, default=False, dataset=dataset)
             self.assertEqual(len(all_models), 1)
-            self.assertTrue((result['output_dir'] / 'artifact_manifest.json').is_file())
+            self.assertTrue((artifact_path(result['output_dir'], 'artifact_manifest.json')).is_file())
 
     def test_test_targets_cannot_change_cv_selection(self):
         with TemporaryDirectory() as tmp:
@@ -277,17 +278,17 @@ class ProfileIntegrationTests(unittest.TestCase):
             dataset = fixture(root)
             config = TrainingConfig(profile=PROFILE, models=('BR',), descriptor_sets=(('AAC',),),
                                     n_splits=2, n_repeats=1)
-            a = train_models(dataset, config, ModelCatalog(root/'a/models'), root/'a', status=lambda s: None)
-            split = json.loads((a['output_dir']/'split_and_folds.json').read_text())
+            a = train_models(dataset, config, ModelCatalog((root / 'a/models')), (root / 'a'), status=lambda s: None)
+            split = json.loads((artifact_path(a['output_dir'], 'split_and_folds.json')).read_text())
             frame = dataset.frame.copy()
             frame.loc[split['test_rows'], 'target'] += 100000
             changed = replace(dataset, frame=frame)
-            b = train_models(changed, config, ModelCatalog(root/'b/models'), root/'b', status=lambda s: None)
+            b = train_models(changed, config, ModelCatalog((root / 'b/models')), (root / 'b'), status=lambda s: None)
             sa, sb = (pd.read_csv(r['summary']) for r in (a, b))
             self.assertEqual(sa.rmse_mean.iloc[0], sb.rmse_mean.iloc[0])
             self.assertNotEqual(sa.test_rmse.iloc[0], sb.test_rmse.iloc[0])
-            self.assertEqual(json.loads((a['output_dir']/'split_and_folds.json').read_text()),
-                             json.loads((b['output_dir']/'split_and_folds.json').read_text()))
+            self.assertEqual(json.loads((artifact_path(a['output_dir'], 'split_and_folds.json')).read_text()),
+                             json.loads((artifact_path(b['output_dir'], 'split_and_folds.json')).read_text()))
 
     def test_small_mlp_data_has_no_candidate_and_does_not_disable_early_stop(self):
         with TemporaryDirectory() as tmp:
@@ -295,11 +296,11 @@ class ProfileIntegrationTests(unittest.TestCase):
             dataset = fixture(root, count=16)
             config = TrainingConfig(profile=PROFILE, models=('MLP',), descriptor_sets=(('AAC',),),
                                     n_splits=2, n_repeats=1, search_seconds=.1, test_fraction=.2)
-            result = train_models(dataset, config, ModelCatalog(root/'models'), root, status=lambda s: None)
+            result = train_models(dataset, config, ModelCatalog((root / 'models')), root, status=lambda s: None)
             self.assertFalse(result['model_ids'])
-            report = (result['output_dir']/'training_report.md').read_text(encoding='utf-8')
+            report = (artifact_path(result['output_dir'], 'training_report.md')).read_text(encoding='utf-8')
             self.assertIn('Nenhum candidato', report)
-            trial = json.loads(next((result['output_dir']/'searches/MLP_AAC').glob('trial_*.json')).read_text())
+            trial = json.loads(artifact_path(result['output_dir'] / 'searches/MLP_AAC', 'trial_000001.json').read_text())
             self.assertEqual(trial['state'], 'invalid')
             self.assertIn('early stopping', trial['error'])
 
@@ -312,23 +313,23 @@ class TrainingInterfaceTests(unittest.TestCase):
             dataset = fixture(root)
             common = ['--data', dataset.config.path, '--dataset-id', dataset.config.dataset_id,
                       '--sequence-column', 'seq', '--target-column', 'score',
-                      '--output', str(root/'cli'), '--representations', 'AAC', '--algorithms', 'BR']
+                      '--output', str((root / 'cli')), '--representations', 'AAC', '--algorithms', 'BR']
             with patch('sagapep.cli.optimize', side_effect=AssertionError('independent training ran GA')), redirect_stdout(StringIO()):
                 main(['train', *common, '--training-profile', PROFILE, '--cv-splits', '2', '--cv-repeats', '1',
                       '--split-seed', '8', '--cv-seed', '9', '--sampling-seed', '10', '--estimator-seed', '11'])
-            metadata = ModelCatalog(root/'cli/models').entries()[0]
+            metadata = ModelCatalog((root / 'cli/models')).entries()[0]
             self.assertEqual(metadata['seeds'], {'split':8, 'cv':9, 'sampling':10, 'estimator':11})
             self.assertEqual(metadata['test_rows'], 5)
             payload = {'data': {'path':dataset.config.path,'dataset_id':dataset.config.dataset_id,
                         'sequence_column':'seq','target_column':'score'},
                        'training': {'profile':PROFILE, 'models':['BR'], 'descriptor_sets':[['AAC']],
                         'n_splits':2,'n_repeats':1,'split_seed':8,'cv_seed':9,'sampling_seed':10,'estimator_seed':11},
-                       'output':str(root/'json')}
-            config_path = root/'configuration.json'
+                       'output':str((root / 'json'))}
+            config_path = artifact_path(root, 'configuration.json')
             config_path.write_text(json.dumps(payload),encoding='utf-8')
             with patch('sagapep.cli.optimize', side_effect=AssertionError('independent training ran GA')), redirect_stdout(StringIO()):
                 main(['train', '--config', str(config_path)])
-            other = ModelCatalog(root/'json/models').entries()[0]
+            other = ModelCatalog((root / 'json/models')).entries()[0]
             self.assertEqual(metadata['split_id'], other['split_id'])
             self.assertEqual(metadata['rmse_mean'], other['rmse_mean'])
 

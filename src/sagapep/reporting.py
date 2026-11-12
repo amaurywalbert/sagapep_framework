@@ -1,4 +1,5 @@
 """Scientific reports and predictive diagnostics from recorded artifacts."""
+from .artifact_names import write_markdown
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ def table(frame: pd.DataFrame, columns=None) -> str:
 def training_report(output, summary, predictions, dataset, config, elapsed) -> Path:
     if config.profile == 'vinicius_random_search':
         return profile_training_report(output, summary, dataset, config, elapsed)
-    figures = output / "figures"
+    figures = (output / "figures")
     figures.mkdir(exist_ok=True)
     ranked = summary.sort_values("rmse_mean", kind="stable")
     esm_note = ''
@@ -42,15 +43,15 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
             'O ajuste final operacional usa toda a base, distinto do modelo de teste em desenvolvimento. '
             'Random é extensão; consulte docs/esm2.md para limites e diferenças.\n')
     if predictions.empty:
-        report = output / "training_report.md"
-        report.write_text("# Smoke test SAGAPEP\n\nCV omitida explicitamente. Modelos sem métricas de validação; inelegíveis para seleção automática padrão.\n\n" + table(summary) + "\n" + esm_note, encoding="utf-8")
+        report = artifact_path(output, "training_report.md", write=True, verify=False)
+        write_markdown(report, "# Smoke test SAGAPEP\n\nCV omitida explicitamente. Modelos sem métricas de validação; inelegíveis para seleção automática padrão.\n\n" + table(summary) + "\n" + esm_note)
         return report
     figure, axis = plt.subplots(figsize=(11, max(4, len(ranked) * .22)))
     axis.barh(ranked.config, ranked.rmse_mean, xerr=ranked.rmse_std, color="#20639B")
     axis.invert_yaxis()
     axis.set(xlabel="RMSE de validação (média ± desvio padrão)")
     figure.tight_layout()
-    figure.savefig(figures / "validation_rmse.png", dpi=140)
+    figure.savefig(artifact_path(figures, "validation_rmse.png", write=True, verify=False), dpi=140)
     plt.close(figure)
     figure, axes = plt.subplots(1, 2, figsize=(11, 4.5))
     best_id = ranked.iloc[0].model_id
@@ -63,7 +64,7 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
     axes[1].axhline(0, color="black", linewidth=1)
     axes[1].set(xlabel="Previsão fora da dobra", ylabel="Resíduo (observado - previsto)")
     figure.tight_layout()
-    figure.savefig(figures / "validation_predictions_residuals.png", dpi=140)
+    figure.savefig(artifact_path(figures, "validation_predictions_residuals.png", write=True, verify=False), dpi=140)
     plt.close(figure)
     lines = ["# Scientific Report — treinamento SAGAPEP Static Baseline", "", "## Sumário da configuração", "",
         f"Dataset: `{dataset.config.dataset_id}`; alvo: `{dataset.config.target_column}`; objetivo: `{dataset.config.objective}`.",
@@ -80,15 +81,15 @@ def training_report(output, summary, predictions, dataset, config, elapsed) -> P
         "![Previsões e resíduos](figures/validation_predictions_residuals.png)", "",
         "Métricas por dobra e previsões: surrogate_cv_folds.csv e surrogate_cv_predictions.csv. Avisos de convergência do MLP permanecem registrados nesses artefatos e nos metadados do catálogo.",
         "trained_models.csv registra os metadados persistidos na ordem efetiva de treinamento; surrogate_cv_summary.csv mantém sua ordenação por RMSE."]
-    report = output / "training_report.md"
-    report.write_text("\n\n".join(lines) + "\n" + esm_note, encoding="utf-8")
+    report = artifact_path(output, "training_report.md", write=True, verify=False)
+    write_markdown(report, "\n\n".join(lines) + "\n" + esm_note)
     return report
 
 
 def profile_training_report(output, summary, dataset, config, elapsed):
     """Selection rankings and unranked hold-out results for one explicit protocol."""
-    progress = json.loads((output / 'training_progress.json').read_text(encoding='utf-8'))
-    configuration = json.loads((output / 'training_configuration.json').read_text(encoding='utf-8'))
+    progress = json.loads((artifact_path(output, 'training_progress.json')).read_text(encoding='utf-8'))
+    configuration = json.loads((artifact_path(output, 'training_configuration.json')).read_text(encoding='utf-8'))
     lines = ['# Treinamento — vinicius_random_search', '',
              f'Base: {dataset.config.dataset_id}; fingerprint: {dataset.fingerprint}; duração: {elapsed:.3f} s.',
              f"Escopo: {configuration['plan']['grid_scope']}; modelos ajustados somente no desenvolvimento.",
@@ -106,15 +107,15 @@ def profile_training_report(output, summary, dataset, config, elapsed):
                   '## Teste reservado — avaliação única, sem ranking', '',
                   table(summary, ['model_id', 'config', 'test_rmse', 'test_mae', 'test_r2'])]
         summary[['model_id', 'config', 'test_rmse', 'test_mae', 'test_r2']].to_csv(
-            output / 'surrogate_test_metrics.csv', index=False)
+            artifact_path(output, 'surrogate_test_metrics.csv', write=True, verify=False), index=False)
     else:
         lines += ['Nenhum candidato/modelo concluído. Não houve fallback apresentado como vencedor.']
     lines += ['', '## Estados das combinações', '', table(pd.DataFrame(progress['combinations'])), '',
               'Catálogo e modelos: trained_models.csv. Busca: searches/<config>/trial_*.json, trials.csv e search_result.json.',
               'Os JSONs preservam métricas por fold, falhas, avisos e estados parciais. Preparação, busca, reajuste e teste têm tempos separados.',
               'Modelos de protocolos diferentes não são diretamente equivalentes. A liberdade de seleção posterior no AG permanece preservada.']
-    report = output / 'training_report.md'
-    report.write_text('\n\n'.join(lines) + '\n', encoding='utf-8')
+    report = artifact_path(output, 'training_report.md', write=True, verify=False)
+    write_markdown(report, '\n\n'.join(lines) + '\n')
     return report
 
 
@@ -124,7 +125,7 @@ def optimization_report(output, metadata, selected, runs, ranking, top10, histor
     evolution = history.groupby(["config", "generation"], as_index=False).agg(
         mean_best_fitness=("best_fitness", "mean"), std_best_fitness=("best_fitness", "std"),
         mean_unique_sequences=("unique_sequences", "mean"), mean_length=("mean_length", "mean"))
-    evolution.to_csv(output / "evolution_statistics.csv", index=False)
+    evolution.to_csv(artifact_path(output, "evolution_statistics.csv", write=True, verify=False), index=False)
     diversity = history.groupby("config", as_index=False).agg(
         initial_unique=("unique_sequences", "first"), final_unique=("unique_sequences", "last"),
         mean_unique=("unique_sequences", "mean"), mean_length=("mean_length", "mean"))
@@ -153,12 +154,12 @@ def optimization_report(output, metadata, selected, runs, ranking, top10, histor
                   table(top10.loc[top10.model_id.eq(row.model_id)], ["rank", *candidate_columns]), "",
                   f"[CSV independente](top10_by_model/{row.model_id}.csv)"]
     lines += ["", "## Figuras", ""]
-    for path in sorted((output / "figures").glob("figura_*.png")):
+    for path in sorted(((output / "figures")).glob("*.png")):
         lines += [f"![{path.stem}](figures/{path.name})", ""]
     lines += ["## Limites científicos", "",
         "Melhor score previsto, diversidade e convergência descrevem uma busca computacional. Não demonstram afinidade real, atividade biológica ou eficácia. A avaliação externa dos candidatos é necessária para investigar os erros explorados pela otimização.",
         "A pasta de treinamento referenciada em selected_surrogates.csv contém tabelas e diagnósticos de RMSE, MAE, R² e resíduos. Versões, configurações, hashes e duração estão registrados para comparação entre experimentos."]
-    report = output / "experiment_report.md"
-    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (output / "scientific_interpretation.md").write_text(report.read_text(encoding="utf-8"), encoding="utf-8")
+    report = artifact_path(output, "experiment_report.md", write=True, verify=False)
+    write_markdown(report, "\n".join(lines) + "\n")
+    write_markdown(artifact_path(output, "scientific_interpretation.md", write=True, verify=False), report.read_text(encoding="utf-8"))
     return report

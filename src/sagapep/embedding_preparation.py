@@ -8,7 +8,7 @@ import tempfile
 import numpy as np
 import pandas as pd
 
-from .artifact_names import artifact_path, atomic_json, publish_artifacts
+from .artifact_names import artifact_path, atomic_json, publish_artifacts, begin_artifacts, manifest_path
 from .artifacts import digest, file_digest, new_experiment, now, versions
 from .descriptors import _validate_sequence
 from .representations import esm2_extractor
@@ -42,9 +42,9 @@ def sequence_input(config, id_column=None):
 
 def cache_status(extractor, sequences):
     identity = {**extractor.contract, 'device_used': extractor.runtime['device_used']}
-    root = Path(extractor.options.cache_dir) / digest(identity)
+    root = artifact_path(Path(extractor.options.cache_dir), digest(identity), write=True, verify=False)
     unique = list(dict.fromkeys(sequences))
-    hits = sum((root / (digest({'sequence': s, 'representation': identity}) + '.npz')).is_file() for s in unique)
+    hits = sum(artifact_path(root, digest({'sequence': s, 'representation': identity}) + '.npz', verify=False).is_file() for s in unique)
     return {'rows': len(sequences), 'unique_sequences': len(unique), 'cached_unique': hits,
             'new_unique': len(unique) - hits, 'duplicate_rows': len(sequences) - len(unique)}
 
@@ -52,9 +52,13 @@ def cache_status(extractor, sequences):
 def publish_cache(extractor, sequences):
     """Identified shared views use links, never one cache per dataset."""
     identity = {**extractor.contract, 'device_used': extractor.runtime['device_used']}
-    root = Path(extractor.options.cache_dir) / digest(identity)
+    root = artifact_path(Path(extractor.options.cache_dir), digest(identity), write=True, verify=False)
     files = [digest({'sequence': s, 'representation': identity}) + '.npz' for s in dict.fromkeys(sequences)]
     if not files:
+        return
+    if not manifest_path(root).is_file():
+        return  # Historical shared caches are read in place, never automatically republished.
+    if json.loads(manifest_path(root).read_text(encoding='utf-8')).get('schema_version') != 2:
         return
     publish_artifacts(root, dataset='compartilhado', algorithm='sem_modelo', representation='esm2_vinicius',
         stage='cache', run_id=digest(identity), configuration=identity, files=files)
@@ -107,8 +111,10 @@ def prepare_embeddings(config, root, *, esm2_options=None, id_column=None, statu
     rows, source_hash, id_column = sequence_input(config, id_column)
     extractor = esm2_extractor(esm2_options)
     stats = cache_status(extractor, rows.sequence.tolist())
-    output = new_experiment(Path(root) / 'preparations', 'preparation')
+    output = new_experiment((Path(root) / 'preparations'), 'preparation')
     run_id = output.name
+    begin_artifacts(output, dataset=config.dataset_id, stage='preparacao', representation='esm2_vinicius',
+                    run_id=run_id, configuration=asdict(config))
     status(f"Base: {config.dataset_id}; checkpoint: {extractor.contract['checkpoint']}; sequências: {len(rows)}.")
     status(f'Embeddings brutos e associação de linhas: {output.resolve()}; cache compartilhado: {extractor.options.cache_dir}.')
     values = extractor.transform(rows.sequence)
@@ -127,10 +133,10 @@ def prepare_embeddings(config, root, *, esm2_options=None, id_column=None, statu
             temporary.unlink(missing_ok=True)
             raise
     try:
-        os.replace(temporary, output / 'embeddings.npz')
+        os.replace(temporary, artifact_path(output, 'embeddings.npz', write=True, verify=False))
     finally:
         temporary.unlink(missing_ok=True)
-    rows.to_csv(output / 'sequence_rows.csv', index=False)
+    rows.to_csv(artifact_path(output, 'sequence_rows.csv', write=True, verify=False), index=False)
     labels = pd.to_numeric(rows.target, errors='coerce')
     labeled_rows = int(np.isfinite(labels).sum())
     prepared = None
@@ -138,12 +144,12 @@ def prepare_embeddings(config, root, *, esm2_options=None, id_column=None, statu
     if labeled_rows >= 2 and rows.loc[np.isfinite(labels), 'sequence'].nunique() >= 2:
         # Reuse exactly the historical supervised cleaning/fingerprint contract.
         try:
-            prepared = prepare_data(config, Path(root) / 'datasets', ())
+            prepared = prepare_data(config, (Path(root) / 'datasets'), ())
         except ValueError as error:
             supervised_error = str(error)
             status(f'Embeddings gerados; preparação supervisionada indisponível: {error}')
     if prepared is not None:
-        atomic_json(prepared.directory / 'esm2_vinicius.json', {
+        atomic_json(artifact_path(prepared.directory, 'esm2_vinicius.json', write=True, verify=False), {
             'representation_contract': extractor.contract, 'runtime': extractor.runtime,
             'dataset_fingerprint': prepared.fingerprint, 'rows': len(prepared.frame),
             'cache_values': 'before_StandardScaler', 'embedding_preparation': str(output.resolve())})
@@ -160,8 +166,8 @@ def prepare_embeddings(config, root, *, esm2_options=None, id_column=None, statu
         'prepared_dataset': os.path.relpath(prepared.directory.resolve(), output.resolve()).replace('\\', '/') if prepared else None,
         'prepared_fingerprint': prepared.fingerprint if prepared else None,
         'supervised_preparation_error': supervised_error,
-        'files': {name: file_digest(output / name) for name in ('embeddings.npz', 'sequence_rows.csv')}}
-    atomic_json(output / 'preparation.json', metadata)
+        'files': {name: file_digest(artifact_path(output, name)) for name in ('embeddings.npz', 'sequence_rows.csv')}}
+    atomic_json(artifact_path(output, 'preparation.json', write=True, verify=False), metadata)
     publish_artifacts(output, dataset=config.dataset_id, representation='esm2_vinicius', stage='preparacao',
         run_id=run_id, configuration=metadata, inputs=[{'path': metadata['source_path'], 'sha256': source_hash}])
     status(f"Concluído: matriz {len(rows)} × 320; cache: {stats['cached_unique']} sequências únicas reaproveitadas, "

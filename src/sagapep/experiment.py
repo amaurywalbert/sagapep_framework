@@ -1,6 +1,7 @@
 """Orquestra os experimentos, auditoria e relatório técnico SAGAPEP."""
 
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 from itertools import combinations
 from pathlib import Path
@@ -201,5 +202,5 @@ def run_reproduction(
         return run_smoke(data_path, output_dir, runs=runs, seed=seed, ga_config=ga_config)
     config = FrameworkConfig(data=DataConfig(path=str(data_path)),
         training=TrainingConfig(models=models, descriptor_sets=descriptor_sets, seed=seed),
-        ga=ga_config, runs=runs, seed=seed, output=str(output_dir.parent / 'artifacts'))
+        ga=ga_config, runs=runs, seed=seed, output=str((output_dir.parent / 'artifacts')))
     return run_pipeline(config, output_dir=output_dir)

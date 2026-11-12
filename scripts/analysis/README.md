@@ -30,3 +30,10 @@ Para outros relatórios gerados por ferramentas históricas, use a simulação
 `python -m sagapep artifacts --directory PASTA --dataset BASE` antes de uma
 publicação adicional explícita com `--apply`. Isso preserva nomes, hashes e
 fontes originais. [Contrato, limites e comandos](../../docs/artifacts_and_preparation.md).
+
+## Convenção de artefatos da candidata 1.0.0
+
+Estas fontes são a exceção histórica documentada: seus hashes e convenções de
+campanha/ferramentas permanecem preservados. A execução nova do framework usa
+um arquivo canônico por função e schema 2; não depende da exportação adicional
+schema 1 descrita acima. Consulte [o contrato atual](../../docs/artifacts_and_preparation.md).

@@ -311,14 +311,19 @@ def data_operation(module):
                     (module == '2' and r['state'] in ('PENDING', 'PARTIAL'))]
         for record in datasets:
             if Path(record['path']).is_dir():
-                record['path'] = str(Path(record['path']) / 'sequences.csv')
+                record['path'] = str(artifact_path(Path(record['path']), 'sequences.csv', write=True, verify=False))
         show_table([{'number': i, **r} for i, r in enumerate(datasets, 1)],
                    [('number', 'Nº'), ('dataset_id', 'Dataset válido'), ('rows', 'Observações'), ('path', 'CSV')])
         value = ask('CSV de entrada (número da lista ou caminho)', default=defaults.data.path)
         selected = datasets[int(value) - 1] if value.isdigit() and 1 <= int(value) <= len(datasets) else None
         path = Path(selected['path']) if selected else input_path(value)
         default_id = selected['dataset_id'] if selected else (path.parent.name
-            if path.name == 'sequences.csv' and (path.parent / 'manifest.json').is_file() else path.stem)
+            if path.name == 'sequences.csv' and (artifact_path(path.parent, 'manifest.json')).is_file() else path.stem)
+        if selected is None and path.is_file():
+            from .dataset_builder import ready_source
+            managed = ready_source(path)
+            if managed:
+                default_id = managed['dataset_id']
         data = {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
             'target_column': ask('Coluna-alvo', default=defaults.data.target_column),
             'dataset_id': ask('Identificador da base', default=default_id),
@@ -359,7 +364,7 @@ def data_operation(module):
             Field('runs', 'Execuções por modelo', lambda: _ask_int('Execuções do AG por configuração', default=defaults.runs, minimum=1)),
             Field('seed', 'Seed', lambda: _ask_int('Semente aleatória', default=defaults.seed, minimum=0))]
     if module == '4':
-        catalog = input_path(ask('Catálogo de modelos', default=str(Path(defaults.output) / 'models')))
+        catalog = input_path(ask('Catálogo de modelos', default=str((Path(defaults.output) / 'models'))))
         selection = catalog_arguments(catalog, {**values, 'path': str(values['path'])})
         if selection is None:
             print('Execução do AG cancelada.')

@@ -1,8 +1,4 @@
-"""Central names, immutable identified exports and legacy-path resolution.
-
-Scientific files retain their contractual working paths. New executions publish
-identified exports and a checked index; old directories require no migration.
-"""
+"""Canonical role-based paths, checked indexes and historical-layout readers."""
 from dataclasses import asdict, is_dataclass
 import json
 import os
@@ -10,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 import unicodedata
 from functools import wraps
 import inspect
@@ -48,17 +45,21 @@ def dimension(value, aggregate):
     return values[0] if len(values) == 1 else aggregate
 
 
-def filename(*, dataset, algorithm, representation, stage, details, run_id, extension,
-             configuration=None):
+def filename(*, dataset, algorithm, representation, stage, details='', run_id, extension,
+             configuration=None, content=None):
     """Portable bounded names; full composition/configuration belongs in metadata."""
-    algorithm = {'SVM': 'SVR'}.get(dimension(algorithm, 'multimodelo'), dimension(algorithm, 'multimodelo'))
-    representation = dimension(representation, 'multidescritor')
-    representation = {'esm2_vinicius': 'ESM2-8M'}.get(representation, representation)
+    algorithm = dimension(algorithm, 'MULTIALGORITMO')
+    algorithm = {'SVM': 'SVR', 'AG-SVM': 'AG-SVR', 'sem_modelo': 'SEM_MODELO'}.get(algorithm, algorithm)
+    representation = dimension(representation, 'MULTIREPRESENTACAO')
+    representation = {'esm2_vinicius': 'ESM2-8M', 'sem_representacao': 'SEM_REPRESENTACAO'}.get(representation, representation)
+    representation = re.sub(r'(CKSNAP|CKSAAGP)(?::|_k)(\d+)', r'\1-k\2', representation).replace('+', '-')
+    base = dimension(dataset, 'MULTIBASE')
+    base = {'compartilhado': 'COMPARTILHADA', 'compartilhada': 'COMPARTILHADA', 'multibase': 'MULTIBASE'}.get(base, base)
     identity = {'dataset': members(dataset), 'algorithm': algorithm, 'representation': representation,
                 'stage': stage, 'configuration': configuration or {}}
-    fields = [component(dimension(dataset, 'multibase'), 18), component(algorithm, 16),
-              component(representation, 20), component(stage, 18), component(details, 36),
-              component(run_id, 22) + '-' + digest(identity)[:8]]
+    fields = [component(base, 18), component(algorithm, 18),
+              component(representation, 32), component(stage, 20), component(content or details or 'artefato', 30),
+              component(details if content else 'geral', 24), component(run_id, 18) + '-' + digest(identity)[:8]]
     extension = str(extension).lstrip('.')
     if extension and not re.fullmatch(r'[A-Za-z0-9.]+', extension):
         raise ValueError('Extensão de artefato inválida.')
@@ -80,9 +81,21 @@ def atomic_json(path, value):
             temporary.unlink(missing_ok=True)
             raise
     try:
-        os.replace(temporary, path)
+        _replace_atomic(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _replace_atomic(source, target):
+    """Bounded retry for short-lived Windows sharing/antivirus locks."""
+    for attempt in range(6):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(.01 * (attempt + 1))
 
 
 def _export(source, destination, *, immutable=False, data=None):
@@ -113,7 +126,7 @@ def _export(source, destination, *, immutable=False, data=None):
         # Within a run exports are single-writer; refuse different existing bytes.
         if destination.exists() and file_digest(destination) != expected:
             raise ValueError(f'Colisão de artefatos: {destination}')
-        os.replace(temporary, destination)
+        _replace_atomic(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
     return expected
@@ -170,6 +183,9 @@ def publish_artifacts(directory, *, dataset, stage, algorithm='sem_modelo',
                       representation='sem_representacao', run_id=None, configuration=None,
                       inputs=(), files=None, parent_run_id=None, dry_run=False):
     directory = Path(directory).resolve()
+    index = manifest_path(directory)
+    if index.is_file() and json.loads(index.read_text(encoding='utf-8')).get('schema_version') == 2:
+        return _seal(directory, index, inputs=inputs, parent_run_id=parent_run_id, dry_run=dry_run)
     if dry_run:
         if not directory.is_dir():
             raise ValueError('Simulação exige um diretório existente.')
@@ -177,7 +193,7 @@ def publish_artifacts(directory, *, dataset, stage, algorithm='sem_modelo',
         directory.mkdir(parents=True, exist_ok=True)
     configuration = asdict(configuration) if is_dataclass(configuration) else (configuration or {})
     # Paths and tuples get stable JSON semantics without changing scientific metadata.
-    configuration = json.loads(json.dumps(configuration, default=str, allow_nan=False))
+    configuration = json.loads(json.dumps(configuration, default=str), parse_constant=lambda value: None)
     if not isinstance(configuration, dict):
         raise ValueError('Configuração do manifesto deve ser um objeto JSON.')
     previous = json.loads((directory / INDEX).read_text(encoding='utf-8')) if (directory / INDEX).exists() else None
@@ -271,7 +287,7 @@ def artifact_path(directory, role, *, verify=True):
         if not target.resolve().is_relative_to(directory.resolve()):
             raise ValueError('Caminho fora da execução no manifesto.')
         if verify and target.is_file() and file_digest(target) != entry['sha256']:
-            raise ValueError(f'Artefato identificado alterado: {target}')
+            raise ValueError(f'Integridade do artefato alterada: {target}')
         return target
     return legacy
 
@@ -302,7 +318,7 @@ def identified_run(stage):
             metadata = {}
             for role in ('framework_configuration.json', 'training_configuration.json', 'experiment.json',
                          'external_validation.json', 'docking_plan_manifest.json', 'manifest.json', 'export.json'):
-                path = directory / role
+                path = artifact_path(directory, role)
                 if path.is_file():
                     metadata[role] = json.loads(path.read_text(encoding='utf-8'))
             dataset = arguments.get('dataset')
@@ -326,7 +342,7 @@ def identified_run(stage):
             algorithms = list(getattr(config, 'models', ()))
             representations = ['+'.join(s) for s in getattr(config, 'descriptor_sets', ())]
             models = []
-            selected = directory / 'selected_surrogates.csv'
+            selected = artifact_path(directory, 'selected_surrogates.csv')
             if not selected.is_file() and source_experiment:
                 selected = artifact_path(source_experiment, 'selected_surrogates.csv')
             if selected.is_file():
@@ -370,3 +386,382 @@ def identified_run(stage):
             return result
         return execute
     return decorate
+# Schema 2 extends the same naming/resolution service. Schema 1 is read and the
+# explicit legacy export command remains available; new producers call begin_artifacts.
+_legacy_resolve = artifact_path
+_context_cache = {}
+_index_stamps = {}
+_negative_scopes = set()
+_no_local_index = set()
+
+
+def _save_index(path, data):
+    atomic_json(path, data)
+    _context_cache[str(path.parent)] = (path, data)
+    _index_stamps[str(path)] = (path.stat().st_mtime_ns, path.stat().st_size)
+
+
+def manifest_path(directory):
+    directory = Path(directory)
+    paths = list(directory.glob('*__manifesto__*.json')) if directory.is_dir() else []
+    if len(paths) > 1:
+        raise ValueError(f'Manifestos canônicos ambíguos em {directory}')
+    return paths[0] if paths else directory / INDEX
+
+
+def _scope(directory):
+    directory = Path(directory).resolve()
+    if str(directory) in _negative_scopes:
+        return None
+    for candidate in (directory, *directory.parents):
+        cached = _context_cache.get(str(candidate))
+        if cached and cached[0].is_file():
+            index, data = cached
+            stamp = (index.stat().st_mtime_ns, index.stat().st_size)
+            if _index_stamps.get(str(index)) != stamp:
+                data = json.loads(index.read_text(encoding='utf-8'))
+                _context_cache[str(candidate)] = (index, data)
+                _index_stamps[str(index)] = stamp
+            return candidate, index, data
+        if str(candidate) in _no_local_index:
+            continue
+        index = manifest_path(candidate)
+        if index.is_file():
+            data = json.loads(index.read_text(encoding='utf-8'))
+            if data.get('schema_version') == 2:
+                _context_cache[str(candidate)] = (index, data)
+                _index_stamps[str(index)] = (index.stat().st_mtime_ns, index.stat().st_size)
+                return candidate, index, data
+            if candidate == directory:
+                break
+        else:
+            _no_local_index.add(str(candidate))
+    _negative_scopes.add(str(directory))
+    return None
+
+
+def begin_artifacts(directory, *, dataset, stage, algorithm='SEM_MODELO',
+                    representation='SEM_REPRESENTACAO', run_id=None, configuration=None, parent_run_id=None):
+    """Enroll ONLY subsequent writes; never move/rename pre-existing files."""
+    directory = Path(directory).resolve()
+    _negative_scopes.clear()
+    _no_local_index.discard(str(directory))
+    directory.mkdir(parents=True, exist_ok=True)
+    existing = manifest_path(directory)
+    if existing.is_file():
+        data = json.loads(existing.read_text(encoding='utf-8'))
+        if data.get('schema_version') == 2:
+            updated_context = dict(dataset=members(dataset), algorithm=members(algorithm),
+                representation=members(representation), stage=stage, run_id=str(run_id or data['run_id']),
+                configuration=json.loads(json.dumps(asdict(configuration) if is_dataclass(configuration) else configuration or {}, default=str), parse_constant=lambda value: None))
+            if data.get('write_context', {k:data[k] for k in updated_context}) != updated_context:
+                data['write_context'] = updated_context
+                _save_index(existing, data)
+            _context_cache[str(directory)] = (existing, data)
+            return existing
+    legacy = [p.relative_to(directory).as_posix() for p in directory.rglob('*') if p.is_file()]
+    context = dict(dataset=members(dataset), algorithm=members(algorithm), representation=members(representation),
+                   stage=stage, run_id=str(run_id or directory.name),
+                   configuration=json.loads(json.dumps(asdict(configuration) if is_dataclass(configuration)
+                                                       else configuration or {}, default=str), parse_constant=lambda value: None))
+    index = directory / filename(**context, content='manifesto', details='indice',
+                                  extension='json')
+    data = dict(schema_version=2, **context, configuration_hash=digest(context['configuration']),
+                created_at=now(), updated_at=now(), versions=versions(), state='active',
+                parent_run_id=parent_run_id, inputs=[], artifacts=[], children=[], legacy_paths=legacy,
+                path_base='directory_containing_this_manifest', canonical=True)
+    _save_index(index, data)
+    _context_cache[str(directory)] = (index, data)
+    return index
+
+
+def _role_context(directory, role, data, override=None):
+    base = data.get('write_context', data)
+    context = {k: base[k] for k in ('dataset', 'algorithm', 'representation', 'stage', 'run_id', 'configuration')}
+    context.update(override or {})
+    cfg = context['configuration']
+    nested = cfg.get('config', cfg)
+    if not isinstance(nested, dict):
+        nested = {}
+    nested = nested.get('training', nested)
+    # Infer explicit individual outputs from the real training grid, including tuning subfolders.
+    for algorithm in nested.get('models', []):
+        for ds in nested.get('descriptor_sets', []):
+            label = '+'.join(d.replace(':', '_k') for d in ds).replace('+', '_')
+            signature = f'{algorithm}_{label}'
+            if role.startswith(f'searches/{signature}/') or Path(role).name.startswith(signature + '_'):
+                context.update(algorithm=[algorithm], representation=['+'.join(ds)])
+    if role.startswith('searches/'):
+        context['stage'] = 'tuning'
+    elif ('surrogate_cv_' in role or role.endswith('_test_predictions.csv')
+          or role.endswith(('_summary.csv', '_folds.csv')) or role.startswith('figures/validation_')):
+        context['stage'] = 'avaliacao'
+    for model in cfg.get('model_sources', []):
+        if str(model.get('model_id', '')) and model['model_id'] in role:
+            algorithm = model.get('algorithm', model.get('model'))
+            if algorithm:
+                context['algorithm'] = [('AG-' if context['stage'] == 'otimizacao' else '') + algorithm]
+            representation = model.get('representation', model.get('descriptors'))
+            if representation:
+                context['representation'] = [representation]
+    return context
+
+
+def artifact_path(directory, role, *, verify=True, write=False, context=None):
+    """One canonical file per logical role; old paths/schema-1 remain readable."""
+    directory, relative = Path(directory), Path(role)
+    if relative.is_absolute() or '..' in relative.parts:
+        raise ValueError('Papel de artefato deve ser relativo à execução.')
+    if relative.name == INDEX:
+        return manifest_path(directory)
+    if not relative.suffix:
+        return directory / relative
+    if relative.parent != Path('.'):
+        nested_scope = _scope(directory / relative.parent)
+        if nested_scope and nested_scope[0] != directory.resolve() and nested_scope[0].is_relative_to(directory.resolve()):
+            return artifact_path(directory / relative.parent, relative.name, verify=verify, write=write, context=context)
+    scoped = _scope(directory)
+    if scoped is None:
+        return _legacy_resolve(directory, role, verify=verify)
+    root, index, data = scoped
+    logical = ((directory.resolve().relative_to(root) / relative).as_posix())
+    # Accept an already resolved canonical basename (e.g. portable pending-dataset manifests).
+    physical = directory / relative
+    entries = [a for a in data['artifacts'] if a['role'] == logical or a['path'] == logical]
+    if entries:
+        entry = entries[0]
+        target = root / entry['path']
+        allowed_root = root.parent if entry.get('reference') else root
+        if not target.resolve().is_relative_to(allowed_root):
+            raise ValueError('Caminho fora da execução no manifesto.')
+        if verify and not write and entry.get('sha256') and target.is_file() and file_digest(target) != entry['sha256']:
+            raise ValueError(f'Integridade alterada no artefato: {target}')
+        return target
+    if logical in data.get('legacy_paths', []) or (physical.is_file() and not write):
+        return physical
+    ctx = _role_context(root, logical, data, context)
+    suffix = '.tar.gz' if relative.name.endswith('.tar.gz') else relative.suffix
+    stem = relative.name[:-len(suffix)] if suffix else relative.name
+    details = '-'.join(filter(None, [
+        f"seed{ctx['configuration'].get('seed')}" if ctx['configuration'].get('seed') is not None else '',
+        logical.rsplit('/', 1)[0] if '/' in logical else '',
+        digest(logical[:-len(suffix)] if suffix else logical)[:10]]))
+    content = {'model': 'pipeline', 'metadata': 'metadados'}.get(stem, stem)
+    for prefix in ('external_validation_', 'surrogate_'):
+        if content.startswith(prefix):
+            content = content[len(prefix):]
+    if stem.endswith('_test_predictions'):
+        content = 'predicoes_teste'
+    if 'docking_pending_by_model' in relative.parts or 'docking_pending_by_model' in Path(logical).parts:
+        content, details = 'pendentes_modelo', stem[:10] + '-' + digest(logical)[:10]
+    if re.fullmatch(r'[0-9a-f]{64}', stem) and suffix == '.npz':
+        content, details = 'embeddings_brutos', 'vetor-' + stem[:12]
+    if ctx['stage'] == 'cache_descritores':
+        content = 'atributos' if suffix == '.csv' else 'metadados_atributos'
+    if stem.startswith('trial_'):
+        content, details = 'tentativa', stem + '-' + details
+    name = filename(**ctx, content=content, details=details, extension=suffix)
+    target = directory.resolve() / relative.parent / name
+    if write:
+        entry = {'role': logical, 'path': target.resolve().relative_to(root).as_posix(),
+                 'original_name': relative.name, 'original_role': logical, 'sha256': None,
+                 'dataset': members(ctx['dataset']), 'algorithm': members(ctx['algorithm']),
+                 'representation': members(ctx['representation']), 'stage': ctx['stage']}
+        data['artifacts'].append(entry)
+        data['updated_at'] = now()
+        data['state'] = 'active'
+        _save_index(index, data)
+    return target
+
+
+def _seal(directory, index, *, inputs=(), parent_run_id=None, dry_run=False):
+    scoped = _scope(directory)
+    data = scoped[2]
+    previous = json.loads(index.read_text(encoding='utf-8'))
+    # Audit unregistered generated files in a new scope (e.g. legacy adapter reports).
+    child_roots = {p.parent for p in directory.rglob('*__manifesto__*.json') if p.parent != directory}
+    known = {r['path'] for r in data['artifacts']}
+    pending = []
+    for path in sorted(directory.rglob('*')):
+        relative = path.relative_to(directory).as_posix()
+        if (not path.is_file() or path == index or relative in known or relative in data.get('legacy_paths', [])
+                or EXPORTS in path.parts or '_provenance' in path.parts or path.suffix in ('.tmp', '.lock')
+                or any(parent in child_roots for parent in path.parents)):
+            continue
+        if dry_run:
+            pending.append(relative)
+            continue
+        target = artifact_path(directory, relative, write=True, verify=False)
+        if target != path:
+            path.rename(target)
+    if dry_run:
+        return {**data, 'unregistered_files': pending}
+    data = _scope(directory)[2]
+    # Resolve links; plain backticked logical role identifiers remain valid documentation.
+    mapping = {r['role']: r['path'] for r in data['artifacts']}
+    for record in data['artifacts']:
+        path = directory / record['path']
+        if not path.is_file():
+            continue
+        if path.suffix == '.md':
+            original_text = text = path.read_text(encoding='utf-8')
+            for role, actual in sorted(mapping.items(), key=lambda p: -len(p[0])):
+                local = posixpath.relpath(actual, path.parent.relative_to(directory).as_posix() or '.')
+                text = text.replace('](' + role + ')', '](' + local + ')')
+            if text != original_text:
+                path.write_text(text, encoding='utf-8')
+        checksum = file_digest(path)
+        record.update(sha256=checksum, source_sha256=checksum, bytes=path.stat().st_size)
+    children = []
+    for child in sorted(child_roots):
+        child_index = manifest_path(child)
+        relative = child_index.relative_to(directory).as_posix()
+        checksum = file_digest(child_index)
+        context = {k:data[k] for k in ('dataset','algorithm','representation','stage','run_id','configuration')}
+        name = filename(**context, content='manifesto_filho', details=child.name[:8] + '-' + checksum[:10], extension='json')
+        snapshot = directory / '_provenance' / name
+        _export(child_index, snapshot, data=child_index.read_bytes())
+        children.append(dict(path=snapshot.relative_to(directory).as_posix(), base=child.relative_to(directory).as_posix(),
+                             sha256=checksum, locator=relative))
+    data.update(artifacts=sorted([a for a in data['artifacts'] if (directory / a['path']).is_file()], key=lambda a: a['role']), children=children,
+                state='complete', updated_at=now(), inputs=list(inputs) or data['inputs'])
+    if parent_run_id is not None:
+        data['parent_run_id'] = parent_run_id
+    if {k:v for k,v in previous.items() if k!='updated_at'} == {k:v for k,v in data.items() if k!='updated_at'}:
+        data['updated_at'] = previous['updated_at']
+        return index
+    _save_index(index, data)
+    return index
+
+
+def artifact_directories(root, role, *, recursive=True):
+    root = Path(root)
+    pattern = '**/' if recursive else '*/'
+    candidates = {p.parent for p in root.glob(pattern + Path(role).name)}
+    candidates.update(p.parent for p in root.glob(pattern + '*__manifesto__*.json'))
+    candidates.update(p.parent for p in root.glob(pattern + INDEX))
+    return sorted(p for p in candidates if EXPORTS not in p.parts and artifact_path(p, role, verify=False).is_file())
+
+
+def experiment_directories(root):
+    return [p for p in artifact_directories(root, 'experiment.json') if 'database_snapshot' not in p.parts]
+
+
+def cache_vector_path(root, key, identity):
+    legacy = Path(root) / (key + '.npz')
+    if legacy.is_file():
+        return legacy
+    existing = artifact_path(root, key + '.npz', verify=False)
+    if existing.is_file():
+        return existing
+    begin_artifacts(root, dataset='COMPARTILHADA', stage='cache', representation='esm2_vinicius',
+                    run_id=digest(identity), configuration=identity)
+    return artifact_path(root, key + '.npz', write=True, verify=False)
+
+
+def artifact_record(path):
+    path = Path(path).resolve()
+    scoped = _scope(path.parent)
+    if scoped:
+        root, _, data = scoped
+        relative = path.relative_to(root).as_posix()
+        return next((r for r in data['artifacts'] if r['path'] == relative), None)
+    return None
+
+
+def link_artifact(directory, role, target):
+    """Reference a related canonical file without duplicating its contents."""
+    directory, target = Path(directory).resolve(), Path(target).resolve()
+    root, index, data = _scope(directory)
+    if not target.is_file() or not target.is_relative_to(root.parent):
+        raise ValueError('Referência deve apontar para um artefato existente no mesmo estudo.')
+    original = artifact_record(target) or {}
+    logical = (directory.relative_to(root) / role).as_posix()
+    entry = {'role': logical, 'path': os.path.relpath(target, root).replace('\\', '/'),
+             'original_name': role, 'reference': True, 'sha256': file_digest(target),
+             **{key: original.get(key, data[key]) for key in ('dataset','algorithm','representation','stage')}}
+    data['artifacts'] = [r for r in data['artifacts'] if r['role'] != logical] + [entry]
+    _save_index(index, data)
+    return target
+
+
+def esm2_source_signature(path):
+    """Normalize ONLY the audited storage seam to its v1 spelling.
+
+    Every other byte still participates in the signature. This preserves old
+    scientific contracts across this IO-only edit, not across encoder changes.
+    """
+    source = Path(path).read_bytes()
+    source = source.replace(b'from .artifact_names import cache_vector_path, esm2_source_signature\n', b'')
+    source = source.replace(b'esm2_source_signature(Path(__file__))', b'file_digest(Path(__file__))')
+    source = source.replace(b"cache_vector_path(root, key, identity)", b"root / f'{key}.npz'")
+    return sha256(source).hexdigest()
+def _markdown_text(path, text):
+    path = Path(path)
+    def replace_link(match):
+        target = match.group(2)
+        raw = target[1:-1] if target.startswith('<') else target
+        if raw.startswith(('#','/')) or re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:',raw):
+            return match.group(0)
+        bare, separator, anchor = raw.partition('#')
+        logical = path.parent / bare
+        actual = artifact_path(logical.parent, logical.name, verify=False)
+        if not actual.is_file():
+            return match.group(0)
+        rewritten = os.path.relpath(actual,path.parent).replace('\\','/')
+        if separator:
+            rewritten += '#' + anchor
+        if target.startswith('<'):
+            rewritten = '<'+rewritten+'>'
+        return match.group(1)+rewritten+match.group(3)
+    return re.sub(r'(!?\[[^\]]*\]\()(<[^>]*>|[^)\s]+)([^)]*\))',replace_link,text)
+
+
+def write_markdown(path, text):
+    path = Path(path)
+    text = _markdown_text(path,text)
+    path.write_text(text,encoding='utf-8')
+    return path
+
+
+def audit_artifacts(root):
+    """Read-only audit: distinguish canonical outputs, historical files and inputs."""
+    root = Path(root).resolve()
+    indexes = sorted({*root.rglob('*__manifesto__*.json'), *root.rglob(INDEX)})
+    indexes = [p for p in indexes if EXPORTS not in p.parts and '_provenance' not in p.parts]
+    known, historical, inputs, problems, contexts = set(), set(), set(), [], []
+    for index in indexes:
+        document = json.loads(index.read_text(encoding='utf-8'))
+        known.add(index.resolve())
+        if document.get('schema_version') != 2:
+            historical.update(p.resolve() for p in index.parent.rglob('*') if p.is_file())
+            continue
+        contexts.append(index)
+        historical.update((index.parent/p).resolve() for p in document.get('legacy_paths', []))
+        for source in document.get('inputs', []):
+            if source.get('path'):
+                inputs.add(Path(source['path']).resolve())
+        for entry in [*document['artifacts'], *document.get('children', [])]:
+            path = (index.parent/entry['path']).resolve()
+            allowed = index.parent.parent if entry.get('reference') else index.parent
+            if not path.is_relative_to(allowed):
+                problems.append({'kind':'unsafe_path','manifest':str(index),'path':str(path)})
+                continue
+            known.add(path)
+            if not path.is_file():
+                problems.append({'kind':'missing','path':str(path)})
+            elif entry.get('sha256') and file_digest(path) != entry['sha256']:
+                problems.append({'kind':'hash_mismatch','path':str(path)})
+            if path.is_file() and len(path.name.split('__')) != 7:
+                problems.append({'kind':'noncanonical_name','path':str(path)})
+    files = [p.resolve() for p in root.rglob('*') if p.is_file()]
+    temporary = {p for p in files if p.suffix in ('.tmp','.lock') or p.name.endswith(('-wal','-shm','-journal'))}
+    operational = {p for p in files if p.name.startswith('COMPARTILHADA__SEM_MODELO__SEM_REPRESENTACAO__')
+                   and len(p.name.split('__')) == 7 and p.name.split('__')[3:5] in
+                   (['docking','banco'], ['preferencias','protocolo_padrao'])
+                   and p.name.split('__')[-1].startswith('operacional-')}
+    unresolved = [p for p in files if p not in known | historical | inputs | temporary | operational]
+    problems += [{'kind':'unregistered','path':str(p)} for p in unresolved]
+    return {'root':str(root),'schema2_manifests':len(contexts),'registered_files':len(known),
+            'historical_files':len(historical),'declared_inputs':len(inputs),'temporary_files':len(temporary),
+            'operational_files':len(operational), 'files':len(files),'issues':problems,'ok':not problems}

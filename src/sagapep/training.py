@@ -1,5 +1,6 @@
 """Module 2: experimental validation followed by a separate full-data final fit."""
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 from dataclasses import asdict
 import json
@@ -18,7 +19,7 @@ from .representations import canonical_descriptors, feature_names, is_esm2, esm2
 from .domain import ApplicabilityDomain
 from .registry import ModelBundle, ModelCatalog
 from .surrogates import SurrogateConfig, configuration_seed, fit_surrogate, repeated_cv
-from .artifact_names import identified_run
+from .artifact_names import identified_run, begin_artifacts
 
 
 @identified_run('treinamento')
@@ -33,16 +34,19 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
         if not evaluate:
             raise ValueError('vinicius_random_search exige avaliação; não pode omitir CV/teste.')
         return train_profile(dataset, config, catalog, output, status=status, artifact_run_id=artifact_run_id)
-    if (output / "training_configuration.json").exists():
+    if (artifact_path(output, 'training_configuration.json')).exists():
         raise FileExistsError(f"Treinamento já registrado em {output}; escolha outra pasta.")
     training_id = identifier("training")
     artifact_run_id = artifact_run_id or training_id
+    begin_artifacts(output, dataset=dataset.config.dataset_id, stage='treinamento', algorithm=config.models,
+                    representation=[label(s) for s in config.descriptor_sets], run_id=artifact_run_id,
+                    configuration={'config': asdict(config), 'seed': config.seed})
     indices = np.arange(len(dataset.frame))
     development, test = (train_test_split(indices, test_size=config.test_fraction, random_state=config.seed)
                          if config.test_fraction else (indices, np.array([], dtype=int)))
     if evaluate and (len(development) < 2 * config.n_splits or (len(test) and len(test) < 2)):
         raise ValueError("A CV exige pelo menos duas observações por dobra e o teste, quando usado, pelo menos duas.")
-    write_json(output / "training_configuration.json", {"training_id": training_id,
+    write_json(artifact_path(output, "training_configuration.json", write=True, verify=False), {"training_id": training_id,
         "artifact_run_id": artifact_run_id,
         "dataset_fingerprint": dataset.fingerprint, "config": asdict(config), "versions": versions(),
         "created_at": now(), "evaluation_enabled": evaluate, "development_rows": development.tolist(), "test_rows": test.tolist(),
@@ -50,9 +54,9 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
     y = dataset.frame.target.to_numpy(float)
     summaries, folds_all, predictions_all, ids = [], [], [], []
     def checkpoint_models():
-        temporary = output / "trained_models.csv.tmp"
+        temporary = artifact_path(output, "trained_models.csv.tmp", write=True, verify=False)
         catalog.table(ids).to_csv(temporary, index=False)
-        temporary.replace(output / "trained_models.csv")
+        temporary.replace(artifact_path(output, "trained_models.csv", write=True, verify=False))
     checkpoint_models()
     for descriptors in dict.fromkeys(canonical_descriptors(s) for s in config.descriptor_sets):
         X = (dataset.features(descriptors, esm2_options=config.esm2_options)
@@ -80,7 +84,7 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
                                 "test_mae": float(mean_absolute_error(y[test], predicted)),
                                 "test_r2": float(r2_score(y[test], predicted))}
                 pd.DataFrame({"row": test, "sequence": dataset.frame.sequence.iloc[test],
-                              "observed": y[test], "predicted": predicted}).to_csv(output / f"{surrogate.name}_test_predictions.csv", index=False)
+                              "observed": y[test], "predicted": predicted}).to_csv(artifact_path(output, f"{surrogate.name}_test_predictions.csv", write=True, verify=False), index=False)
             # This final estimator is NOT used to report validation/test performance.
             final_model = fit_surrogate(X, y, surrogate, random_state=model_seed)
             model_id = identifier("model")
@@ -126,8 +130,8 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
                                          tuple(dataset.frame.sequence), y))
             finally:
                 # Also recover a completed save when interruption occurs just before return.
-                directory = catalog.root / model_id
-                if (directory / "metadata.json").exists() and (directory / "model.joblib").exists():
+                directory = (catalog.root / model_id)
+                if (artifact_path(directory, 'metadata.json')).exists() and (artifact_path(directory, 'model.joblib')).exists():
                     ids.append(model_id)
                     checkpoint_models()
             summary = {"model_id": model_id, "config": surrogate.name, "model": algorithm,
@@ -139,18 +143,18 @@ def train_models(dataset: PreparedDataset, config: TrainingConfig, catalog: Mode
             folds_all.append(folds.assign(model_id=model_id, model=algorithm, descriptors=label(descriptors)))
             predictions_all.append(predictions.assign(model_id=model_id, config=surrogate.name))
             # Checkpoint completed models so interrupted long grids remain inspectable.
-            pd.DataFrame(summaries).sort_values(["rmse_mean", "config"]).to_csv(output / "surrogate_cv_summary.csv", index=False)
+            pd.DataFrame(summaries).sort_values(["rmse_mean", "config"]).to_csv(artifact_path(output, "surrogate_cv_summary.csv", write=True, verify=False), index=False)
     summary = pd.DataFrame(summaries).sort_values(["rmse_mean", "config"], kind="stable")
     all_folds = pd.concat(folds_all, ignore_index=True)
-    all_folds.to_csv(output / "surrogate_cv_folds.csv", index=False)
+    all_folds.to_csv(artifact_path(output, "surrogate_cv_folds.csv", write=True, verify=False), index=False)
     for family in ("single_descriptors", "hybrid_descriptors", "cksnap_k_sweep", "cksaagp_k_sweep"):
         subset = summary.loc[summary.experiments.str.split(";").map(lambda names: family in names)]
         if not subset.empty:
-            subset.assign(experiment=family).to_csv(output / f"{family}_summary.csv", index=False)
-            all_folds.loc[all_folds.model_id.isin(subset.model_id)].assign(experiment=family).to_csv(output / f"{family}_folds.csv", index=False)
+            subset.assign(experiment=family).to_csv(artifact_path(output, f"{family}_summary.csv", write=True, verify=False), index=False)
+            all_folds.loc[all_folds.model_id.isin(subset.model_id)].assign(experiment=family).to_csv(artifact_path(output, f"{family}_folds.csv", write=True, verify=False), index=False)
     predictions = pd.concat(predictions_all, ignore_index=True)
-    predictions.to_csv(output / "surrogate_cv_predictions.csv", index=False)
+    predictions.to_csv(artifact_path(output, "surrogate_cv_predictions.csv", write=True, verify=False), index=False)
     from .reporting import training_report
     report = training_report(output, summary, predictions, dataset, config, perf_counter() - started)
     status(summary[["model_id", "config", "rmse_mean", "rmse_std", "mae_mean", "r2_mean"]].to_string(index=False))
-    return {"output_dir": output, "report": report, "model_ids": ids, "summary": output / "surrogate_cv_summary.csv"}
+    return {"output_dir": output, "report": report, "model_ids": ids, "summary": artifact_path(output, "surrogate_cv_summary.csv", write=True, verify=False)}

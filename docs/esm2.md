@@ -1,5 +1,10 @@
 # ESM-2 no SAGAPEP — perfil da candidata 0.10.1
 
+A candidata 1.0.0 altera os nomes físicos e a resolução de cache, preservando
+valores/contratos científicos e leitores históricos. Exemplos de nomes curtos
+nesta página identificam funções lógicas nas execuções novas; consulte
+[o contrato canônico e suas exceções](artifacts_and_preparation.md).
+
 A candidata 0.11.0 acrescenta o [protocolo de busca e avaliação](hyperparameter_search.md)
 opt-in. Este documento descreve o extrator preservado e o treinamento histórico;
 o novo perfil aplica scaler também aos descritores, Tabela II e ajuste final

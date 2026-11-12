@@ -6,6 +6,65 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Nomes canônicos de artefatos — candidata 1.0.0 (12/11/2026)
+
+Base limpa: `716e1e2b2261fbc2c74d9e6b88a53a660fa8ca08`, candidata 0.11.0,
+PR #14 aberto/draft/sem merge. Branch própria `codex/canonical-artifact-names`.
+MAJOR por substituir nomes físicos nas saídas novas; método científico preservado.
+Pacote, API, CLI e versões de metadados importam a mesma versão 1.0.0 candidata.
+Sem merge, auto-merge, tag ou release definitiva; os PRs anteriores são dependências.
+
+Evidências locais ignoradas em `results/canonical_names_validation/`; registros
+anteriores desta página permanecem históricos. [Contrato e nomes reais](artifacts_and_preparation.md).
+
+| Verificação | Resultado e evidência |
+| --- | --- |
+| Suíte completa local antes do ajuste 8.3 | **322 testes em 370,865 s: 320 aprovados, duas omissões esperadas, zero falhas/erros** (`full_candidate.log`). Omissões: symlink Windows sem privilégio e integração ESM real opt-in, executada abaixo. Inclui 14 regressões novas específicas de nomes/índices/retomada/integridade/compatibilidade/atomicidade. |
+| Integração real CPU | `RealCPUIntegrationTests`: **um teste aprovado em 17,664 s**, opt-in com pesos em cache (`real_cpu_integration.log`). Tokenização, padding, pooling, treino e persistência reais. |
+| Comparação tradicional | `release_comparison.log` e índice do diretório `release_comparison/`: **11 tabelas e previsões dos cinco algoritmos exatamente iguais** à fonte 0.11.0 no mesmo ambiente. AAC, CV 2×1, RF 4 árvores/MLP 4 unidades e 2 épocas, dois AGs/modelo com população 12 e três gerações, validação externa sintética. IDs/caminhos/tempos ficam fora da igualdade numérica. |
+| Comparação ESM-2 | `esm2_comparison/comparison.json`: seis linhas (incluindo duplicata), **6×320 float32 bit a bit iguais**, contrato exatamente igual, extração real CPU das duas árvores fonte, caches novos independentes, pesos/revisão idênticos. |
+| Menu CPU final | `release_menu_smoke/`: menu 2 → duas preparações, matriz 13×320/12 sequências únicas na base com scores, treino/recarga dos cinco regressores e cinco AGs reduzidos. **12 índices schema 2 / 128 arquivos**, zero problemas e zero genéricos desconhecidos na auditoria. `release_menu_smoke_audit.json`. |
+| Tuning CPU final | `release_cpu_smoke/`: 48 sequências/alvos sintéticos, AAC + ESM-2, cinco algoritmos por representação, **dez bundles**, CV 2×1, hold-out 25%, 4 s por busca, recarga e AG por ID explícito. **24 índices / 743 arquivos**, auditoria sem problemas (`release_cpu_audit.json` e `release_cpu_smoke_audit.json`). Quantidade de trials é variável pelo limite de tempo. |
+| Dataset Builder final | `release_dataset_demo/`: LHS/Random article-296, lote sintético de seis sequências, importação parcial/final e CSV READY. **Seis índices / 36 arquivos**, sem problemas (`release_dataset_demo_audit.json`). Nenhum score real inventado. |
+| Docking persistente | `docking_smoke/`: importação sintética, TXT/FASTA de pendências por modelo, exportação CSV, backup SQLite e restauração: todas as tabelas iguais; hashes e experimento de origem preservados. **Quatro índices / 37 arquivos**, sem problemas (`docking_smoke_audit.json`). Dez testes específicos do planejamento também passaram (`docking_pending3.log`) antes da rodada final. |
+| Auditoria do candidato comparado | `release_comparison_candidate_audit.json`: **dez índices / 107 arquivos**, sem problemas; o worker histórico usa intencionalmente seu layout anterior. |
+| Leitura histórica real | Candidato 1.0.0 carrega BR/ESM-2 da candidata 0.11.0 e faz inferência; **1.810 arquivos históricos byte a byte preservados** (`release_legacy_read.json`). Casos sem manifesto/schema 1 também estão na suíte. |
+| Código científico | `protected_science.json`: bytes idênticos de ga.py, domain.py, descriptors.py, descriptor_policy.py, surrogates.py, tuning.py, dataset_sampling.py e config.py; AST de `ModelCatalog.select` e `_catalog_selection` idênticas. SHA científico ESM-2 preservado pela normalização explícita de três costuras de I/O; SHA físico novo registrado separadamente. |
+| Preservação histórica | As 28 fontes de `scripts/analysis/sources.json` mantêm seus hashes; objetos de todas as tags anteriores conferidos com `initial_tags.txt`/`final_tags.txt`. Dados de entrada, pesos válidos e resultados anteriores não foram migrados automaticamente. |
+| Instalação e interfaces | Instalação editável 1.0.0 aprovada, `pip check` sem requisitos quebrados, CLI 1.0.0, help/compileall e links locais conferidos. `cli_audit.json`: auditoria pela CLI sem gravar. Instalação local reutilizou dependências; resolução limpa/Linux dependem do CI. |
+
+A auditoria dinâmica final cobre **1.051 arquivos** nesses cinco conjuntos, sem
+arquivos desconhecidos ou divergências de hash. Os snapshots de proveniência têm
+finalidade própria; modelos, tabelas e matrizes novos não mantêm aliases genéricos.
+O inventário estático final (`write_inventory_final.json`) contém **274 chamadas
+Python candidatas: 165 no runtime/utilitários ativos e 109 em utilitários históricos**.
+Inclui wrappers e temporários: os números não equivalem a 274 formatos de saída.
+Os chamadores de caminhos indiretos foram revisados; o scanner não cobre MJS,
+PowerShell ou LaTeX das fontes arquivadas, cuja exceção é explícita no contrato.
+Não se declara cobertura integral desses utilitários históricos.
+
+O primeiro CI passou em Linux e ESM-2, mas o runner Windows detectou três
+asserções afetadas pela equivalência entre o caminho curto `RUNNER~1` e o
+caminho longo. A escrita canônica agora resolve a raiz antes de retornar o
+caminho, como a leitura já fazia; o histórico continua no lugar. Foi acrescentada
+uma regressão com raiz relativa: **15 testes específicos aprovados** na rodada
+local adicional (`canonical_windows_fix.log`). A suíte do candidato passa a ter
+323 testes; o resultado remoto do commit final fica registrado no
+[PR #15](https://github.com/amaurywalbert/sagapep_framework/pull/15).
+
+As rodadas intermediárias detectaram suposições de nomes curtos, links/hashes
+calculados antes da resolução, contexto ausente em fixtures históricas e um lock
+transitório do Windows. A rodada final acima incorpora as correções e testes de
+falha permanente da escrita atômica, preservando o índice anterior.
+
+Limites: Windows/Python 3.11.9 no ambiente local existente; CUDA e instalação
+limpa não executadas localmente; preset científico completo de 300 s/CV 10×10 nas
+três bases não executado. Alvos dos smokes são sintéticos. Sem docking real,
+fine-tuning ou alteração da seleção de modelos. Use um produtor por pasta de
+execução; não foi introduzida transação de índices entre processos. CI remoto
+do commit final será registrado no PR, sem tratar fila como aprovação.
+
+
 ### Busca de hiperparâmetros e avaliação — candidata 0.11.0
 
 Implementação iniciada sobre `18a436fea8c462451be581e923922b72e5440f8d`,

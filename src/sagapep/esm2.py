@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 import numpy as np
 
 from .artifacts import digest, file_digest
+from .artifact_names import cache_vector_path, esm2_source_signature
 from .descriptors import _validate_sequence
 
 CHECKPOINT = 'facebook/esm2_t6_8M_UR50D'
@@ -50,7 +51,7 @@ def validate_contract(contract):
         raise ValueError('Contrato científico esm2_vinicius incompatível.')
     if not re.fullmatch(r'[0-9a-f]{40}', str(contract.get('revision', ''))):
         raise ValueError('ESM-2 exige a revisão efetiva (commit SHA) dos pesos.')
-    if contract.get('source_sha256') != file_digest(Path(__file__)):
+    if contract.get('source_sha256') != esm2_source_signature(Path(__file__)):
         raise ValueError('Implementação ESM-2 mudou; contrato precisa de auditoria.')
     if not isinstance(contract.get('dependencies'), dict) or not contract['dependencies']:
         raise ValueError('Versões ESM-2 ausentes do contrato.')
@@ -98,7 +99,7 @@ class ESM2Extractor:
         self._config = config
         dependencies = {name: version(name) for name in ('torch', 'transformers', 'tokenizers', 'numpy', 'huggingface-hub')}
         self._contract = {**PROFILE, 'revision': revision, 'dependencies': dependencies,
-                          'source_sha256': file_digest(Path(__file__))}
+                          'source_sha256': esm2_source_signature(Path(__file__))}
         if self.expected_contract is not None and self._contract != self.expected_contract:
             self._contract = None
             raise ValueError('Runtime ESM-2 diverge do contrato persistido (revisão/dependências/extrator). Use o ambiente do treinamento.')
@@ -147,7 +148,7 @@ class ESM2Extractor:
         vectors, missing = {}, []
         for sequence in unique:
             key = digest({'sequence': sequence, 'representation': identity})
-            path = root / f'{key}.npz'
+            path = cache_vector_path(root, key, identity)
             if path.exists():
                 try:
                     with np.load(path, allow_pickle=False) as stored:
