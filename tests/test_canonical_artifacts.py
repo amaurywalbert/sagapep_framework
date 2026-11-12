@@ -173,7 +173,8 @@ class CanonicalArtifactsTests(unittest.TestCase):
 
     def test_first_write_and_reads_share_normalized_absolute_directory(self):
         import os
-        with TemporaryDirectory() as tmp:
+        # Windows runners keep the checkout and default TEMP on different volumes.
+        with TemporaryDirectory(dir=Path.cwd()) as tmp:
             root=Path(tmp)
             relative=Path(os.path.relpath(root,Path.cwd()))
             begin_artifacts(relative,dataset='UESB',stage='treinamento',run_id='r')
