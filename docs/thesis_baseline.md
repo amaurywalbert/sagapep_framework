@@ -8,8 +8,8 @@ sob orientação do professor Dr. Murillo Guimarães Carneiro.
 | Campo | Referência |
 | --- | --- |
 | Designação | Baseline computacional com ESM-2 para o desenvolvimento do framework da tese de doutorado |
-| Versão candidata | 1.0.0; ainda não consolidada |
-| Branch | `codex/canonical-artifact-names`, derivada da candidata 0.11.0 / PR #14 |
+| Versão candidata | 1.0.1; ainda não consolidada |
+| Branch | `codex/ga-cache-progress`, derivada da candidata 1.0.0 / PR #15 |
 | Última release estável | [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2), commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22` |
 | Identidade da candidata | Commit e checks registrados no PR; não há tag definitiva |
 | Condição para integração | Testes do responsável e confirmação explícita de funcionamento do ESM-2, além do CI |

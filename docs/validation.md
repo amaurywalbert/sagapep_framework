@@ -6,6 +6,40 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Cache compartilhado e progresso do AG — candidata 1.0.1 (12/11/2026)
+
+Base `95f3dcc11f70be43fce4c8beb25edb297650102d`, PR #15 aberto/draft, sem merge.
+Branch `codex/ga-cache-progress`; PATCH compatível. Nenhuma tag/release publicada.
+IDs dos ensaios usam UTC de 13/11; execução no fuso America/Sao_Paulo em 12/11.
+[Diagnóstico e aplicação](ga_cache_progress.md). Evidências locais ignoradas:
+`results/ga_progress_validation/`.
+
+| Verificação | Resultado |
+| --- | --- |
+| Suíte completa local | **333 testes em 456,826 s: 331 aprovados, duas omissões esperadas**, sem falhas/erros (`full_final.log`). Omissões: symlink Windows sem privilégio e integração real opt-in. |
+| Novas regressões | Onze testes: consultas indexadas, commit único por lote/cache hits sem regravação, publicação parcial sem varredura, integridade de arquivo não envolvido, recuperação de lote interrompido, legado intacto, heartbeat/flush/encerramento, trajetória/RNG/fitness exatos e duas bases consecutivas. Testes focais adicionais validam fontes iteráveis e caminhos absolutos. |
+| Ensaio com índice real copiado | 264.012 caminhos históricos, 1.069 entradas originais, 20 vetores sintéticos: **21 gravações → uma**, **16,292 s → 1,426 s** (11,4×), mesmos nomes físicos. `benchmark_summary.json`. Não houve escrita no cache original; ensaio de metadados, sem 264 mil vetores físicos nem AG integral. |
+| Smoke ESM-2 CPU | `real_cpu_smoke/`: duas bases/targets distintos, dois BR, quatro AGs de duas gerações/população quatro, um cache compartilhado com 264.012 slots históricos sintéticos. **Dez índices / 127 arquivos físicos**, hashes/nomes/relacionamentos sem divergências. Slots virtuais não são arquivos históricos validados. |
+| Preservação tradicional | Script existente em `comparison/`: **11 tabelas e previsões dos cinco algoritmos exatamente iguais** à fonte 1.0.0 no mesmo ambiente, configuração reduzida AAC/CV 2×1/AG três gerações, sem docking real. |
+| Modelos operacionais do usuário | Mesmos cinco IDs do log, Python global/scikit-learn **1.8.0**, caches novos isolados: **15 previsões exatamente iguais**, 15 arquivos de modelos byte a byte preservados (`user_models_comparison.json`). Sem retreino, sem acesso de escrita ao cache operacional. |
+| Código científico | `scientific_preservation.json`: ga.py, domain.py, descriptors.py, descriptor_policy.py, esm2.py, registry.py, surrogates.py, tuning.py, dataset_sampling.py e config.py com bytes idênticos; seleção do menu com AST idêntica. |
+| Ambiente operacional | Apenas SAGAPEP editável atualizado para 1.0.1, sem índice de rede, sem build isolation e sem dependências. Scikit-learn 1.8.0 preservado; `.venv` de testes continua separada. API/CLI/distribuição sincronizadas. |
+
+A primeira rodada local teve falhas porque a cópia do manifesto de benchmark
+foi colocada como ancestral do diretório temporário dos testes, alterando o seu
+escopo de nomes. O fixture foi isolado em `benchmark_input/`, sem mudança de
+código para contornar os testes; a suíte completa foi então repetida e aprovada.
+O smoke e o benchmark não alteram dados/modelos/cache operacionais existentes.
+
+A correção não altera a sessão Python que já estava aberta. Reiniciar o menu
+é necessário; embeddings completos são reutilizados, mas não há retomada
+automática da geração interrompida. Não foram executados os 50 AGs completos
+nem alterados população, seeds, hiperparâmetros ou threads científicas.
+A suíte integral foi ampliada para 334 casos com a regressão adicional de
+publicação de referências entre etapas, validada também no conjunto focal.
+CI do commit final registrado no PR, incluindo o novo smoke de duas bases.
+
+
 ### Nomes canônicos de artefatos — candidata 1.0.0 (12/11/2026)
 
 Base limpa: `716e1e2b2261fbc2c74d9e6b88a53a660fa8ca08`, candidata 0.11.0,

@@ -9,6 +9,8 @@ on:
       - 'tests/test_preparation_artifacts.py'
       - 'scripts/smoke_menu_preparation.py'
       - 'scripts/smoke_random_search.py'
+      - 'scripts/smoke_ga_cache_progress.py'
+      - 'tests/test_ga_cache_progress.py'
       - 'pyproject.toml'
       - '.gitattributes'
       - '.github/workflows/esm2-cpu.yml'
@@ -45,3 +47,5 @@ jobs:
         run: python scripts/smoke_menu_preparation.py --download-weights
       - name: Exercise opt-in tuning with real CPU embeddings (reduced, synthetic)
         run: python scripts/smoke_random_search.py --esm2
+      - name: Exercise consecutive datasets and shared cache GA progress
+        run: python scripts/smoke_ga_cache_progress.py --legacy-entries 2000

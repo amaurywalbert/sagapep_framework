@@ -4,6 +4,27 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
+### Fixed — candidata 1.0.1 (não publicada)
+
+- Corrige custo quadrático das buscas em caminhos históricos do manifesto e
+  indexa funções/caminhos em memória; evita reler/gravar um índice grande por
+  vetor. Publicação schema 2 passa a respeitar `files`, com commit atômico do
+  lote e sem varrer/recalcular hashes de todo o cache em cada avaliação do AG.
+- Preserva o layout e os vetores históricos; recupera vetores completos após
+  interrupção anterior ao commit do índice. Checkpoints comuns mantêm a escrita
+  imediata; cache reutilizado sem mudanças não regrava o manifesto.
+- Conecta o callback existente de gerações e acrescenta monitor do terminal a
+  cada 15 segundos, com modelo/execução/fase/tempo e flush, inclusive na avaliação
+  inicial. Encerra o monitor em interrupções, sem alterar cálculos ou RNG.
+- Validação: 333 testes locais (331 aprovados, duas omissões), onze regressões
+  novas, duas bases/AGs consecutivos com ESM-2 real e 127 arquivos auditados;
+  11 tabelas/previsões tradicionais e 15 previsões de cinco modelos operacionais
+  exatamente iguais. Ensaio de indexação com cópia de manifesto de 264.012
+  históricos: 21 gravações → uma, 16,292 s → 1,426 s (não é o AG integral).
+- Nenhuma mudança de operadores, fitness, domínio, defaults, seleção ou contrato
+  científico. Candidata PATCH, branch própria, sem merge/tag/release definitiva.
+  [Diagnóstico, aplicação e limites](docs/ga_cache_progress.md).
+
 ### Changed — candidata 1.0.0 (não publicada)
 
 - Novos artefatos físicos usam a infraestrutura central existente, com sete

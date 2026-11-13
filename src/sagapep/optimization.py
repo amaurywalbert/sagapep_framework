@@ -17,13 +17,15 @@ from .ga import GAConfig, GeneticAlgorithm
 from .registry import ModelBundle, ModelCatalog
 from .surrogates import configuration_seed
 from .artifact_names import identified_run, begin_artifacts
+from .optimization_progress import OptimizationProgress
 
 
 class PersistedPredictor:
-    def __init__(self, bundle: ModelBundle, *, esm2_options=None):
+    def __init__(self, bundle: ModelBundle, *, esm2_options=None, progress=None):
         bundle.validate()
         self.bundle = bundle
         self.esm2_options = esm2_options
+        self.progress = progress
         y = bundle.training_targets
         span = max(float(np.ptp(y)), 1.0)
         self.rejection_fitness = float(y.max() + span if bundle.metadata["objective"] == "minimize" else y.min() - span)
@@ -32,9 +34,15 @@ class PersistedPredictor:
     def __call__(self, sequences: list[str]) -> np.ndarray:
         unseen = list(dict.fromkeys(s for s in sequences if s not in self.records))
         if unseen:
+            if self.progress is not None:
+                self.progress.phase(f'calculando atributos/embeddings e atualizando cache: {len(unseen)} sequências')
             X = (self.bundle.transform(unseen, esm2_options=self.esm2_options)
                  if self.esm2_options else self.bundle.transform(unseen))
+            if self.progress is not None:
+                self.progress.phase(f'calculando previsões: {len(unseen)} sequências')
             raw = self.bundle.estimator.predict(X)
+            if self.progress is not None:
+                self.progress.phase(f'verificando domínio: {len(unseen)} sequências')
             distances = self.bundle.domain.distances(X)
             percentiles = self.bundle.domain.percentiles(distances)
             for sequence, score, distance, percentile in zip(unseen, raw, distances, percentiles):
@@ -54,6 +62,8 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     if runs < 1 or seed < 0:
         raise ValueError("runs deve ser positivo e seed não negativa.")
     started = perf_counter()
+    progress = OptimizationProgress(status)
+    progress.message('AG: conferindo o dataset e carregando os modelos selecionados...')
     bundles = catalog.select(dataset.fingerprint, model_ids=model_ids, default=default_selection,
                              dataset=dataset, **({'training_id': training_id} if training_id is not None else {}))
     from .representations import is_esm2, esm2_extractor
@@ -97,18 +107,18 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
         "selection_rank": i} for i, b in enumerate(bundles, 1)])
     selected.to_csv(artifact_path(output, "selected_surrogates.csv", write=True, verify=False), index=False)
     details, histories, candidates, run_rows, finals, domain_rows = [], [], [], [], [], []
-    for bundle in bundles:
+    for model_number, bundle in enumerate(bundles, 1):
         config = bundle.config
         model_id = bundle.metadata["model_id"]
-        predictor = PersistedPredictor(bundle, esm2_options=esm2_options)
+        predictor = PersistedPredictor(bundle, esm2_options=esm2_options, progress=progress)
         shared = {"config": name_by_id[model_id], "model_id": model_id, "model": config.model,
                   "training_config": config.name, "descriptors": bundle.metadata["representation"]}
         for run in range(1, runs + 1):
             run_seed = configuration_seed(seed, config, purpose="ga", run=run,
                 pair_representations=bundle.metadata.get('paired_representation_seeds', False))
-            status(f"AG: {config.name} ({model_id}), execução {run}/{runs}")
             ga = GeneticAlgorithm(ga_config, predictor, seed=run_seed)
-            final, history = ga.run()
+            with progress.running(f"AG: {config.name} ({model_id}), execução {run}/{runs}; modelo {model_number}/{len(bundles)}"):
+                final, history = ga.run(progress=progress.generation)
             histories.append(history.assign(**shared, run=run, seed=run_seed))
             # Retain GA's historical predicted_score column (actually fitness),
             # while making raw prediction and rejection explicit for consumers.
@@ -137,6 +147,7 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
             "nearest_feature_distance_threshold": bundle.domain.threshold, "evaluated_by_ga": len(predictor.records),
             "accepted_by_domain": accepted, "rejected_by_domain": len(predictor.records) - accepted,
             "acceptance_rate": accepted / len(predictor.records), "rejection_fitness": predictor.rejection_fitness})
+    progress.message('AG: avaliações concluídas; gravando tabelas e rankings...')
     evaluated = pd.concat(candidates, ignore_index=True)
     evaluated.to_csv(artifact_path(output, "ga_evaluations.csv", write=True, verify=False), index=False)
     eligible = evaluated.loc[evaluated.within_applicability_domain]
@@ -167,6 +178,7 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     experiment_ranking = selected.merge(run_frame.groupby("model_id", as_index=False).agg(
         ga_best_predicted_score=("predicted_score", agg), ga_mean_best_predicted_score=("predicted_score", "mean")), on="model_id")
     experiment_ranking.sort_values("rmse_mean", kind="stable").to_csv(artifact_path(output, "experiment_ranking.csv", write=True, verify=False), index=False)
+    progress.message('AG: gerando figuras e relatório...')
     figures = create_experiment_figures(output, training_scores=dataset.frame.target,
         training_lengths=dataset.frame.sequence.str.len(), selected=selected, history=history,
         candidates_by_configuration=by_model, objective=ga_config.objective,
@@ -176,6 +188,6 @@ def optimize(dataset: PreparedDataset, catalog: ModelCatalog, output_root: Path,
     metadata["elapsed_seconds"] = elapsed
     write_json(artifact_path(output, "experiment.json", write=True, verify=False), metadata)
     report = optimization_report(output, metadata, selected, run_frame, ranking, top10, history, pd.DataFrame(domain_rows))
-    status(f"Concluído: {report}")
+    progress.message(f"Concluído: {report}")
     return {"output_dir": output, "report": report, "selected_surrogates": artifact_path(output, "selected_surrogates.csv", write=True, verify=False),
             "figures_dir": figures["figures_dir"], "ranking": artifact_path(output, "experiment_ranking.csv", write=True, verify=False)}

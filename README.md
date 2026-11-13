@@ -6,9 +6,9 @@ Pesquisa desenvolvida no Programa de Pós-graduação em Ciência da Computaçã
 Universidade Federal de Uberlândia (UFU), sob orientação do professor
 Dr. Murillo Guimarães Carneiro.
 
-**Candidata v1.0.0, em revisão.** A última versão consolidada é a
+**Candidata v1.0.1, em revisão.** A última versão consolidada é a
 [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2),
-commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata com nomes canônicos aguarda
+commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata com correções de cache e progresso do AG aguarda
 testes e confirmação explícita do responsável para merge e publicação.
 Veja o [contrato da baseline](docs/thesis_baseline.md) e as
 [evidências de validação](docs/validation.md).
@@ -69,6 +69,10 @@ As faixas suportadas estão em `pyproject.toml`; o CI também verifica resoluç�
 limpa. Para recarregar um bundle, preserve as versões registradas nele.
 
 ## Preparar, treinar e executar o AG
+
+Se o AG ficar muito tempo sem saída no terminal, consulte
+[o diagnóstico e a correção de cache/progresso](docs/ga_cache_progress.md).
+A sessão antiga precisa ser encerrada para carregar a atualização.
 
 No menu 2, selecione a base, as colunas e o modo 3; confira a prévia e confirme.
 Pode-se gerar embeddings antes de obter scores. O treinamento exige rótulos

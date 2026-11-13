@@ -1,5 +1,10 @@
 # Preparação e artefatos canônicos — candidata 1.0.0
 
+A candidata 1.0.1 mantém este contrato de nomes e corrige a publicação incremental
+do cache compartilhado. [Diagnóstico, progresso e recuperação de lotes](ga_cache_progress.md).
+O índice dos vetores novos é confirmado por lote; checkpoints comuns continuam
+imediatos. Não há migração automática nem mudança do contrato científico.
+
 Entrega candidata na branch `codex/canonical-artifact-names`, derivada da
 candidata 0.11.0 (`716e1e2b2261fbc2c74d9e6b88a53a660fa8ca08`). Sem merge,
 auto-merge, tag ou release definitiva. Os PRs anteriores continuam preservados.

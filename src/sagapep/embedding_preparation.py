@@ -50,18 +50,14 @@ def cache_status(extractor, sequences):
 
 
 def publish_cache(extractor, sequences):
-    """Identified shared views use links, never one cache per dataset."""
+    """Commit only this validated vector batch; never rescan the shared cache."""
     identity = {**extractor.contract, 'device_used': extractor.runtime['device_used']}
     root = artifact_path(Path(extractor.options.cache_dir), digest(identity), write=True, verify=False)
     files = [digest({'sequence': s, 'representation': identity}) + '.npz' for s in dict.fromkeys(sequences)]
     if not files:
         return
-    if not manifest_path(root).is_file():
-        return  # Historical shared caches are read in place, never automatically republished.
-    if json.loads(manifest_path(root).read_text(encoding='utf-8')).get('schema_version') != 2:
-        return
     publish_artifacts(root, dataset='compartilhado', algorithm='sem_modelo', representation='esm2_vinicius',
-        stage='cache', run_id=digest(identity), configuration=identity, files=files)
+        stage='cache', run_id=digest(identity), configuration=identity, files=files, canonical_only=True)
 
 
 @dataclass

@@ -1,3 +1,16 @@
+# Candidata v1.0.1 — cache e progresso do AG (rascunho)
+
+Corrige varreduras quadráticas e regravação do índice por vetor em cache grande;
+publica somente o lote utilizado. Acrescenta gerações/fases/tempo e heartbeat de
+15 segundos, preservando integralmente o AG e contratos científicos.
+
+333 testes locais (331 aprovados, duas omissões), onze novas regressões, duas bases
+com ESM-2 real em CPU, 127 arquivos auditados e previsões operacionais preservadas.
+[Diagnóstico e instruções para reiniciar a sessão](ga_cache_progress.md).
+CI final no PR da branch `codex/ga-cache-progress`; sem merge/tag/release definitiva.
+
+---
+
 # Candidata v1.0.0 — artefatos canônicos (rascunho)
 
 Substitui nomes físicos genéricos nas execuções novas por um arquivo canônico

@@ -181,11 +181,17 @@ def _file_context(source, relative, context, configuration):
 
 def publish_artifacts(directory, *, dataset, stage, algorithm='sem_modelo',
                       representation='sem_representacao', run_id=None, configuration=None,
-                      inputs=(), files=None, parent_run_id=None, dry_run=False):
+                      inputs=(), files=None, parent_run_id=None, dry_run=False, canonical_only=False):
     directory = Path(directory).resolve()
+    scoped = _scope(directory)
+    if scoped and scoped[0] == directory:
+        if files is not None:
+            return _seal_selected(directory, scoped[1], files, inputs=inputs,
+                                  parent_run_id=parent_run_id, dry_run=dry_run)
+        return _seal(directory, scoped[1], inputs=inputs, parent_run_id=parent_run_id, dry_run=dry_run)
+    if canonical_only:
+        return None
     index = manifest_path(directory)
-    if index.is_file() and json.loads(index.read_text(encoding='utf-8')).get('schema_version') == 2:
-        return _seal(directory, index, inputs=inputs, parent_run_id=parent_run_id, dry_run=dry_run)
     if dry_run:
         if not directory.is_dir():
             raise ValueError('Simulação exige um diretório existente.')
@@ -393,10 +399,28 @@ _context_cache = {}
 _index_stamps = {}
 _negative_scopes = set()
 _no_local_index = set()
+_resolution_indexes = {}
+_dirty_indexes = set()
+
+
+def _lookups(root, data):
+    """Index roles and historical paths once per loaded manifest, never per vector."""
+    key = str(root)
+    cached = _resolution_indexes.get(key)
+    artifacts, legacy = data['artifacts'], data.get('legacy_paths', [])
+    if (cached is None or cached['data'] is not data or cached['artifacts'] is not artifacts
+            or cached['legacy_source'] is not legacy or cached['count'] != len(artifacts)):
+        cached = {'data': data, 'artifacts': artifacts, 'legacy_source': legacy,
+                  'legacy': set(legacy), 'roles': {a['role']: a for a in artifacts},
+                  'paths': {a['path']: a for a in artifacts}, 'count': len(artifacts)}
+        _resolution_indexes[key] = cached
+    return cached
 
 
 def _save_index(path, data):
     atomic_json(path, data)
+    _negative_scopes.discard(str(path.parent))
+    _dirty_indexes.discard(str(path))
     _context_cache[str(path.parent)] = (path, data)
     _index_stamps[str(path)] = (path.stat().st_mtime_ns, path.stat().st_size)
 
@@ -447,9 +471,10 @@ def begin_artifacts(directory, *, dataset, stage, algorithm='SEM_MODELO',
     _negative_scopes.clear()
     _no_local_index.discard(str(directory))
     directory.mkdir(parents=True, exist_ok=True)
-    existing = manifest_path(directory)
+    scoped = _scope(directory)
+    existing = scoped[1] if scoped and scoped[0] == directory else manifest_path(directory)
     if existing.is_file():
-        data = json.loads(existing.read_text(encoding='utf-8'))
+        data = scoped[2] if scoped and scoped[0] == directory else json.loads(existing.read_text(encoding='utf-8'))
         if data.get('schema_version') == 2:
             updated_context = dict(dataset=members(dataset), algorithm=members(algorithm),
                 representation=members(representation), stage=stage, run_id=str(run_id or data['run_id']),
@@ -507,7 +532,7 @@ def _role_context(directory, role, data, override=None):
     return context
 
 
-def artifact_path(directory, role, *, verify=True, write=False, context=None):
+def artifact_path(directory, role, *, verify=True, write=False, context=None, _defer_index=False):
     """One canonical file per logical role; old paths/schema-1 remain readable."""
     directory, relative = Path(directory), Path(role)
     if relative.is_absolute() or '..' in relative.parts:
@@ -519,7 +544,8 @@ def artifact_path(directory, role, *, verify=True, write=False, context=None):
     if relative.parent != Path('.'):
         nested_scope = _scope(directory / relative.parent)
         if nested_scope and nested_scope[0] != directory.resolve() and nested_scope[0].is_relative_to(directory.resolve()):
-            return artifact_path(directory / relative.parent, relative.name, verify=verify, write=write, context=context)
+            return artifact_path(directory / relative.parent, relative.name, verify=verify, write=write,
+                                 context=context, _defer_index=_defer_index)
     scoped = _scope(directory)
     if scoped is None:
         return _legacy_resolve(directory, role, verify=verify)
@@ -527,9 +553,9 @@ def artifact_path(directory, role, *, verify=True, write=False, context=None):
     logical = ((directory.resolve().relative_to(root) / relative).as_posix())
     # Accept an already resolved canonical basename (e.g. portable pending-dataset manifests).
     physical = directory / relative
-    entries = [a for a in data['artifacts'] if a['role'] == logical or a['path'] == logical]
-    if entries:
-        entry = entries[0]
+    lookup = _lookups(root, data)
+    entry = lookup['roles'].get(logical) or lookup['paths'].get(logical)
+    if entry is not None:
         target = root / entry['path']
         allowed_root = root.parent if entry.get('reference') else root
         if not target.resolve().is_relative_to(allowed_root):
@@ -537,7 +563,7 @@ def artifact_path(directory, role, *, verify=True, write=False, context=None):
         if verify and not write and entry.get('sha256') and target.is_file() and file_digest(target) != entry['sha256']:
             raise ValueError(f'Integridade alterada no artefato: {target}')
         return target
-    if logical in data.get('legacy_paths', []) or (physical.is_file() and not write):
+    if logical in lookup['legacy'] or (physical.is_file() and not write):
         return physical
     ctx = _role_context(root, logical, data, context)
     suffix = '.tar.gz' if relative.name.endswith('.tar.gz') else relative.suffix
@@ -568,10 +594,73 @@ def artifact_path(directory, role, *, verify=True, write=False, context=None):
                  'dataset': members(ctx['dataset']), 'algorithm': members(ctx['algorithm']),
                  'representation': members(ctx['representation']), 'stage': ctx['stage']}
         data['artifacts'].append(entry)
+        lookup['roles'][logical] = entry
+        lookup['paths'][entry['path']] = entry
+        lookup['count'] = len(data['artifacts'])
         data['updated_at'] = now()
         data['state'] = 'active'
-        _save_index(index, data)
+        if _defer_index:
+            _dirty_indexes.add(str(index))
+        else:
+            _save_index(index, data)
     return target
+
+
+def _seal_selected(directory, index, files, *, inputs=(), parent_run_id=None, dry_run=False):
+    """Publish the requested cache/sidecar batch without walking unrelated files."""
+    data = _scope(directory)[2]
+    if dry_run:
+        return {**data, 'selected_files': [str(p) for p in files]}
+    selected = {}
+    for role in dict.fromkeys(str(p) for p in files):
+        if Path(role).is_absolute():
+            role = Path(role).resolve().relative_to(directory).as_posix()
+        path = artifact_path(directory, role, verify=False)
+        if not path.is_file():
+            continue
+        lookup = _lookups(directory, data)
+        logical_role = Path(role).as_posix()
+        record = lookup['roles'].get(logical_role) or lookup['paths'].get(logical_role)
+        owner = _scope(path.parent)
+        if record is None and owner and owner[0] != directory:
+            link_artifact(directory, logical_role, path)
+            record = _lookups(directory, data)['roles'][logical_role]
+        if record is None:
+            # Old physical inputs stay in place. Recover an already-written canonical
+            # vector after a process stopped before committing its in-memory batch.
+            logical = Path(role)
+            if logical.as_posix() in _lookups(directory, data)['legacy']:
+                continue
+            target = artifact_path(directory, role, write=True, verify=False, _defer_index=True)
+            if target != path:
+                path.rename(target)
+            path = target
+            record = _lookups(directory, data)['roles'].get(logical_role)
+        if record is not None:
+            selected[record['role']] = (record, path)
+    changed = str(index) in _dirty_indexes
+    for record, path in selected.values():
+        if path.suffix == '.md':
+            original = path.read_text(encoding='utf-8')
+            rewritten = _markdown_text(path, original)
+            if original != rewritten:
+                path.write_text(rewritten, encoding='utf-8')
+        checksum, size = file_digest(path), path.stat().st_size
+        if record.get('sha256') != checksum or record.get('bytes') != size:
+            record.update(sha256=checksum, source_sha256=checksum, bytes=size)
+            changed = True
+    incoming_inputs = list(inputs)
+    if incoming_inputs and data['inputs'] != incoming_inputs:
+        data['inputs'] = incoming_inputs
+        changed = True
+    if parent_run_id is not None and data.get('parent_run_id') != parent_run_id:
+        data['parent_run_id'] = parent_run_id
+        changed = True
+    if changed:
+        data['state'] = 'active' if any(not a.get('sha256') for a in data['artifacts']) else 'complete'
+        data['updated_at'] = now()
+        _save_index(index, data)
+    return index
 
 
 def _seal(directory, index, *, inputs=(), parent_run_id=None, dry_run=False):
@@ -581,10 +670,11 @@ def _seal(directory, index, *, inputs=(), parent_run_id=None, dry_run=False):
     # Audit unregistered generated files in a new scope (e.g. legacy adapter reports).
     child_roots = {p.parent for p in directory.rglob('*__manifesto__*.json') if p.parent != directory}
     known = {r['path'] for r in data['artifacts']}
+    legacy = _lookups(directory, data)['legacy']
     pending = []
     for path in sorted(directory.rglob('*')):
         relative = path.relative_to(directory).as_posix()
-        if (not path.is_file() or path == index or relative in known or relative in data.get('legacy_paths', [])
+        if (not path.is_file() or path == index or relative in known or relative in legacy
                 or EXPORTS in path.parts or '_provenance' in path.parts or path.suffix in ('.tmp', '.lock')
                 or any(parent in child_roots for parent in path.parents)):
             continue
@@ -654,9 +744,11 @@ def cache_vector_path(root, key, identity):
     existing = artifact_path(root, key + '.npz', verify=False)
     if existing.is_file():
         return existing
-    begin_artifacts(root, dataset='COMPARTILHADA', stage='cache', representation='esm2_vinicius',
-                    run_id=digest(identity), configuration=identity)
-    return artifact_path(root, key + '.npz', write=True, verify=False)
+    scoped = _scope(root)
+    if scoped is None or scoped[0] != Path(root).resolve():
+        begin_artifacts(root, dataset='COMPARTILHADA', stage='cache', representation='esm2_vinicius',
+                        run_id=digest(identity), configuration=identity)
+    return artifact_path(root, key + '.npz', write=True, verify=False, _defer_index=True)
 
 
 def artifact_record(path):
@@ -665,7 +757,7 @@ def artifact_record(path):
     if scoped:
         root, _, data = scoped
         relative = path.relative_to(root).as_posix()
-        return next((r for r in data['artifacts'] if r['path'] == relative), None)
+        return _lookups(root, data)['paths'].get(relative)
     return None
 
 
