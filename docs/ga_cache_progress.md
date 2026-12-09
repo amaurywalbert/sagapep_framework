@@ -1,4 +1,4 @@
-# AG sem progresso visível — candidata 1.0.1
+# AG sem progresso visível — baseline 1.1.0
 
 A correção é de indexação e observabilidade. Não altera operadores, fitness,
 domínio, seleção de modelos, seeds, descritores, embeddings ou hiperparâmetros.
@@ -76,7 +76,7 @@ bundles. A instalação editável do SAGAPEP foi atualizada sem atualizar depend
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe" -m sagapep --version
-# SAGAPEP 1.0.1
+# SAGAPEP 1.1.0
 & "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe" -m sagapep interactive
 ```
 
@@ -86,7 +86,7 @@ continuam disponíveis. A pasta da execução interrompida não é removida.
 Use um produtor por pasta/cache; esta entrega não introduz transações de índices
 entre processos concorrentes.
 
-## Validação e limites
+## Validação histórica da correção 1.0.1 e limites
 
 - Suíte local: **333 testes, 331 aprovados e duas omissões esperadas**; integração
   real ESM-2 executada separadamente. Onze regressões novas cobrem custos de

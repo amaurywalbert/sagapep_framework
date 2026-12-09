@@ -6,10 +6,10 @@ Pesquisa desenvolvida no Programa de Pós-graduação em Ciência da Computaçã
 Universidade Federal de Uberlândia (UFU), sob orientação do professor
 Dr. Murillo Guimarães Carneiro.
 
-**Candidata v1.0.1, em revisão.** A última versão consolidada é a
-[v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2),
-commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22`. A candidata com correções de cache e progresso do AG aguarda
-testes e confirmação explícita do responsável para merge e publicação.
+**Baseline computacional v1.1.0.** A consolidação reúne ESM-2, tuning opt-in,
+artefatos canônicos, cache/progresso do AG e a nova base auditada.
+A tag imutável [v1.1.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v1.1.0)
+identifica a entrega integrada à `main` pelo [PR #16](https://github.com/amaurywalbert/sagapep_framework/pull/16).
 Veja o [contrato da baseline](docs/thesis_baseline.md) e as
 [evidências de validação](docs/validation.md).
 
@@ -39,10 +39,10 @@ computacionais e docking não comprovam atividade biológica.
 ## Instalação e primeiro uso
 
 Python **3.11** é o ambiente coberto pelo CI. Enquanto o repositório for privado,
-o clone exige acesso autorizado. Para testar a candidata:
+o clone exige acesso autorizado. Para instalar a baseline:
 
 ```powershell
-git clone --branch codex/canonical-artifact-names https://github.com/amaurywalbert/sagapep_framework.git
+git clone --branch v1.1.0 https://github.com/amaurywalbert/sagapep_framework.git
 cd sagapep_framework
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[esm2]"
@@ -67,6 +67,22 @@ podem ser aplicadas com
 `python -m pip install -c requirements/constraints-tested.txt -e ".[esm2]"`.
 As faixas suportadas estão em `pyproject.toml`; o CI também verifica resolução
 limpa. Para recarregar um bundle, preserve as versões registradas nele.
+
+## Nova base versionada
+
+`data/base_uesb_296.csv` contém 296 registros e scores numéricos na coluna
+`best_docking_score`; a sequência está em `peptide_fasta_sequence`. Há uma duplicata
+idêntica: o CSV original permanece intacto, a preparação supervisionada existente
+registra a exclusão e usa 295 sequências. O menu 2/3 mostra a base e o aviso;
+`dataset-list --include-duplicates` exibe a auditoria. A base padrão continua
+`data/base_uesb.csv`. [Hash, proveniência não informada e reprodução](docs/datasets/base_uesb_296.md).
+
+```powershell
+python -m sagapep prepare --config examples/base_uesb_296_smoke.json --representations AAC --output results/uesb296_preparacao
+python -m sagapep train --config examples/base_uesb_296_smoke.json --output results/uesb296_treino
+```
+
+Esses comandos são ensaios reduzidos de engenharia, sem otimização ou docking.
 
 ## Preparar, treinar e executar o AG
 

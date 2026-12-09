@@ -6,6 +6,35 @@ Os registros históricos não foram reescritos como resultados da consolidação
 
 ## Ambiente e execução
 
+### Consolidação da baseline 1.1.0 — 09/12/2026
+
+O responsável concluiu seus testes funcionais e autorizou expressamente merge e
+publicação, substituindo a espera das candidatas. A entrega integra a cadeia dos
+PRs #13–#16 pelo PR #16 à `main`; a identidade definitiva é a tag `v1.1.0`
+no commit de merge. As restrições registradas nas seções históricas abaixo
+referem-se às datas anteriores, não a uma autorização pendente.
+
+Evidências novas em `results/release_v110_validation/` (ignoradas no Git):
+
+| Verificação desta consolidação | Evidência |
+| --- | --- |
+| Nova base original | 7.862 bytes, 296 linhas, 295 sequências distintas; SHA-256 `fa5d6210eea9d74c35402828ee554b328058dd4c3d785c207dec8db651a873ac`, preservado antes/depois. Metadados e regressão verificam o original; nenhuma origem científica inventada. |
+| Suíte completa local | **340 testes em 482,436 s: 338 aprovados, duas omissões esperadas**, sem erros/falhas (`full_tests.log`). Omissões: symlink Windows sem privilégio e integração real opt-in; a preparação real CPU da nova base foi executada separadamente. |
+| Seis regressões novas | Auditoria estrita, catálogo com aviso, rejeição de conflitos, menus 2/3, preparação AAC e associação ESM-2; seis aprovadas em 15,222 s (`dataset_tests.log`). |
+| Preparação AAC real | 296 entradas, 295 preparadas, uma duplicata registrada na linha CSV 141; matriz 295×20 (`preparation_aac.log`). |
+| ESM-2 real em CPU | Pesos locais, sem rede, nova pasta/cache isolados; 295 sequências únicas calculadas, matriz bruta 296×320, linhas 2–297 preservadas e vetores da duplicata exatamente iguais. Carga persistida validada e associação supervisionada 295×320 (`preparation_esm.log`, `engineering_summary.json`). |
+| Treino reduzido | BR/AAC, CV 2×1, teste 20%, sem AG/docking; bundle/relatório gerados (`training_smoke.log`). É teste de engenharia, não estimativa científica nova da baseline. |
+| Preservação científica | Dez módulos científicos byte a byte iguais ao início da consolidação; seleção de modelos do menu AG com AST idêntica. `engineering_summary.json` lista hashes/contratos verificados. |
+| Instalação e versão | Instalação editável sem atualizar dependências; pacote, CLI e metadados 1.1.0. O TEMP inicial da sandbox foi substituído por pasta própria para o build setuptools. |
+| Integridade documental | Links relativos dos sete documentos de entrada/histórico conferidos; originais das notas/changelog intermediários arquivados em `docs/history/`. |
+
+A suíte completa e os checks finais Linux/Windows/ESM-2 CPU são executados no
+commit desta entrega; resultados e links são registrados no PR #16.
+Reaproveitam-se as evidências anteriores de igualdade das 11 tabelas/previsões
+tradicionais, 15 previsões dos modelos operacionais, encoder real e smokes de
+menu/tuning/duas bases AG descritas abaixo. Não se repete campanha extensa,
+retreino dos modelos do usuário, submissão de docking ou validação biológica.
+
 ### Cache compartilhado e progresso do AG — candidata 1.0.1 (12/11/2026)
 
 Base `95f3dcc11f70be43fce4c8beb25edb297650102d`, PR #15 aberto/draft, sem merge.

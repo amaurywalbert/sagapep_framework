@@ -1,17 +1,16 @@
-# ESM-2 no SAGAPEP — perfil da candidata 0.10.1
+# ESM-2 no SAGAPEP — perfil da baseline 1.1.0
 
-A candidata 1.0.0 altera os nomes físicos e a resolução de cache, preservando
+Desde a integração dos artefatos canônicos, a baseline altera os nomes físicos e a resolução de cache, preservando
 valores/contratos científicos e leitores históricos. Exemplos de nomes curtos
 nesta página identificam funções lógicas nas execuções novas; consulte
 [o contrato canônico e suas exceções](artifacts_and_preparation.md).
 
-A candidata 0.11.0 acrescenta o [protocolo de busca e avaliação](hyperparameter_search.md)
+A baseline oferece o [protocolo de busca e avaliação](hyperparameter_search.md)
 opt-in. Este documento descreve o extrator preservado e o treinamento histórico;
 o novo perfil aplica scaler também aos descritores, Tabela II e ajuste final
 somente no desenvolvimento. Não altera o contrato do encoder nem a seleção do AG.
 
-O contrato do extrator introduzido na candidata 0.9.0 permanece preservado. Na
-candidata 0.10.0, o menu 2 passou a oferecer seleção direta, entrada sem labels,
+O contrato do extrator introduzido no desenvolvimento 0.9.0 permanece preservado. No desenvolvimento 0.10.0, o menu 2 passou a oferecer seleção direta, entrada sem labels,
 NPZ bruto associado às linhas, consumo por `--prepared` e nomes/manifestos
 identificados. [Interface atual e roteiro de teste](artifacts_and_preparation.md).
 

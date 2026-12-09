@@ -1,115 +1,69 @@
-# Candidata v1.0.1 — cache e progresso do AG (rascunho)
+# v1.1.0 — baseline computacional da tese
 
-Corrige varreduras quadráticas e regravação do índice por vetor em cache grande;
-publica somente o lote utilizado. Acrescenta gerações/fases/tempo e heartbeat de
-15 segundos, preservando integralmente o AG e contratos científicos.
+Consolida ESM-2, treinamento e avaliação, tuning opt-in, artefatos canônicos,
+cache/progresso do AG e a nova base auditada. A integração é pelo PR #16 à `main`;
+a tag `v1.1.0` identifica o commit consolidado. Os registros intermediários
+permanecem em `docs/history/`, sem substituir releases anteriores.
 
-333 testes locais (331 aprovados, duas omissões), onze novas regressões, duas bases
-com ESM-2 real em CPU, 127 arquivos auditados e previsões operacionais preservadas.
-[Diagnóstico e instruções para reiniciar a sessão](ga_cache_progress.md).
-CI final no PR da branch `codex/ga-cache-progress`; sem merge/tag/release definitiva.
+## Capacidades disponíveis
 
----
+- Menu 2/CLI: ESM-2 t6/8M congelado, CPU por padrão, 320 atributos, matriz bruta
+  e associação por linha/ID/sequência, inclusive entradas sem scores.
+- BR, RF, KNN, SVM/SVR e MLP selecionáveis. CV repetida, hold-out, scaler por
+  treino, bundles e diagnóstico de compatibilidade. Protocolo histórico padrão;
+  `vinicius_random_search` opt-in com split 90/10, CV 10×10, orçamento flexível
+  de 300 segundos por combinação e bundle ajustado apenas no desenvolvimento.
+- Artefatos novos identificados por sete campos e manifestos schema 2;
+  leitores históricos preservados. Cache compartilhado incremental e terminal
+  com fases/gerações/tempo e heartbeat de 15 segundos durante avaliações do AG.
+- Dataset Builder Random/LHS e importação de docking externo, sem atualização
+  automática dos modelos. Operadores, fitness, domínio, defaults e liberdade
+  de seleção do AG integralmente preservados nesta consolidação.
 
-# Candidata v1.0.0 — artefatos canônicos (rascunho)
+## Nova base e rastreabilidade
 
-Substitui nomes físicos genéricos nas execuções novas por um arquivo canônico
-com base, algoritmo, representação, etapa, conteúdo, detalhes e execução.
-Dados/modelos anteriores continuam legíveis; não há migração automática.
-Menu, CLI, catálogo, tuning, AG, docking e relatórios resolvem por função.
-Os protocolos científicos e a seleção de todos os algoritmos permanecem disponíveis.
+`data/base_uesb_296.csv`: 296 registros, 295 sequências distintas, colunas
+`peptide_fasta_sequence` e `best_docking_score`, todos os scores numéricos finitos.
+SHA-256: `fa5d6210eea9d74c35402828ee554b328058dd4c3d785c207dec8db651a873ac`.
+O CSV original permanece intacto. A duplicata idêntica das linhas 140/141 é
+avisada no menu; a preparação supervisionada existente registra a exclusão da
+segunda ocorrência e usa 295 sequências. A extração bruta conserva 296 posições.
+Origem científica, geração, alvo biológico e protocolo de docking não informados.
+Metadados, exemplo e auditoria: `docs/datasets/base_uesb_296.md`.
+A base padrão não muda.
 
-Validação local: 322 testes (320 aprovados, duas omissões esperadas), mais
-15 regressões específicas após o ajuste de aliases 8.3 do Windows; resultado
-da suíte de 323 testes do commit final no PR #15. Integração real
-ESM-2 em CPU aprovada separadamente; 11 tabelas e previsões dos cinco algoritmos
-exatamente iguais à candidata 0.11.0; matriz ESM-2 6×320 e contrato exatamente iguais.
-[Auditoria, smokes e limites](validation.md) e [convenção/exemplos](artifacts_and_preparation.md).
-
-**Sem merge, auto-merge, tag ou release definitiva.** Aguardar CI remoto e testes
-e autorização do responsável. As notas abaixo são o rascunho histórico 0.10.1;
-a release em draft anterior não foi modificada.
-
----
-
-# v0.10.1 — baseline computacional com ESM-2 (rascunho)
-
-**Candidata, aguardando testes e confirmação explícita do responsável.**
-Estas notas não identificam uma release definitiva ou uma baseline já integrada.
-
-Baseline computacional com ESM-2 para o desenvolvimento do framework da tese
-de doutorado, no Programa de Pós-graduação em Ciência da Computação da UFU,
-sob orientação do professor Dr. Murillo Guimarães Carneiro.
-
-A reprodução do SAGAPEP fornece a referência inicial; embeddings ESM-2
-congelados ampliam as representações. A candidata organiza o ponto de partida
-de engenharia e experimentação das próximas contribuições da tese.
-
-## Comportamento disponível
-
-- Preparação pelo menu principal 2/CLI: escolha ESM-2, aceite sequências sem scores,
-  preserve IDs/ordem/duplicatas e grave matriz bruta 320D com associação às linhas.
-- Perfil `esm2_vinicius`: t6/8M congelado, última camada, 50 tokens, pooling pela
-  máscara incluindo especiais ativos; decisões operacionais e diferenças do
-  manuscrito explicitadas em `docs/esm2.md`.
-- Cache por sequência/contrato/revisão, treino a partir da matriz persistida,
-  StandardScaler ajustado por treino e pipeline recarregável BR/RF/KNN/SVR/MLP.
-  O AG aplica a representação e o pré-processamento do bundle.
-- Nomes identificados em `_artifacts/` e manifestos com proveniência,
-  configuração, versões, vínculos e hashes. Caminhos curtos e histórico mantidos.
-- README/contrato da tese reorganizados, versão runtime centralizada,
-  CI comum Linux/Windows separado da integração ESM-2 real CPU e restrições
-  opcionais das bibliotecas testadas.
-- Produtos de análise/cache/resultados operacionais ignorados; fontes de análise,
-  dados de referência, fixtures e evidências já rastreadas preservados.
-
-## Validação e alcance
-
-O registro atualizado está em `docs/validation.md`. A suíte comum usa mocks do
-encoder; a integração separada utiliza pesos reais CPU. O smoke percorre menu,
-cache, preparo, cinco regressores, persistência/inferência e AG com alvos
-sintéticos e orçamento reduzido. Esses resultados verificam software e não
-reproduzem métricas científicas do artigo ou novo docking.
-
-Na candidata 0.10.1: 289 testes locais (287 aprovados, dois ignorados); integração
-ESM-2 CPU com 14 aprovados; smoke 13×320 com cinco modelos e 55 hashes conferidos;
-11 tabelas e previsões dos cinco algoritmos tradicionais exatamente iguais à
-tag v0.8.2 no ensaio reduzido. O status remoto do commit final está no PR.
-
-## Compatibilidade e limitações
-
-O default tradicional, algoritmos, hiperparâmetros padrão, operadores/fitness
-e AD são preservados. Bundles antigos exigem seu ambiente e assinaturas;
-scikit-learn 1.8.0 não é convertido para 1.9.1. ESM-2 também fixa revisão e
-contrato do extrator. Nenhum modelo histórico é regravado ou resultado renomeado.
-
-O encoder é congelado; não há fine-tuning. A reprodução integral do tuning e do
-protocolo de Duarte et al., aprendizagem ativa, meta-aprendizado e coordenação
-adaptativa permanecem futuras. Há diferenças documentadas de pré-processamento,
-dados e ajuste final em relação ao artigo.
-
-## Instalação da candidata
+## Instalação e reprodução
 
 ```powershell
-git clone --branch codex/esm2-menu-artifact-names https://github.com/amaurywalbert/sagapep_framework.git
+git clone --branch v1.1.0 https://github.com/amaurywalbert/sagapep_framework.git
 cd sagapep_framework
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[esm2]"
+.\.venv\Scripts\python.exe -m sagapep --version
 .\.venv\Scripts\python.exe -m sagapep interactive
+.\.venv\Scripts\python.exe -m sagapep prepare --config examples/base_uesb_296_smoke.json --representations AAC --output results/uesb296_preparacao
 ```
 
-Selecione **2 → base → 3 (ESM-2)**. CPU é padrão; o primeiro uso baixa pesos
-públicos. Para um smoke reduzido automático:
-`python scripts/smoke_menu_preparation.py --download-weights`, no ambiente instalado.
+Python 3.11 é coberto pelo CI. Instale `-e .` para uso tradicional sem ESM-2.
+Pesos são obtidos no primeiro uso; não acompanham a release. No Linux, use
+`.venv/bin/python`. Restrições opcionais: `requirements/constraints-tested.txt`.
 
-## Condições de consolidação
+## Compatibilidade, validação e limites
 
-PR e notas permanecem em rascunho. CI aprovado isoladamente não substitui os testes
-do responsável. Só após sua confirmação explícita será possível integrar pelo
-fluxo normal, finalizar o changelog e identificar o commit consolidado por tag.
-Não habilitar auto-merge ou publicar esta candidata como definitiva.
+Versão MINOR sobre a implementação 1.0.1: descoberta auditada de base com
+duplicatas idênticas e documentação consolidada. Desde a última release publicada
+0.8.2, os nomes físicos novos mudaram: consumidores externos devem resolver
+funções por manifesto/`artifact_path`. Não há migração automática de dados/modelos.
+Preserve ambiente e versões do scikit-learn/extrator para recarregar bundles;
+não contorne incompatibilidades alterando metadados.
 
-A última release consolidada continua sendo v0.8.2. As candidatas intermediárias
-não são publicações independentes. Todas as tags e releases anteriores permanecem
-preservadas. Pesos, modelos, caches, SQLite, bases operacionais e resultados
-volumosos não são anexados a esta entrega.
+Validação local: 340 testes (338 aprovados, duas omissões esperadas), seis novas
+regressões, preparação AAC/ESM-2 real CPU da base 296, treino BR/AAC reduzido,
+instalação e versão consistentes; dez módulos científicos e seleção do AG intactos.
+As verificações desta consolidação e as evidências anteriores reaproveitadas
+estão em `docs/validation.md`; o estado remoto final está no PR #16.
+Não foi repetida campanha científica extensa, treinamento completo ou docking.
+ESM-2 não é um preditor direto de docking; scores previstos, fitness e scores
+observados são distintos. Sem validação biológica, fine-tuning, aprendizagem
+ativa, meta-aprendizado ou coordenação adaptativa implementados nesta baseline.
+Resultados, caches, pesos e bancos operacionais não são anexados à release.

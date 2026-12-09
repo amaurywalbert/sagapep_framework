@@ -1,6 +1,6 @@
-# Treinamento e busca aleatória — candidata 0.11.0
+# Treinamento e busca aleatória — baseline 1.1.0
 
-Na candidata 1.0.0, os nomes listados abaixo são **funções lógicas**: os arquivos
+Na baseline atual, os nomes listados abaixo são **funções lógicas**: os arquivos
 físicos são canônicos e localizados por `artifact_path`/manifesto, inclusive
 checkpoints desde a primeira escrita. [Convenção e compatibilidade](artifacts_and_preparation.md).
 O protocolo de busca desta página permanece o mesmo.

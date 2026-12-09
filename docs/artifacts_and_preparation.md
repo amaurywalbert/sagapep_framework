@@ -1,16 +1,14 @@
-# Preparação e artefatos canônicos — candidata 1.0.0
+# Preparação e artefatos canônicos — baseline 1.1.0
 
-A candidata 1.0.1 mantém este contrato de nomes e corrige a publicação incremental
-do cache compartilhado. [Diagnóstico, progresso e recuperação de lotes](ga_cache_progress.md).
-O índice dos vetores novos é confirmado por lote; checkpoints comuns continuam
-imediatos. Não há migração automática nem mudança do contrato científico.
+Novas execuções usam nomes canônicos; leitores históricos continuam disponíveis.
+O cache compartilhado publica o lote utilizado e o terminal informa fases/tempo
+inclusive durante a avaliação inicial. [Diagnóstico e recuperação](ga_cache_progress.md).
+Checkpoints comuns continuam imediatos. Não há migração automática de resultados.
 
-Entrega candidata na branch `codex/canonical-artifact-names`, derivada da
-candidata 0.11.0 (`716e1e2b2261fbc2c74d9e6b88a53a660fa8ca08`). Sem merge,
-auto-merge, tag ou release definitiva. Os PRs anteriores continuam preservados.
-A mudança é de identificação/persistência; os protocolos e a escolha de todos
-os algoritmos continuam disponíveis. MAJOR porque consumidores externos de
-nomes físicos curtos precisam consultar o manifesto nas novas execuções.
+A identificação física mudou durante o desenvolvimento da versão 1.0.0; scripts
+externos devem consultar funções/manifestos. Protocolos científicos e seleção de
+todos os algoritmos permanecem disponíveis. A [nova base](datasets/base_uesb_296.md)
+é selecionável nos menus 2/3 com auditoria explícita, sem mudança do padrão.
 
 ## Menu principal → 2 → ESM-2
 

@@ -307,13 +307,13 @@ def data_operation(module):
     defaults = FrameworkConfig()
     def data_input():
         from .dataset_builder import discover_datasets
-        datasets = [dict(r) for r in discover_datasets() if r['state'] in ('READY', 'EXTERNAL_VALID') or
+        datasets = [dict(r) for r in discover_datasets(include_duplicates=True) if r['state'] in ('READY', 'EXTERNAL_VALID', 'EXTERNAL_WITH_DUPLICATES') or
                     (module == '2' and r['state'] in ('PENDING', 'PARTIAL'))]
         for record in datasets:
             if Path(record['path']).is_dir():
                 record['path'] = str(artifact_path(Path(record['path']), 'sequences.csv', write=True, verify=False))
         show_table([{'number': i, **r} for i, r in enumerate(datasets, 1)],
-                   [('number', 'Nº'), ('dataset_id', 'Dataset válido'), ('rows', 'Observações'), ('path', 'CSV')])
+                   [('number', 'Nº'), ('dataset_id', 'Dataset auditado'), ('rows', 'Observações'), ('state', 'Estado'), ('path', 'CSV')])
         value = ask('CSV de entrada (número da lista ou caminho)', default=defaults.data.path)
         selected = datasets[int(value) - 1] if value.isdigit() and 1 <= int(value) <= len(datasets) else None
         path = Path(selected['path']) if selected else input_path(value)
@@ -330,7 +330,10 @@ def data_operation(module):
             'objective': ask('Objetivo (minimize/maximize)', default=defaults.data.objective)}
         try:
             from .dataset_builder import audit_dataset
-            preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'])
+            preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'],
+                                    include_duplicates=True)
+            for warning in preview.get('warnings', []):
+                print('Auditoria da base: ' + warning)
             if preview['min_length'] == 1:
                 data['allow_singletons'] = True
                 print(f"Monômeros detectados: {preview['monomers']} sequências. Serão preservados.")

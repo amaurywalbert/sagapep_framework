@@ -145,7 +145,8 @@ def ready_source(path):
     return metadata
 
 
-def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET_COLUMN):
+def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET_COLUMN,
+                  include_duplicates=False):
     """Use the existing strict preparation service without modifying the source."""
     from .config import DataConfig
     from .data import prepare_data
@@ -157,23 +158,34 @@ def audit_dataset(path, *, sequence_column=SEQUENCE_COLUMN, target_column=TARGET
             sequence_column=sequence_column, target_column=target_column,
             invalid_policy='error', conflict_policy='error', allow_singletons=True), Path(directory), ())
         audit = pd.read_csv(artifact_path(prepared.directory, 'data_audit.csv')).iloc[0].to_dict()
-        if audit['rows_input'] != audit['rows_clean']:
+        log = pd.read_csv(artifact_path(prepared.directory, 'validation_log.csv'))
+        excluded = log.loc[log.action.eq('excluded')]
+        duplicate_rows = int(excluded.reason.eq('duplicate_sequence_and_target').sum())
+        duplicates_only = len(excluded) == duplicate_rows == int(audit['rows_input'] - audit['rows_clean'])
+        if audit['rows_input'] != audit['rows_clean'] and not (include_duplicates and duplicates_only):
             raise ValueError('Dataset externo contém duplicatas ou linhas excluídas; consulte prepare explicitamente.')
     if file_digest(path) != before:
         raise ValueError('Fonte mudou durante a auditoria.')
-    return {'dataset_id': identifier, 'path': str(Path(path)), 'sha256': before,
-            'rows': int(audit['rows_clean']), 'min_length': int(audit['min_length']),
+    result = {'dataset_id': identifier, 'path': str(Path(path)), 'sha256': before,
+            'rows': int(audit['rows_input'] if duplicate_rows else audit['rows_clean']), 'min_length': int(audit['min_length']),
             'max_length': int(audit['max_length']),
             'monomers': int(prepared.frame.sequence.str.len().eq(1).sum()),
             'state': 'READY' if ready_source(path) else 'EXTERNAL_VALID'}
+    if duplicate_rows:
+        result.update(state='EXTERNAL_WITH_DUPLICATES', rows_prepared=int(audit['rows_clean']),
+            duplicate_rows=duplicate_rows,
+            warnings=[f'{duplicate_rows} duplicata(s) idêntica(s): origem preservada; preparação supervisionada usa {int(audit["rows_clean"])} sequências.'],
+            duplicate_audit=[{'source_row':int(r.source_row), 'sequence':str(r.sequence), 'target':float(r.target),
+                             'reason':str(r.reason)} for r in excluded.itertuples()])
+    return result
 
 
-def discover_datasets(root=Path('data')):
+def discover_datasets(root=Path('data'), *, include_duplicates=False):
     root = Path(root)
     records = []
     for path in sorted([*root.glob('*.csv'), *((root / 'datasets')).glob('*.csv')]):
         try:
-            records.append(audit_dataset(path))
+            records.append(audit_dataset(path, include_duplicates=include_duplicates))
         except (OSError, ValueError, KeyError, TypeError):
             continue
     for directory in artifact_directories(root / 'pending', 'manifest.json', recursive=False):

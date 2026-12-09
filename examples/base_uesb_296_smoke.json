@@ -1,0 +1,17 @@
+{
+  "data": {
+    "path": "data/base_uesb_296.csv",
+    "dataset_id": "base_uesb_296",
+    "sequence_column": "peptide_fasta_sequence",
+    "target_column": "best_docking_score"
+  },
+  "training": {
+    "models": ["BR"],
+    "descriptor_sets": [["AAC"]],
+    "n_splits": 2,
+    "n_repeats": 1,
+    "test_fraction": 0.2
+  },
+  "default_selection": false,
+  "output": "results/base_uesb_296_smoke"
+}

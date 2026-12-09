@@ -8,26 +8,21 @@ sob orientação do professor Dr. Murillo Guimarães Carneiro.
 | Campo | Referência |
 | --- | --- |
 | Designação | Baseline computacional com ESM-2 para o desenvolvimento do framework da tese de doutorado |
-| Versão candidata | 1.0.1; ainda não consolidada |
-| Branch | `codex/ga-cache-progress`, derivada da candidata 1.0.0 / PR #15 |
-| Última release estável | [v0.8.2](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2), commit `7b9e6cb7421850333c6352e92a6bff6ea61c7d22` |
-| Identidade da candidata | Commit e checks registrados no PR; não há tag definitiva |
-| Condição para integração | Testes do responsável e confirmação explícita de funcionamento do ESM-2, além do CI |
-| Preservação | Sem reescrita de histórico, migração de modelos ou alteração de tags/releases publicadas |
+| Versão | 1.1.0 — baseline computacional estável |
+| Branch principal | `main` |
+| Identidade | Tag imutável `v1.1.0`, criada no commit de merge do PR #16 |
+| Integração | Autorização expressa do responsável em 09/12/2026; checks do repositório preservados |
+| Preservação | Sem reescrita de histórico, migração de modelos ou alteração de tags/releases anteriores |
 
-A candidata 0.10.1 está no commit `18a436fea8c462451be581e923922b72e5440f8d`,
-PR #13 em draft, ainda sem merge. A 0.11.0 é um incremento MINOR por acrescentar
-o perfil compatível e opt-in de busca de hiperparâmetros e avaliação; o protocolo
-histórico continua padrão. Nenhuma candidata intermediária é release estável.
-O changelog conserva seus registros de trabalho.
-A candidata 1.0.0 substitui os nomes físicos das saídas novas por arquivos
-canônicos, preservando os leitores históricos e os protocolos científicos.
-O incremento MAJOR sinaliza a mudança para consumidores externos de nomes curtos.
+A entrega integra o trabalho dos PRs #13–#16: ESM-2/menu, tuning opt-in,
+nomes canônicos, cache/progresso do AG e a nova base auditada. Os registros
+intermediários estão em [histórico de desenvolvimento](history/development_pre_v110.md).
+Os novos nomes físicos requerem adaptação de scripts que acessam nomes genéricos;
+os leitores de resultados e bundles históricos permanecem disponíveis.
 
 A reprodução do SAGAPEP estabelece a referência científica inicial. Embeddings
-ESM-2 congelados ampliam as representações. A candidata passa a ser o ponto
-de partida de engenharia e experimentação das próximas contribuições da tese,
-após validação e integração pelo fluxo normal do repositório.
+ESM-2 congelados ampliam as representações. Esta baseline é o ponto de partida
+de engenharia e experimentação das próximas contribuições da tese.
 
 ## Contratos disponíveis
 
@@ -50,15 +45,16 @@ iniciais; os manuais existentes detalham os contratos:
   [compatibilidade de modelos](model_selection.md).
 
 Scaler e regressor são ajustados dentro de cada treino de CV ou desenvolvimento
-do hold-out. O modelo operacional final usa a base completa, seguindo o contrato
-histórico, e não produz uma nova estimativa de generalização. O AG recarrega esse
+do hold-out. No perfil histórico, o modelo operacional final usa a base completa e não produz
+uma nova estimativa de generalização. No tuning opt-in, o bundle usa somente
+o desenvolvimento e o teste fica reservado, conforme o manual de tuning. O AG recarrega esse
 bundle e usa a mesma representação/pré-processamento. Importação externa não
 retroalimenta modelos. Meta-aprendizado, aprendizagem ativa e adaptação não estão
 implementados.
 
 ## Reproduzir sem alterar o histórico
 
-1. Recupere o commit exato do PR; após publicação, use a tag imutável.
+1. Recupere a tag imutável `v1.1.0` e registre seu commit.
 2. Instale o ambiente e registre as versões efetivas. Para bundles existentes,
    respeite as versões persistidas, inclusive scikit-learn e extrator ESM-2.
 3. Preserve CSV de entrada e seu hash, protocolo de docking, configuração,
@@ -70,7 +66,8 @@ implementados.
 6. Para comparar representações, mantenha a mesma base/divisões e orçamento;
    documente diferenças de pré-processamento, sem atribuir toda variação ao encoder.
 
-UESB e fixtures de referência já rastreadas são preservadas. Bases operacionais
+UESB e fixtures de referência já rastreadas são preservadas. A nova
+[base UESB 296](datasets/base_uesb_296.md) acompanha esta entrega, com original e auditoria. Bases operacionais
 LHS/Random, pesos, caches, SQLite e modelos treinados não acompanham esta entrega.
 O Dataset Builder gera sequências sem scores; docking e finalização são etapas
 distintas. Nenhum score sintético dos smoke tests representa docking real.
@@ -78,13 +75,12 @@ distintas. Nenhum score sintético dos smoke tests representa docking real.
 A [validação](validation.md) separa suíte comum com mocks, integração real CPU,
 smoke reduzido e comparações determinísticas. O CI comum não instala o extra ESM-2
 nem baixa pesos; um workflow específico valida o encoder real em CPU.
-A [nota de release 0.10.1 em rascunho](release_notes.md) preserva a preparação
-anterior. A candidata 0.11.0 está descrita no [changelog](../CHANGELOG.md) e no
-manual de tuning; nenhuma das duas foi consolidada.
+As [notas da versão](release_notes.md) descrevem a entrega; os rascunhos
+anteriores permanecem no [histórico](history/release_notes_pre_v110.md).
 
 ## Limites e evolução
 
-A candidata 0.11.0 oferece [tuning conforme Tabela II, CV e teste](hyperparameter_search.md),
+A baseline oferece [tuning conforme Tabela II, CV e teste](hyperparameter_search.md),
 com ambiguidades e política temporal flexível explicitadas. Não reproduz
 splits/seeds não informados pelos autores ou todas as métricas do artigo.
 BOS/EOS, biblioteca, precisão e
