@@ -1,4 +1,5 @@
 """Numerical exploration is additive, auditable, and independent of protocol certification."""
+from sagapep.artifact_names import artifact_path
 from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 import json
@@ -85,18 +86,18 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         cls.temp = TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         cls.exp = experiment(cls.root, sequences=('AAG', 'GAA', 'AAA', 'WWW', 'RR'))
-        evaluations = pd.read_csv(cls.exp / 'ga_evaluations.csv')
+        evaluations = pd.read_csv(artifact_path(cls.exp, 'ga_evaluations.csv'))
         evaluations['predicted_score'] = [3., 1., 2., 0., 4., 1., 1., 1., 1., 1.]
         evaluations['within_applicability_domain'] = ~evaluations.peptide.eq('WWW')
         duplicate = evaluations.loc[evaluations.peptide.eq('AAG')].assign(run=2)
-        pd.concat([evaluations, duplicate]).to_csv(cls.exp / 'ga_evaluations.csv', index=False)
-        evaluations.loc[evaluations.peptide.isin(['AAG', 'GAA', 'AAA'])].to_csv(cls.exp / 'top10_by_model.csv', index=False)
-        cls.source = cls.root / 'docking.csv'
+        pd.concat([evaluations, duplicate]).to_csv(artifact_path(cls.exp, 'ga_evaluations.csv'), index=False)
+        evaluations.loc[evaluations.peptide.isin(['AAG', 'GAA', 'AAA'])].to_csv(artifact_path(cls.exp, 'top10_by_model.csv'), index=False)
+        cls.source = artifact_path(cls.root, 'docking.csv')
         pd.DataFrame(dict(peptide=['AAG', 'GAA', 'WWW'], rank=1, docking_score=[-3., -1., -4.])).to_csv(cls.source, index=False)
         cls.doc = dict(method='HPEPDOCK', scoring_function='ITScore', verification_status='UNVERIFIED', campaign_id='test_only')
-        cls.protocol = cls.root / 'protocol.json'
+        cls.protocol = artifact_path(cls.root, 'protocol.json')
         write_json(cls.protocol, cls.doc)
-        cls.database = cls.root / 'db.sqlite'
+        cls.database = artifact_path(cls.root, 'db.sqlite')
         with DockingRepository(cls.database) as repo:
             repo.import_file(cls.source, cls.doc)
         protected = [p for p in cls.root.rglob('*') if p.is_file()]
@@ -110,11 +111,11 @@ class ExploratoryIntegrationTests(unittest.TestCase):
                 cls.figure_labels.append((axis.get_title(), [t.get_text() for t in axis.get_yticklabels()]))
             original_close(figure)
         with cls.guards(), patch.object(plt, 'close', side_effect=capture), redirect_stdout(StringIO()):
-            cls.direct = validate_external(cls.exp, [cls.source], cls.root / 'direct', protocol_path=cls.protocol,
+            cls.direct = validate_external(cls.exp, [cls.source], (cls.root / 'direct'), protocol_path=cls.protocol,
                 analysis_mode='exploratory', k=2, status=lambda _: None)['output_dir']
-            cls.sql = validate_external(cls.exp, [], cls.root / 'sql', database=cls.database, protocol_path=cls.protocol,
+            cls.sql = validate_external(cls.exp, [], (cls.root / 'sql'), database=cls.database, protocol_path=cls.protocol,
                 analysis_mode='exploratory', k=2, status=lambda _: None)['output_dir']
-            cls.strict = validate_external(cls.exp, [cls.source], cls.root / 'strict', protocol_path=cls.protocol,
+            cls.strict = validate_external(cls.exp, [cls.source], (cls.root / 'strict'), protocol_path=cls.protocol,
                 status=lambda _: None)['output_dir']
 
     @classmethod
@@ -131,7 +132,7 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def metrics(self, folder=None):
-        return pd.read_csv((folder or self.direct) / 'external_validation_metrics.csv')
+        return pd.read_csv(artifact_path(folder or self.direct, 'external_validation_metrics.csv'))
 
     def test_unverified_calculates_exploration_but_not_formal_metrics(self):
         m = self.metrics()
@@ -157,7 +158,7 @@ class ExploratoryIntegrationTests(unittest.TestCase):
 
     def test_top10_and_all_have_distinct_populations_and_coverage(self):
         m = self.metrics()
-        t = pd.read_csv(self.direct / 'external_validation_top10_metrics.csv')
+        t = pd.read_csv(artifact_path(self.direct, 'external_validation_top10_metrics.csv'))
         self.assertTrue(m.n_docked_all.eq(3).all())
         self.assertTrue(m.n_docked_top10.eq(2).all())
         self.assertTrue(m.n_evaluated_unique.eq(5).all())
@@ -167,7 +168,7 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         self.assertFalse(m.exploratory_rmse.equals(t.exploratory_rmse))
 
     def test_repetitions_missing_docking_and_outside_domain(self):
-        p = pd.read_csv(self.direct / 'external_validation_peptides.csv')
+        p = pd.read_csv(artifact_path(self.direct, 'external_validation_peptides.csv'))
         self.assertEqual(len(p), 6)
         self.assertFalse(p.peptide.isin(['AAA', 'RR']).any())
         self.assertFalse(p.duplicated(['model_id', 'peptide']).any())
@@ -188,62 +189,63 @@ class ExploratoryIntegrationTests(unittest.TestCase):
 
     def test_sqlite_and_files_match_csvs_and_figures_exactly(self):
         for name in ('peptides', 'poses', 'metrics', 'top10_metrics', 'groups', 'top10_models_rmse'):
-            a = pd.read_csv(self.direct / f'external_validation_{name}.csv')
-            b = pd.read_csv(self.sql / f'external_validation_{name}.csv')
+            a = pd.read_csv(artifact_path(self.direct, f'external_validation_{name}.csv'))
+            b = pd.read_csv(artifact_path(self.sql, f'external_validation_{name}.csv'))
             if name == 'poses':
                 self.assertLessEqual(set(b) - set(a), {'evaluation_id', 'protocol_id', 'protocol_fingerprint', 'job_id'})
                 b = b[a.columns]
             pd.testing.assert_frame_equal(a, b, check_exact=True)
         for a in (self.direct / 'figures').glob('*.png'):
-            self.assertEqual(file_digest(a), file_digest(self.sql / 'figures' / a.name))
+            from sagapep.artifact_names import artifact_record
+            self.assertEqual(file_digest(a), file_digest(artifact_path(self.sql,artifact_record(a)['role'])))
 
     def test_json_markdown_and_snapshot_are_auditable(self):
-        manifest = json.loads((self.sql / 'external_validation.json').read_text())
+        manifest = json.loads((artifact_path(self.sql, 'external_validation.json')).read_text())
         self.assertEqual(manifest['analysis_mode'], 'exploratory')
         self.assertFalse(manifest['comparable'])
         self.assertEqual(manifest['counts']['exploratory_pairs'], 6)
         self.assertGreater(manifest['calculated_exploratory_metrics'], 0)
-        report = (self.sql / 'external_validation_report.md').read_text(encoding='utf-8')
+        report = (artifact_path(self.sql, 'external_validation_report.md')).read_text(encoding='utf-8')
         self.assertLess(report.index('Resultados exploratórios'), report.index('Validação formal'))
         self.assertIn('limiar explícito', report)
         snapshot = self.sql / 'database_snapshot'
-        snap = json.loads((snapshot / 'manifest.json').read_text())
+        snap = json.loads((artifact_path(snapshot, 'manifest.json')).read_text())
         self.assertEqual(snap['analysis_mode'], 'exploratory')
         self.assertEqual(snap['k'], 2)
         for name, digest in snap['files'].items():
-            self.assertEqual(file_digest(snapshot / name), digest)
-        selection = json.loads((snapshot / 'selection.json').read_text())
+            self.assertEqual(file_digest(artifact_path(snapshot, name)), digest)
+        selection = json.loads((artifact_path(snapshot, 'selection.json')).read_text())
         self.assertEqual(len(selection['evaluations']), 3)
         self.assertEqual(json.loads(selection['protocol']['parameters_json']), self.doc)
 
     def test_model_ranking_is_additional_and_uses_only_all_candidate_metrics(self):
         m = self.metrics()
-        ranked = pd.read_csv(self.direct / 'external_validation_top10_models_rmse.csv')
+        ranked = pd.read_csv(artifact_path(self.direct, 'external_validation_top10_models_rmse.csv'))
         expected = m.sort_values(['exploratory_rmse', 'config', 'model_id'], kind='stable')
         self.assertEqual(ranked.model_id.tolist(), expected.model_id.tolist())
         np.testing.assert_array_equal(ranked.exploratory_rmse, expected.exploratory_rmse)
         np.testing.assert_array_equal(ranked.n_exploratory, [3, 3])
-        peptide_top = pd.read_csv(self.direct / 'external_validation_top10_metrics.csv')
+        peptide_top = pd.read_csv(artifact_path(self.direct, 'external_validation_top10_metrics.csv'))
         self.assertTrue(peptide_top.n_exploratory.eq(2).all())
-        self.assertTrue((self.direct / 'figures/top10_exploratory_models_rmse.png').is_file())
+        self.assertTrue((artifact_path(self.direct, 'figures/top10_exploratory_models_rmse.png')).is_file())
 
     def test_descriptions_reports_and_strict_mode_preserve_ids(self):
         for folder in (self.direct, self.sql, self.strict):
             for name in ('metrics', 'top10_metrics', 'peptides'):
-                frame = pd.read_csv(folder / f'external_validation_{name}.csv')
+                frame = pd.read_csv(artifact_path(folder, f'external_validation_{name}.csv'))
                 self.assertTrue({'config', 'algorithm', 'representation', 'model_label', 'model_id'} <= set(frame))
                 self.assertEqual(set(frame.model_id), {'m1', 'm2'})
                 self.assertTrue(frame.model_label.str.startswith('BR — AAC').all())
-            report = (folder / 'external_validation_report.md').read_text(encoding='utf-8')
+            report = (artifact_path(folder, 'external_validation_report.md')).read_text(encoding='utf-8')
             self.assertIn('Referência dos modelos', report)
             self.assertIn('hyperparameters', report)
-            jobs = pd.read_csv(folder / 'external_validation_jobs.csv')
+            jobs = pd.read_csv(artifact_path(folder, 'external_validation_jobs.csv'))
             self.assertTrue(jobs.matched_model_labels.str.contains('BR — AAC').all())
-        report = (self.direct / 'external_validation_report.md').read_text(encoding='utf-8')
+        report = (artifact_path(self.direct, 'external_validation_report.md')).read_text(encoding='utf-8')
         self.assertIn('Top 10 modelos surrogate — menor RMSE exploratório', report)
-        self.assertIn('[CSV do ranking](external_validation_top10_models_rmse.csv)', report)
-        self.assertFalse((self.strict / 'external_validation_top10_models_rmse.csv').exists())
-        self.assertFalse((self.strict / 'figures/top10_exploratory_models_rmse.png').exists())
+        self.assertIn('[CSV do ranking](' + artifact_path(self.direct,'external_validation_top10_models_rmse.csv').name + ')', report)
+        self.assertFalse((artifact_path(self.strict, 'external_validation_top10_models_rmse.csv')).exists())
+        self.assertFalse((artifact_path(self.strict, 'figures/top10_exploratory_models_rmse.png')).exists())
 
     def test_readable_labels_in_individual_and_aggregated_exploratory_figures(self):
         individual = [title for title, _ in self.figure_labels if '[m1]' in title or '[m2]' in title]
@@ -264,14 +266,14 @@ class ExploratoryIntegrationTests(unittest.TestCase):
             poses.attrs['database_snapshot'] = Audit(poses.attrs['database_snapshot'])
             return poses, warnings
         with self.guards(), patch.object(DockingRepository, 'selected_poses', new=selected):
-            result = validate_external(self.exp, [], self.root / 'provenance_once', database=self.database,
+            result = validate_external(self.exp, [], (self.root / 'provenance_once'), database=self.database,
                 protocol_path=self.protocol, status=lambda _: None)
-        selection = json.loads((result['output_dir'] / 'database_snapshot/selection.json').read_text())
+        selection = json.loads((artifact_path(result['output_dir'], 'database_snapshot/selection.json')).read_text())
         self.assertEqual(len(selection['evaluations']), 3)
         self.assertEqual(json.loads(selection['protocol']['parameters_json']), self.doc)
 
     def test_menu_default_and_cli_exploratory_equivalence(self):
-        menu_root = self.root / 'menu'
+        menu_root = (self.root / 'menu')
         # One registered protocol: Enter reuses its exact stored definition.
         values = [str(self.database), str(self.exp), '', '', 's', '', '', '2', '', str(menu_root), 's']
         with self.guards(), patch('builtins.input', side_effect=values), redirect_stdout(StringIO()) as printed:
@@ -279,21 +281,21 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         output = next(menu_root.iterdir())
         pd.testing.assert_frame_equal(self.metrics(output), self.metrics(self.sql), check_exact=True)
         ranking = 'external_validation_top10_models_rmse.csv'
-        pd.testing.assert_frame_equal(pd.read_csv(output / ranking), pd.read_csv(self.sql / ranking), check_exact=True)
+        pd.testing.assert_frame_equal(pd.read_csv(artifact_path(output, ranking)), pd.read_csv(artifact_path(self.sql, ranking)), check_exact=True)
         self.assertIn('Único protocolo cadastrado', printed.getvalue())
         self.assertIn('pares modelo/sequência recuperáveis: 6', printed.getvalue())
         self.assertIn('gráficos gerados', printed.getvalue())
         self.assertEqual(self.before, {p: file_digest(p) for p in self.before})
 
     def test_invalid_mode_fails_before_any_write(self):
-        output = self.root / 'invalid_mode'
+        output = (self.root / 'invalid_mode')
         with self.assertRaisesRegex(ValueError, 'Modo de análise'):
             validate_external(self.exp, [self.source], output, analysis_mode='unknown')
         self.assertFalse(output.exists())
 
     def test_preflight_counts_respect_explicit_model_scope_and_cancel(self):
-        path = self.root / 'scoped.sqlite'
-        source = self.root / 'scoped.csv'
+        path = artifact_path(self.root, 'scoped.sqlite')
+        source = artifact_path(self.root, 'scoped.csv')
         pd.read_csv(self.source).assign(model_id='m1').to_csv(source, index=False)
         with DockingRepository(path) as repo:
             repo.import_file(source, self.doc)
@@ -306,7 +308,7 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         self.assertEqual(file_digest(path), before)
 
     def test_absent_top10_is_unknown_and_figures_explain_missing_attributes(self):
-        p = pd.read_csv(self.direct / 'external_validation_peptides.csv')
+        p = pd.read_csv(artifact_path(self.direct, 'external_validation_peptides.csv'))
         p['is_top10_candidate'] = pd.NA
         m, t = add_analysis(p, self.metrics(), None, mode='exploratory', comparable=False,
                             objective='minimize', k=2, relevance_threshold=None)
@@ -317,9 +319,9 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         # No pairs: rendering records a reason for every unavailable per-model diagnostic.
         p['exploratory_eligible'] = False
         from sagapep.external_analysis import grouped_metrics
-        destination = self.root / 'skipped_figures'
+        destination = (self.root / 'skipped_figures')
         destination.mkdir()
-        (destination / 'figures').mkdir()
+        ((destination / 'figures')).mkdir()
         absent = m.iloc[:1].assign(model_id='no_docking', n_exploratory=0, n_docked=0, coverage=0)
         m = pd.concat([m, absent], ignore_index=True)
         _, audit = exploratory_figures(destination, p, m, grouped_metrics(m))
@@ -329,7 +331,7 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         self.assertEqual(len([row for row in skipped if row['figure'].startswith('exploratory_model_3_')]), 8)
 
     def test_confirmed_protocol_keeps_official_formulas_and_domain_filter_in_both_modes(self):
-        path = self.root / 'confirmed.json'
+        path = artifact_path(self.root, 'confirmed.json')
         write_json(path, {**self.doc, 'comparable_to_training': True, 'reference_definition': 'rank1',
             'target_column': 'best_docking_score', 'objective': 'minimize',
             'comparability_evidence': 'Explicit synthetic test-only equivalence contract.'})
@@ -337,9 +339,9 @@ class ExploratoryIntegrationTests(unittest.TestCase):
         with self.guards(), patch('sagapep.external_validation._figures', return_value=[]), patch(
                 'sagapep.external_analysis.exploratory_figures', return_value=([], [])):
             for mode in ('strict', 'exploratory'):
-                result = validate_external(self.exp, [self.source], self.root / ('confirmed_' + mode),
+                result = validate_external(self.exp, [self.source], artifact_path(self.root, 'confirmed_' + mode),
                     protocol_path=path, analysis_mode=mode, k=2, status=lambda _: None)
-                outputs.append(pd.read_csv(result['output_dir'] / 'external_validation_metrics.csv'))
+                outputs.append(pd.read_csv(artifact_path(result['output_dir'], 'external_validation_metrics.csv')))
         for frame in outputs:
             self.assertTrue(frame.comparable.all())
             self.assertTrue(frame.n.eq(2).all())

@@ -1,5 +1,6 @@
 """Transactional docking storage, independent of training, inference and genetic search."""
 from __future__ import annotations
+from .artifact_names import artifact_path, filename
 
 from contextlib import closing, contextmanager
 from hashlib import sha256
@@ -14,7 +15,11 @@ from .descriptors import AMINO_ACIDS
 from .docking_schema import APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION
 from .external_import import import_poses
 
-DEFAULT_DATABASE = Path('storage/docking_registry.sqlite')
+_HISTORICAL_DATABASE = Path('storage/docking_registry.sqlite')
+DEFAULT_DATABASE = (_HISTORICAL_DATABASE if _HISTORICAL_DATABASE.exists() else
+    Path('storage') / filename(dataset='COMPARTILHADA', algorithm='SEM_MODELO',
+        representation='SEM_REPRESENTACAO', stage='docking', content='banco', details='catalogo',
+        run_id='operacional', configuration={'scope':'docking_repository'}, extension='sqlite'))
 STATES = ('PLANNED', 'SUBMITTED', 'COMPLETED', 'FAILED', 'REVIEW_REQUIRED')
 CONTROL_FIELDS = {'verification_status', 'verification_evidence', 'campaign_id',
                   'comparable_to_training', 'comparability_evidence', 'reference_definition',
@@ -101,13 +106,18 @@ class DockingRepository:
             raise ValueError('Migração exige backup prévio: docking-init --backup-dir PASTA.')
         from .artifacts import new_experiment, write_json
         directory = new_experiment(Path(destination), 'pre_migration')
-        backup = directory / 'docking_registry.sqlite'
+        from .artifact_names import begin_artifacts
+        begin_artifacts(directory, dataset='COMPARTILHADA', stage='docking_backup', run_id=directory.name)
+        backup = artifact_path(directory, 'docking_registry.sqlite', write=True, verify=False)
         with closing(sqlite3.connect(backup)) as target:
             self.connection.backup(target)
             if target.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or target.execute('PRAGMA foreign_key_check').fetchall():
                 raise ValueError('Backup inválido; migração não executada.')
-        write_json(directory / 'manifest.json', {'source': str(self.path.resolve()),
+        write_json(artifact_path(directory, 'manifest.json', write=True, verify=False), {'source': str(self.path.resolve()),
             'schema_version': version, 'created_at': now(), 'files': {backup.name: file_digest(backup)}})
+        from .artifact_names import publish_artifacts
+        publish_artifacts(directory, dataset='multibase', stage='backup_migracao', run_id=directory.name,
+            configuration={'source': str(self.path.resolve()), 'schema_version': version})
 
     def _open_schema(self):
         # SQLite requires disabling FK enforcement BEFORE the transaction that

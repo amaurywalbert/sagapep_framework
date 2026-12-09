@@ -1,4 +1,5 @@
 """Selection/diagnostic regression fixtures are synthetic, never operational models."""
+from sagapep.artifact_names import artifact_path
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
@@ -27,7 +28,7 @@ class SelectionDiagnosticsTests(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = TemporaryDirectory()
         cls.base = Path(cls.temp.name)
-        cls.source = cls.base / 'base_lhs.csv'
+        cls.source = artifact_path(cls.base, 'base_lhs.csv')
         sequences = list(AMINO_ACIDS) + ['AA', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AK', 'AL', 'NA', 'NAN']
         pd.DataFrame({'peptide_fasta_sequence': sequences, 'best_docking_score': np.arange(32) / 10 - 10}).to_csv(cls.source, index=False)
         cls.options = {'path': str(cls.source), 'dataset_id': 'base_lhs', 'allow_singletons': True}
@@ -53,8 +54,8 @@ class SelectionDiagnosticsTests(unittest.TestCase):
         self.temp_case = TemporaryDirectory(dir=self.base)
         self.addCleanup(self.temp_case.cleanup)
         self.root = Path(self.temp_case.name)
-        shutil.copytree(self.template.root, self.root / 'models')
-        self.catalog = ModelCatalog(self.root / 'models')
+        shutil.copytree(self.template.root, (self.root / 'models'))
+        self.catalog = ModelCatalog((self.root / 'models'))
 
     def test_three_selection_modes_and_explicit_training_never_mix_automatic_groups(self):
         fp = self.prepared.fingerprint
@@ -72,7 +73,7 @@ class SelectionDiagnosticsTests(unittest.TestCase):
             self.catalog.select(fp, dataset=self.prepared)
 
     def test_diagnosis_verifies_fingerprint_contract_features_versions_and_artifacts(self):
-        repeated = prepare_data(DataConfig(**self.options), self.root / 'repeated', ())
+        repeated = prepare_data(DataConfig(**self.options), (self.root / 'repeated'), ())
         self.assertEqual(repeated.fingerprint, self.prepared.fingerprint)
         self.assertEqual(int(repeated.frame.sequence.str.len().eq(1).sum()), 20)
         before = {p: file_digest(p) for p in self.catalog.root.rglob('*') if p.is_file()}
@@ -110,25 +111,30 @@ class SelectionDiagnosticsTests(unittest.TestCase):
         self.assertIn('fixture-other', str(error.exception))
         self.assertIn('Python ativo', str(error.exception))
         self.assertNotIn('Execute o módulo train primeiro', str(error.exception))
-        metadata_path = self.catalog.root / 'new_0' / 'metadata.json'
+        metadata_path = artifact_path((self.catalog.root / 'new_0'), 'metadata.json')
         metadata = json.loads(metadata_path.read_text())
         metadata['versions']['scikit-learn'] = 'fixture-other'
         write_json(metadata_path, metadata)
+        from sagapep.artifact_names import publish_artifacts
+        publish_artifacts(metadata_path.parent,dataset='base_lhs',stage='treinamento')
         with patch('sagapep.registry.joblib.load', side_effect=AssertionError('unsafe direct load')):
             with self.assertRaisesRegex(ValueError, 'registrado=fixture-other'):
                 self.catalog.load('new_0')
 
     def test_missing_corrupt_artifact_and_metadata_are_specific_failures(self):
-        path = self.catalog.root / 'new_0' / 'model.joblib'
+        path = artifact_path((self.catalog.root / 'new_0'), 'model.joblib')
         path.write_bytes(path.read_bytes() + b'synthetic-corruption')
         report = self.catalog.diagnose(self.prepared.fingerprint, dataset=self.prepared, verify=True)
         self.assertEqual(report['exclusions']['artifact_integrity'], 1)
-        with self.assertRaisesRegex(ValueError, 'alterado'):
+        with self.assertRaisesRegex(ValueError, 'alterad[ao]'):
             self.catalog.select(self.prepared.fingerprint, model_ids=('new_0',), dataset=self.prepared)
         path.unlink()
+        index = json.loads((artifact_path(path.parent, 'artifact_manifest.json')).read_text(encoding='utf-8'))
+        identified = next(a['path'] for a in index['artifacts'] if a['role'] == 'model.joblib')
+        self.assertEqual(path, artifact_path(path.parent, identified))
         with self.assertRaisesRegex(ValueError, 'ausente'):
             self.catalog.load('new_0')
-        (self.catalog.root / 'new_1' / 'metadata.json').write_text('{invalid', encoding='utf-8')
+        (artifact_path((self.catalog.root / 'new_1'), 'metadata.json')).write_text('{invalid', encoding='utf-8')
         report = self.catalog.diagnose(self.prepared.fingerprint, dataset=self.prepared, verify=True)
         self.assertEqual(report['registered'], 8)
         self.assertEqual(report['exclusions']['metadata'], 1)
@@ -137,12 +143,12 @@ class SelectionDiagnosticsTests(unittest.TestCase):
             self.catalog.select(self.prepared.fingerprint, model_ids=('unknown',), dataset=self.prepared)
 
     def test_legacy_dataset_identity_stays_separate_without_assigning_zero_vector(self):
-        source = self.root / 'base_uesb_fixture.csv'
+        source = artifact_path(self.root, 'base_uesb_fixture.csv')
         pd.DataFrame({'peptide_fasta_sequence': ['AA', 'AC', 'AG', 'AT', 'NA', 'NAN'],
                       'best_docking_score': [-1., -2., -3., -4., -5., -6.]}).to_csv(source, index=False)
-        legacy = prepare_data(DataConfig(path=str(source), dataset_id='base_uesb'), self.root / 'legacy_prepared', ())
+        legacy = prepare_data(DataConfig(path=str(source), dataset_id='base_uesb'), (self.root / 'legacy_prepared'), ())
         result = train_models(legacy, TrainingConfig(models=('BR',), descriptor_sets=(('AAC',),), n_splits=2, n_repeats=1),
-            self.catalog, self.root / 'legacy_training', status=lambda _: None)
+            self.catalog, (self.root / 'legacy_training'), status=lambda _: None)
         self.assertEqual(legacy.transformation_contract, {})
         selected = self.catalog.select(legacy.fingerprint, model_ids=tuple(result['model_ids']), dataset=legacy)
         self.assertEqual(len(selected), 1)
@@ -162,9 +168,9 @@ class SelectionDiagnosticsTests(unittest.TestCase):
             bundles = catalog.select(prepared.fingerprint, model_ids=options['model_ids'],
                 default=options['default_selection'], training_id=options.get('training_id'), dataset=prepared)
             choices.append([b.metadata['model_id'] for b in bundles])
-            return {'report': self.root / 'synthetic_report.md'}
+            return {'report': artifact_path(self.root, 'synthetic_report.md')}
         common = ['ga', '--data', str(self.source), '--dataset-id', 'base_lhs', '--allow-singletons',
-            '--catalog', str(self.catalog.root), '--output', str(self.root / 'cli')]
+            '--catalog', str(self.catalog.root), '--output', str((self.root / 'cli'))]
         with redirect_stdout(StringIO()), patch('sagapep.cli.optimize', side_effect=preview):
             cli_main(common + arguments)
             cli_main(common + ['--all-trained', '--training-id', 'training_old'])
@@ -173,14 +179,15 @@ class SelectionDiagnosticsTests(unittest.TestCase):
     def test_cli_diagnosis_and_reduced_ga_produce_auditable_artifacts(self):
         with redirect_stdout(StringIO()):
             cli_main(['models', '--diagnose', '--verify-models', '--data', str(self.source), '--dataset-id', 'base_lhs',
-                '--allow-singletons', '--catalog', str(self.catalog.root), '--output', str(self.root / 'diagnosis')])
+                '--allow-singletons', '--catalog', str(self.catalog.root), '--output', str((self.root / 'diagnosis'))])
             cli_main(['ga', '--data', str(self.source), '--dataset-id', 'base_lhs', '--allow-singletons',
-                '--catalog', str(self.catalog.root), '--model-ids', 'new_0', '--output', str(self.root / 'ga'),
+                '--catalog', str(self.catalog.root), '--model-ids', 'new_0', '--output', str((self.root / 'ga')),
                 '--runs', '1', '--generations', '2', '--population-size', '6', '--seed', '42'])
-        report = json.loads(next((self.root / 'diagnosis').glob('*/diagnosis.json')).read_text())
+        folder = next((self.root / 'diagnosis').iterdir())
+        report = json.loads(artifact_path(folder,'diagnosis.json').read_text())
         self.assertEqual(report['compatible'], 8)
-        experiment = next((self.root / 'ga').glob('optimization_*'))
-        self.assertTrue((experiment / 'experiment_report.md').is_file())
-        evaluations = pd.read_csv(experiment / 'ga_evaluations.csv')
+        experiment = next(((self.root / 'ga')).glob('optimization_*'))
+        self.assertTrue((artifact_path(experiment, 'experiment_report.md')).is_file())
+        evaluations = pd.read_csv(artifact_path(experiment, 'ga_evaluations.csv'))
         self.assertTrue(np.isfinite(evaluations.predicted_score).all())
         self.assertTrue(evaluations.peptide.str.len().ge(2).all())

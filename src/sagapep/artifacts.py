@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 import sklearn
 
+from ._version import __version__
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -37,7 +39,7 @@ def write_json(path: Path, value: object) -> None:
 
 def versions() -> dict[str, str]:
     return {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
-            "scikit-learn": sklearn.__version__, "sagapep": "0.8.2"}
+            "scikit-learn": sklearn.__version__, "sagapep": __version__}
 
 
 def new_experiment(root: Path, prefix: str) -> Path:

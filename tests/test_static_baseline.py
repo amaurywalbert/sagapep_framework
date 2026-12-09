@@ -1,4 +1,5 @@
 """Static baseline checkpoints, exact-sequence rankings and post-hoc validation."""
+from sagapep.artifact_names import artifact_path
 from io import BytesIO
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ from sagapep.registry import MODEL_TABLE_COLUMNS, ModelBundle, ModelCatalog
 from sagapep.training import train_models
 from sagapep.workflow import run_pipeline
 
-SOURCE = Path(__file__).resolve().parents[1] / "data/base_uesb.csv"
+SOURCE = artifact_path(Path(__file__).resolve().parents[1], "data/base_uesb.csv")
 QUIET = lambda _: None
 TRAINING = TrainingConfig(models=("RF", "BR"), descriptor_sets=(("AAC",),),
     n_splits=2, n_repeats=1, hyperparameters={"RF": {"n_estimators": 3}})
@@ -34,9 +35,9 @@ class CheckpointTests(unittest.TestCase):
         for interrupt_after_save in (False, True):
             with self.subTest(after_save=interrupt_after_save), TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                dataset = prepare_data(DataConfig(path=str(SOURCE)), root / "datasets", ())
-                catalog = ModelCatalog(root / "models")
-                output = root / "training"
+                dataset = prepare_data(DataConfig(path=str(SOURCE)), (root / "datasets"), ())
+                catalog = ModelCatalog((root / "models"))
+                output = (root / "training")
                 original = catalog.save
                 ids = []
                 def save(bundle):
@@ -49,7 +50,7 @@ class CheckpointTests(unittest.TestCase):
                     return result
                 with patch.object(catalog, "save", side_effect=save), self.assertRaises(KeyboardInterrupt):
                     train_models(dataset, TRAINING, catalog, root, output_dir=output, status=QUIET)
-                history = pd.read_csv(output / "trained_models.csv", float_precision="round_trip")
+                history = pd.read_csv(artifact_path(output, "trained_models.csv"), float_precision="round_trip")
                 self.assertEqual(tuple(history.columns), MODEL_TABLE_COLUMNS)
                 self.assertEqual(len(MODEL_TABLE_COLUMNS), 12)
                 self.assertEqual(history.model_id.tolist(), ids)
@@ -62,19 +63,19 @@ class CheckpointTests(unittest.TestCase):
                 output=str(root), default_selection=False, runs=1,
                 ga=GAConfig(population_size=4, tournament_size=2, generations=1))
             result = run_pipeline(cfg, status=QUIET)
-            history = pd.read_csv(result['output_dir'] / "trained_models.csv", float_precision="round_trip")
+            history = pd.read_csv(artifact_path(result['output_dir'], "trained_models.csv"), float_precision="round_trip")
             self.assertEqual(history.algorithm.tolist(), ["RF", "BR"])
             self.assertEqual(tuple(history.columns), MODEL_TABLE_COLUMNS)
-            pd.testing.assert_frame_equal(history, ModelCatalog(root / "models").table(history.model_id))
-            self.assertEqual(file_digest(result['output_dir'] / "trained_models.csv"),
-                             file_digest(result['output_dir'] / "training/trained_models.csv"))
+            pd.testing.assert_frame_equal(history, ModelCatalog((root / "models")).table(history.model_id))
+            self.assertEqual(file_digest(artifact_path(result['output_dir'], "trained_models.csv")),
+                             file_digest(artifact_path(result['output_dir'], "training/trained_models.csv")))
             def status(message):
                 if message == "CV: BR_AAC":
                     raise KeyboardInterrupt()
-            interrupted = root / "interrupted"
+            interrupted = (root / "interrupted")
             with self.assertRaises(KeyboardInterrupt):
                 run_pipeline(cfg, output_dir=interrupted, status=status)
-            self.assertEqual(pd.read_csv(interrupted / "trained_models.csv").algorithm.tolist(), ["RF"])
+            self.assertEqual(pd.read_csv(artifact_path(interrupted, "trained_models.csv")).algorithm.tolist(), ["RF"])
 
     def test_exact_duplicates_and_equal_scores_keep_model_identity_and_stable_sequence_ties(self):
         rows = []
@@ -96,17 +97,17 @@ class DockingImportTests(unittest.TestCase):
     def test_raw_out_pdb_and_archive_require_mapping(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            out = root / "arbitrary.out"
+            out = artifact_path(root, "arbitrary.out")
             out.write_text("rank docking_score\n1 -10\n2 -9\n", encoding="utf-8")
-            pdb = root / "unknown.pdb"
+            pdb = artifact_path(root, "unknown.pdb")
             pdb.write_text("REMARK RANK 1\nREMARK DOCKING SCORE -7.5\nATOM ...\n", encoding="utf-8")
-            archive_path = root / "result.tar.gz"
+            archive_path = artifact_path(root, "result.tar.gz")
             content = b"rank score\n1 -8\n"
             with tarfile.open(archive_path, "w:gz") as archive:
                 member = tarfile.TarInfo("job/poses.out")
                 member.size = len(content)
                 archive.addfile(member, BytesIO(content))
-            mapping = root / "map.csv"
+            mapping = artifact_path(root, "map.csv")
             pd.DataFrame([{"source": str(out.resolve()), "peptide": "AAG"},
                           {"source": str(pdb.resolve()), "peptide": "GAA"},
                           {"source": f"{archive_path.resolve()}!job/poses.out", "peptide": "AAA"}]).to_csv(mapping, index=False)
@@ -115,8 +116,8 @@ class DockingImportTests(unittest.TestCase):
             poses, _ = import_poses([out, pdb, archive_path], mapping_path=mapping)
             self.assertEqual(len(poses), 4)
             self.assertEqual(set(poses.peptide), {"AAG", "GAA", "AAA"})
-            self.assertFalse((root / "job").exists())
-            bad = root / "unsafe.tar.gz"
+            self.assertFalse(((root / "job")).exists())
+            bad = artifact_path(root, "unsafe.tar.gz")
             with tarfile.open(bad, "w:gz") as archive:
                 member = tarfile.TarInfo("../outside.out")
                 member.size = len(content)
@@ -126,7 +127,7 @@ class DockingImportTests(unittest.TestCase):
 
     def test_invalid_scores_duplicates_rank_gaps_and_counts(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "poses.csv"
+            path = artifact_path(Path(tmp), "poses.csv")
             for frame in (
                 pd.DataFrame(dict(peptide=["AAG"], docking_score=[np.inf])),
                 pd.DataFrame(dict(peptide=["AAG", "AAG"], rank=[1, 1], docking_score=[-1, -1])),
@@ -146,9 +147,9 @@ class DockingImportTests(unittest.TestCase):
     def test_id_mapping_and_100_poses(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            mapping = root / "mapping.csv"
+            mapping = artifact_path(root, "mapping.csv")
             pd.DataFrame(dict(peptide_id=["job1"], peptide=["AAG"])).to_csv(mapping, index=False)
-            path = root / "poses.csv"
+            path = artifact_path(root, "poses.csv")
             pd.DataFrame(dict(peptide_id=["job1"] * 100, rank=range(1, 101),
                               docking_score=np.arange(-100., 0.))).to_csv(path, index=False)
             poses, warnings = import_poses([path], mapping_path=mapping, expected_poses=100)
@@ -212,11 +213,11 @@ class ExternalIntegrationTests(unittest.TestCase):
             return np.array([predictor.records[s]["fitness_used"] for s in seqs])
         with patch.object(GeneticAlgorithm, "run", new=run), patch.object(PersistedPredictor, "__call__", new=predict):
             cls.experiment = run_pipeline(cfg, status=QUIET)["output_dir"]
-        cls.files = cls.root / "docking.csv"
+        cls.files = artifact_path(cls.root, "docking.csv")
         pd.DataFrame([dict(peptide=sequence, rank=rank, docking_score=offset + rank)
                       for sequence, offset in (("AAG", -10), ("GAA", -20), ("AAA", -30), ("WWW", -1000))
                       for rank in range(1, 11)]).to_csv(cls.files, index=False)
-        cls.protocol = cls.root / "protocol.json"
+        cls.protocol = artifact_path(cls.root, "protocol.json")
         cls.protocol.write_text(json.dumps(dict(comparable_to_training=True, reference_definition="rank1",
             target_column="best_docking_score", objective="minimize", method="HPEPDOCK2",
             scoring_function="fixture_score", comparability_evidence="Synthetic fixture only; same target and reference.")), encoding="utf-8")
@@ -226,18 +227,18 @@ class ExternalIntegrationTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def test_external_is_read_only_no_fit_and_separates_rejected_predictions(self):
-        protected = [p for directory in (self.experiment, self.root / "models", self.root / "datasets") for p in directory.rglob("*") if p.is_file()]
+        protected = [p for directory in (self.experiment, (self.root / "models"), (self.root / "datasets")) for p in directory.rglob("*") if p.is_file()]
         before = {p: file_digest(p) for p in protected}
         with patch("sagapep.training.fit_surrogate", side_effect=AssertionError("training")), patch.object(
                 ModelBundle, "predict", side_effect=AssertionError("prediction recomputed")), patch(
                 "sagapep.domain.ApplicabilityDomain.fit", side_effect=AssertionError("domain fit")):
-            result = validate_external(self.experiment, [self.files], self.root / "external", protocol_path=self.protocol,
+            result = validate_external(self.experiment, [self.files], (self.root / "external"), protocol_path=self.protocol,
                 expected_poses=10, k=2, relevance_threshold=-15, status=QUIET)
         self.assertEqual(before, {p: file_digest(p) for p in protected})
         output = result['output_dir']
-        peptides = pd.read_csv(output / "external_validation_peptides.csv")
+        peptides = pd.read_csv(artifact_path(output, "external_validation_peptides.csv"))
         self.assertEqual(len(peptides), 8)  # once per model, not once per GA run
-        metrics = pd.read_csv(output / "external_validation_metrics.csv")
+        metrics = pd.read_csv(artifact_path(output, "external_validation_metrics.csv"))
         self.assertTrue(metrics.n.eq(3).all())
         self.assertTrue(metrics.n_rejected.eq(1).all())
         rejected = peptides.loc[peptides.peptide.eq("WWW")]
@@ -250,12 +251,12 @@ class ExternalIntegrationTests(unittest.TestCase):
         self.assertEqual(aag.top5_score_mean, -7)
         self.assertEqual(aag.top10_score_mean, -4.5)
         self.assertEqual(aag.rank1_minus_top5_mean, -2)
-        self.assertEqual(len(pd.read_csv(output / "external_validation_poses.csv")), 40)
-        self.assertEqual(len(list((output / "figures").glob("*.png"))), 8)
+        self.assertEqual(len(pd.read_csv(artifact_path(output, "external_validation_poses.csv"))), 40)
+        self.assertEqual(len(list(((output / "figures")).glob("*.png"))), 8)
         self.assertIn("não é possível concluir degradação", result['report'].read_text(encoding="utf-8"))
-        top = pd.read_csv(self.experiment / "top10_by_model.csv")
+        top = pd.read_csv(artifact_path(self.experiment, "top10_by_model.csv"))
         self.assertEqual(set(top.peptide), {"AAA", "AAG", "GAA"})
-        final = pd.read_csv(self.experiment / "ga_final_populations.csv")
+        final = pd.read_csv(artifact_path(self.experiment, "ga_final_populations.csv"))
         self.assertTrue(final.predicted_score.eq(final.fitness_used).all())
         outside = final.loc[final.peptide.eq("WWW")]
         self.assertTrue(outside.surrogate_predicted_score.eq(3.).all())
@@ -263,39 +264,39 @@ class ExternalIntegrationTests(unittest.TestCase):
         self.assertFalse(outside.within_applicability_domain.any())
 
     def test_no_comparability_disables_metrics_and_cli_is_independent(self):
-        result = validate_external(self.experiment, [self.files], self.root / "external", status=QUIET)
-        metrics = pd.read_csv(result['output_dir'] / "external_validation_metrics.csv")
+        result = validate_external(self.experiment, [self.files], (self.root / "external"), status=QUIET)
+        metrics = pd.read_csv(artifact_path(result['output_dir'], "external_validation_metrics.csv"))
         self.assertTrue(metrics.rmse.isna().all())
         self.assertFalse(metrics.comparable.any())
         with patch("builtins.print"), patch("sagapep.cli.prepare_data", side_effect=AssertionError("prepare")):
             main(["validate-external", "--experiment", str(self.experiment), "--files", str(self.files),
-                  "--output", str(self.root / "cli_external"), "--protocol", str(self.protocol), "--k", "2"])
+                  "--output", str((self.root / "cli_external")), "--protocol", str(self.protocol), "--k", "2"])
 
     def test_unmatched_sequence_and_original_output_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "fora da pasta"):
             validate_external(self.experiment, [self.files], self.experiment / "validation", status=QUIET)
-        path = self.root / "unmatched.csv"
+        path = artifact_path(self.root, "unmatched.csv")
         pd.DataFrame(dict(peptide=["RRRRR"], docking_score=[-10])).to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, "sem correspondência"):
-            validate_external(self.experiment, [path], self.root / "external", status=QUIET)
+            validate_external(self.experiment, [path], (self.root / "external"), status=QUIET)
 
     def test_model_mapping_and_scoring_provenance_are_checked(self):
-        path = self.root / "bad_scope.csv"
+        path = artifact_path(self.root, "bad_scope.csv")
         frame = pd.read_csv(self.files)
         frame["model_id"] = "unknown_model"
         frame.to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, "model_id"):
-            validate_external(self.experiment, [path], self.root / "external", status=QUIET)
+            validate_external(self.experiment, [path], (self.root / "external"), status=QUIET)
         frame = frame.drop(columns="model_id")
         frame["scoring_function"] = "different_score"
         frame.to_csv(path, index=False)
         with self.assertRaisesRegex(ValueError, "scoring_function"):
-            validate_external(self.experiment, [path], self.root / "external", protocol_path=self.protocol, status=QUIET)
+            validate_external(self.experiment, [path], (self.root / "external"), protocol_path=self.protocol, status=QUIET)
 
     def test_nonobject_external_protocol_is_rejected_before_creating_output(self):
-        protocol = self.root / "invalid_protocol.json"
+        protocol = artifact_path(self.root, "invalid_protocol.json")
         protocol.write_text("[]", encoding="utf-8")
-        output = self.root / "invalid_protocol_output"
+        output = (self.root / "invalid_protocol_output")
         with self.assertRaisesRegex(ValueError, "protocolo JSON deve conter um objeto"):
             validate_external(self.experiment, [self.files], output, protocol_path=protocol, status=QUIET)
         self.assertFalse(output.exists())

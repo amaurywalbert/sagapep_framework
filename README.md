@@ -1,319 +1,260 @@
 # SAGAPEP Framework
 
-**SAGAPEP v0.8.2 — Dataset Builder and Scientific Baseline Consolidation**
-consolida construção de datasets Random/LHS, política de monômeros e diagnóstico
-de seleção de modelos. Identidade oficial: tag anotada `v0.8.2` e
-[GitHub Release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.8.2).
-O [contrato da baseline 0.8.2](docs/baseline_v082.md) reúne escopo, reprodução,
-compatibilidade e limites. A v0.7.0 permanece como referência histórica imutável.
-Consulte também o [manual do Dataset Builder](docs/dataset_builder.md).
+**Baseline computacional com ESM-2 para o desenvolvimento do framework da tese de doutorado.**
 
-Seleção de modelos agora mostra ambiente ativo, compatibilidade e treinamentos.
-Os bundles operacionais auditados registram scikit-learn 1.8.0; um ambiente 1.9.1
-é incompatível com esses bundles. Use o ambiente registrado no treinamento,
-sem editar modelos ou repetir o treino. [Diagnóstico e instruções para base_lhs](docs/model_selection.md).
+Pesquisa desenvolvida no Programa de Pós-graduação em Ciência da Computação da
+Universidade Federal de Uberlândia (UFU), sob orientação do professor
+Dr. Murillo Guimarães Carneiro.
+
+**Baseline computacional v1.1.0.** A consolidação reúne ESM-2, tuning opt-in,
+artefatos canônicos, cache/progresso do AG e a nova base auditada.
+A tag imutável [v1.1.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v1.1.0)
+identifica a entrega integrada à `main` pelo [PR #16](https://github.com/amaurywalbert/sagapep_framework/pull/16).
+Veja o [contrato da baseline](docs/thesis_baseline.md) e as
+[evidências de validação](docs/validation.md).
+
+A reprodução do SAGAPEP estabelece a referência inicial: regressores estimam
+scores de docking e orientam um Algoritmo Genético (AG). ESM-2 acrescenta
+embeddings pré-treinados congelados. Esta entrega organiza a base de engenharia
+e experimentação para as próximas contribuições da tese. Surrogates e Domínio
+de Aplicabilidade (AD) permanecem estáticos durante a busca; aprendizagem ativa,
+meta-aprendizado e coordenação adaptativa são etapas futuras.
+
+## Funcionalidades disponíveis
+
+| Componente | Implementação atual |
+| --- | --- |
+| Dados | Auditoria de CSV, limpeza, duplicatas/conflitos, cache verificável; Dataset Builder Random/LHS e estados PENDING/PARTIAL/READY. |
+| Representações | AAC, AAL, CKSNAP, CKSAAGP e combinações tradicionais; ESM-2 isolado, opcional, 320 atributos. |
+| Preparação ESM-2 | Menu **2 — Preparar dados e descritores**, modo **3 — ESM-2**; aceita sequências sem scores e preserva IDs, ordem e duplicatas. |
+| Treinamento | BR, RF, KNN, SVM/SVR e MLP, CV repetida, hold-out opcional, previsões fora da dobra, scaler por treino e persistência. |
+| Tuning opt-in | Perfil vinicius_random_search: split 90/10, CV 10×10, busca aleatória de 300 s flexíveis por combinação, scaler para todos e bundle ajustado somente no desenvolvimento. |
+| Otimização | AG com bundle persistido, representação e pré-processamento correspondentes; AD e rankings auditáveis. |
+| Validação externa | Exportação de candidatos, importação HPEPDOCK/CSV ou SQLite e comparação strict/exploratory; sem retreino automático. |
+| Rastreabilidade | Catálogo, configurações, seeds, contratos, nomes identificados, manifestos e SHA-256. |
+
+Previsão, fitness e score observado são grandezas distintas. Resultados
+computacionais e docking não comprovam atividade biológica.
+
+## Instalação e primeiro uso
+
+Python **3.11** é o ambiente coberto pelo CI. Enquanto o repositório for privado,
+o clone exige acesso autorizado. Para instalar a baseline:
 
 ```powershell
-python -m sagapep dataset-generate --method lhs --preset article-296 --dataset-id lhs_article --seed 42
-python -m sagapep dataset-generate --method random --preset article-296 --dataset-id random_article --seed 42
-python -m sagapep dataset-status --dataset-id lhs_article
-python -m sagapep dataset-list
+git clone --branch v1.1.0 https://github.com/amaurywalbert/sagapep_framework.git
+cd sagapep_framework
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[esm2]"
+.\.venv\Scripts\python.exe -m sagapep --version
+.\.venv\Scripts\python.exe -m sagapep interactive
 ```
 
-Ambos os presets geram 296 sequências distintas sem scores. Na preparação de
-monômeros admitidos, AAC permanece normal e AAL/CKSNAP/CKSAAGP usam `zero_vector`,
-conforme comunicação direta do autor fornecida pelo responsável pelo projeto.
-Os híbridos também funcionam; [política e compatibilidade](docs/singleton_policy.md).
-Bancos SQLite
-v1 exigem backup antes da migração: `docking-init --backup-dir PASTA`.
+No Linux use `.venv/bin/python`. Nos comandos seguintes, `python` representa
+esse ambiente. Para usar somente descritores tradicionais, instale `-e .`;
+PyTorch/Transformers são opcionais e carregados apenas ao solicitar ESM-2.
 
-## Baseline histórica v0.7.0
+ESM-2 usa **CPU por padrão**, sem exigir GPU. O primeiro uso baixa
+tokenizer/pesos de `facebook/esm2_t6_8M_UR50D` e registra a revisão efetiva.
+Pesos ficam em `storage/esm2_weights/` e vetores brutos no cache compartilhado
+`storage/esm2_embeddings/`. Após o primeiro download,
+`--esm-local-files-only` permite uso sem rede. Pesos não acompanham a release.
 
-A v0.7.0 consolidou o framework completo e estático da tese. Sua
-[release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
-foi publicada em 26/10/2026, com tag anotada no commit
-`b925d3a50b2c10c149372f54c04756aafaf62ec3`; o manifesto anexo registra a auditoria.
-A validação externa
-oferece `--analysis-mode exploratory` para cálculos numéricos auditados mesmo sem
-comparabilidade comprovada. A CLI mantém `strict` como padrão; o menu 6 oferece
-exploração como primeira opção. Métricas oficiais permanecem separadas das
-colunas `exploratory_*`; veja o [contrato dos modos](docs/external_validation.md).
-As figuras e tabelas identificam algoritmo e atributos, mantendo os IDs para
-auditoria. A exploração também gera automaticamente o gráfico e o CSV dos até
-dez menores RMSE exploratórios de modelos do conjunto completo, separados do
-Top 10 de peptídeos por modelo; detalhes no mesmo contrato.
-Esta versão usa `pandas>=2.1,<3.1`; a série 3.1 exige auditoria de compatibilidade
-das rotinas históricas de leitura de sequências antes de ser habilitada.
+O ambiente local validado usa Python 3.11.9, NumPy 2.4.6, pandas 3.0.5,
+scikit-learn 1.9.1, SciPy 1.17.1, torch 2.15.0 e transformers 4.57.6.
+As [restrições opcionais do ambiente testado](requirements/constraints-tested.txt)
+podem ser aplicadas com
+`python -m pip install -c requirements/constraints-tested.txt -e ".[esm2]"`.
+As faixas suportadas estão em `pyproject.toml`; o CI também verifica resolução
+limpa. Para recarregar um bundle, preserve as versões registradas nele.
 
-A **SAGAPEP v0.7.0 — Complete Thesis Baseline** preserva a referência histórica
-anterior à consolidação 0.8.2 e aos mecanismos adaptativos.
-A referência de reprodução é a tag anotada `v0.7.0`. O
-[documento da baseline](docs/thesis_baseline.md) reúne contratos, dados, ambiente,
-evidências e limites. O commit e a data efetiva de publicação são registrados nas
-[notas da release](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.7.0)
-e no manifesto externo à árvore Git. A v0.6.0 permanece como baseline estática
-histórica, recuperável por sua própria tag. Todas as tags publicadas são imutáveis.
+## Nova base versionada
 
-O SAGAPEP é um framework científico modular para descoberta computacional de
-peptídeos. Modelos surrogate de regressão estimam uma variável-alvo e orientam um
-Algoritmo Genético (AG); os candidatos podem ser avaliados posteriormente por
-docking molecular externo. A implementação atual usa **surrogates estáticos**:
-os modelos e o Domínio de Aplicabilidade (AD) permanecem congelados durante a busca.
+`data/base_uesb_296.csv` contém 296 registros e scores numéricos na coluna
+`best_docking_score`; a sequência está em `peptide_fasta_sequence`. Há uma duplicata
+idêntica: o CSV original permanece intacto, a preparação supervisionada existente
+registra a exclusão e usa 295 sequências. O menu 2/3 mostra a base e o aviso;
+`dataset-list --include-duplicates` exibe a auditoria. A base padrão continua
+`data/base_uesb.csv`. [Hash, proveniência não informada e reprodução](docs/datasets/base_uesb_296.md).
 
-O framework separa os scores observados no treinamento, os scores previstos pelos
-surrogates, o fitness utilizado pelo AG e os scores de docking externo. Convergência
-computacional e melhora prevista não comprovam atividade biológica ou afinidade.
+```powershell
+python -m sagapep prepare --config examples/base_uesb_296_smoke.json --representations AAC --output results/uesb296_preparacao
+python -m sagapep train --config examples/base_uesb_296_smoke.json --output results/uesb296_treino
+```
 
-## Arquitetura e funcionalidades
+Esses comandos são ensaios reduzidos de engenharia, sem otimização ou docking.
 
-A análise dos resultados já disponíveis e a seção científica **Resultados e
-Discussão** estão em [analises/resultados_discussao](analises/resultados_discussao/README.md).
-O material reúne inventário, comparação com Silva et al. (2024), cálculos
-reproduzíveis, figuras, rastreabilidade e lacunas experimentais. Essa documentação
-foi desenvolvida na candidata 0.7.1 e incorporada à consolidação 0.8.2. As evidências
-atuais não demonstram meta-aprendizado, aprendizagem ativa ou superioridade em
-orçamento equivalente, e a análise externa mantém caráter exploratório.
+## Preparar, treinar e executar o AG
 
-A revisão retrospectiva das três campanhas em `results/scientific_baseline_review/`
-é trabalho local em andamento, separado da release. Não é um manuscrito validado
-ou publicado; seus dados, figuras preliminares e logs não são distribuídos.
+Se o AG ficar muito tempo sem saída no terminal, consulte
+[o diagnóstico e a correção de cache/progresso](docs/ga_cache_progress.md).
+A sessão antiga precisa ser encerrada para carregar a atualização.
+
+No menu 2, selecione a base, as colunas e o modo 3; confira a prévia e confirme.
+Pode-se gerar embeddings antes de obter scores. O treinamento exige rótulos
+observados válidos; nenhuma pontuação fictícia é criada.
+
+A CLI oferece o mesmo fluxo com o CSV UESB já versionado:
+
+```powershell
+python -m sagapep prepare --data data/base_uesb.csv --representations esm2_vinicius --esm-device cpu --output results/teste_esm2
+# Copie a pasta preparations/preparation_* exibida pelo comando:
+$prep = Read-Host "Pasta da preparação ESM-2"
+python -m sagapep train --prepared "$prep" --algorithms BR --cv-splits 2 --cv-repeats 1 --test-fraction 0.2 --output results/teste_esm2
+python -m sagapep models --catalog results/teste_esm2/models
+python -m sagapep ga --prepared "$prep" --catalog results/teste_esm2/models --output results/teste_esm2 --all-trained --runs 1 --generations 1 --population-size 4 --tournament-size 2
+```
+
+É um ensaio reduzido de software. `train --prepared` reconhece a preparação
+ESM-2 tipada quando não há configuração/representação explícita. O treino lê
+o NPZ persistido; novos candidatos do AG consultam o cache antes do encoder.
+Para os cinco regressores e o pipeline completo:
+
+```powershell
+python -m sagapep pipeline --config examples/esm2_quick.json
+# Referência tradicional, sem ESM-2:
+python -m sagapep pipeline --config examples/quick.json --output results/teste_tradicional
+```
+
+Cada execução recebe uma pasta própria. Os exemplos reduzem CV/RF/MLP/AG;
+não reproduzem a grade científica integral.
+
+Para testar somente o novo treinamento com busca, sem iniciar o AG:
+
+```powershell
+python -m sagapep train --config examples/vinicius_random_search_smoke.json
+```
+
+O [manual de tuning](docs/hyperparameter_search.md) reúne o preset completo,
+o roteiro do menu 3, os espaços de busca, seeds e a política temporal flexível.
+
+O [perfil ESM-2](docs/esm2.md) fixa seis blocos/8M, última camada, float32,
+50 tokens sem truncamento e média ponderada pela máscara. BOS/EOS com máscara
+1 participam da média, interpretação operacional documentada da ambiguidade
+do artigo. `StandardScaler` vê somente o treino de cada fold/divisão.
+O bundle operacional final é reajustado na base completa, conforme o contrato
+histórico; essa diferença em relação ao modelo de avaliação é explícita.
+
+## Fluxo e organização dos artefatos
 
 ```mermaid
 flowchart LR
-  D[CSV: sequência e alvo observado] --> P[1. Preparação e descritores]
-  P --> T[2. Treinamento e catálogo]
-  T --> G[3. AG com modelos persistidos]
-  G --> R[Rankings e Scientific Report]
-  R --> V[4. Validação externa]
-  H[Retorno HPEPDOCK ou CSV] --> V
-  H --> S[Repositório SQLite e submissões]
-  R --> S
-  S --> V
+  CSV[CSV e proveniência] --> P[Preparação]
+  P --> D[Descritores ou embeddings brutos]
+  D --> T[CV e hold-out]
+  T --> B[Bundle final: scaler, regressor e AD]
+  B --> G[AG com modelo congelado]
+  G --> E[Rankings e exportação]
+  E --> O[Docking externo]
+  O --> V[Importação e validação]
 ```
-
-Os quatro módulos funcionam separadamente. A CLI, o menu interativo e os adaptadores
-históricos acessam os mesmos componentes. Estão implementados:
-
-- Auditoria e limpeza de CSV, descritores AAC, AAL, CKSNAP e CKSAAGP e cache verificável.
-- BR, RF, KNN, SVM/SVR e MLP; CV repetida, teste reservado opcional e ajuste final separado.
-- Persistência de modelos/AD, histórico de treinamento e seleção por RMSE de validação.
-- AG com sementes reproduzíveis, avaliação em lote, domínio e rankings por sequência exata.
-- Importação nativa de retornos HPEPDOCK, métricas formais condicionadas à comparabilidade e análise numérica exploratória separada,
-  relatórios, figuras e manifestos com hashes.
-- Repositório SQLite incremental, planejamento de submissões e referências
-  auditáveis; FASTA geral único e TXT somente para modelos com docking pendente.
-
-Detalhes e contratos: [arquitetura](docs/architecture.md) e
-[baseline estática](docs/static_baseline.md).
-
-## Requisitos e instalação
-
-Python 3.11 ou superior. O CI usa Python 3.11; as versões efetivas de Python e das
-bibliotecas ficam registradas em cada experimento. A partir da raiz do repositório:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe -m sagapep --help
-```
-
-Nos exemplos seguintes, `python` representa o interpretador desse ambiente. Em
-Linux/macOS use `.venv/bin/python`. Não é necessário instalar um servidor de docking.
-Bundles joblib devem vir de ambiente confiável e exigem a mesma versão de
-scikit-learn registrada no treinamento.
-
-## Início rápido
-
-```powershell
-python -m sagapep pipeline --config examples/quick.json
-python -m sagapep interactive
-```
-
-`quick.json` é uma demonstração reduzida: CV 2×1, oito modelos, RF com 20 árvores,
-uma execução curta do AG e teste reservado de 20%. **Não reproduz o protocolo
-integral**. `examples/original.json` mantém a grade padrão para uma reprodução
-integral; `examples/alternative.json` demonstra outro alvo e maximização com dados
-sintéticos. As configurações reduzidas não alteram os defaults da biblioteca.
-
-## Execução dos módulos
-
-```powershell
-# 1. Preparar a base e suas representações
-python -m sagapep prepare --data data/base_uesb.csv
-
-# 2. Treinar e consultar os modelos persistidos
-python -m sagapep train --config examples/quick.json
-python -m sagapep models --catalog results/quick/models
-
-# 3. Executar o AG usando o catálogo compatível
-python -m sagapep ga --config examples/quick.json
-
-# 4. Importar o retorno externo e localizar o experimento
-python -m sagapep validate-external --files "results/hpepdock/BR_AAL.tar.gz"
-```
-
-`--prepared PASTA` reutiliza um dataset auditado nos módulos independentes.
-`--model-ids ID1,ID2` seleciona modelos explícitos; `--all-trained` usa todos os
-modelos do treinamento compatível mais recente. A seleção automática padrão usa
-os dois melhores simples e dois melhores híbridos do mesmo treinamento.
-Representações personalizadas podem exigir IDs ou `--all-trained`.
-
-O objetivo salvo no dataset/modelo governa o AG; não é inferido do sinal do score.
-As opções completas estão em `python -m sagapep COMANDO --help`.
-O pipeline prepara a entrada e utiliza `OUTPUT/models`; `--catalog` e `--prepared`
-são opções dos módulos independentes, não do pipeline.
-
-## Menu interativo
-
-| Opção | Ação |
-| --- | --- |
-| 1 | Executar pipeline completo: modelos, descritores e AG personalizados. |
-| 2 | Preparar dados e descritores. |
-| 3 | Treinar modelos surrogate. |
-| 4 | Executar AG com modelos treinados: seleção 2+2, IDs ou todos do treinamento compatível. |
-| 5 | Experimento padrão, aplicado à base informada. Pode ser demorado. |
-| 6 | Validar surrogates: HPEPDOCK rápido, arquivos avançados ou SQLite. |
-| 7 | Gerenciar banco: consultar, importar, planejar, registrar/atualizar envios, selecionar referências, backup e integridade. |
-| 8 | Construir e gerenciar datasets: Random/LHS, listagem, status, exportação, planejamento, importação e finalização. |
-
-Todas as operações retornam ao menu; `0` volta ou sai, `?` mostra ajuda e
-`voltar`/`cancelar` abandona um formulário. `sair`, EOF e Ctrl+C encerram a sessão.
-Enter na tela de retorno não repete a tarefa. Processamento e alterações persistidas
-exigem confirmação, com resposta padrão negativa.
-
-Experimentos, protocolos e registros são apresentados antes da escolha; caminhos
-manuais com espaços continuam aceitos. A opção 4 apresenta os modelos antes do AG.
-Na opção 6, o modo rápido procura correspondências exatas e exige escolha explícita
-se houver ambiguidade. SQLite mostra cobertura prévia; parâmetros técnicos ficam
-em etapas avançadas opcionais. Validação está exclusivamente no menu 6.
-Veja a [navegação e os exemplos de interação](docs/interactive.md).
-
-## Banco incremental de docking
-
-O SQLite preserva peptídeos, poses, protocolos e proveniência dos retornos externos.
-O planejamento posterior ao AG evita envios repetidos para o mesmo protocolo,
-conservando as associações a todos os modelos. Réplicas exigem escolha explícita;
-protocolos incompletos ficam restritos à campanha declarada. Copie
-[o exemplo de protocolo](examples/docking_protocol.json) e informe sua campanha.
-
-No menu interativo, a escolha de protocolo já mostra a lista do banco, com ID,
-alvo, método, pontuação, verificação e escopo. **Enter** usa o padrão inicial
-HPEPDOCK/ITScore (`UNVERIFIED`); informe a campanha quando solicitado. Use um ID
-da lista ou um JSON existente para outro protocolo. `D ID` (ex.: `D 2`) permite
-salvar, após confirmação, um protocolo cadastrado como padrão daquele banco;
-`L` reapresenta a lista. Sem campanha declarada, resultados do padrão exigem
-revisão para reutilização automática. Na validação com protocolo opcional,
-Enter mantém a ausência de declaração.
-
-Durante a validação, o terminal mostra a etapa atual, contagens de modelos
-concluídos e o tempo decorrido. As contagens aparecem a cada 15 segundos
-entre modelos concluídos e ao final de cada lote, sem listar cada sequência.
-
-```powershell
-python -m sagapep docking-import --files examples/hpepdock/BR_AAL.tar.gz --protocol protocolo.json
-# Também aceita uma pasta inteira, incluindo subpastas
-python -m sagapep docking-import --files "C:\Resultados HPEPDOCK" --protocol protocolo.json
-python -m sagapep docking-plan --experiment results/modular/optimization_ID --protocol protocolo.json
-python -m sagapep docking-info --database storage/docking_registry.sqlite
-python -m sagapep validate-external --experiment results/modular/optimization_ID --database storage/docking_registry.sqlite --protocol protocolo.json
-python -m sagapep docking-backup --output results/docking_backups
-```
-
-O padrão é `storage/docking_registry.sqlite`; `--database` altera o caminho.
-Planejar/exportar não registra envio. Use `docking-submit` após a submissão manual.
-A validação usa previsões congeladas e gera um snapshot auditável. Consulte o
-[manual](docs/docking_repository.md) para estados, referências, backup e restauração.
-
-## Resultados e interpretação
 
 ```text
-results/modular/
-  datasets/<dataset>_<hash>/       # dados auditados e atributos
-  models/<model_id>/              # metadata.json e model.joblib
-  training_<id>/                 # CV, trained_models.csv e relatório
-  optimization_<id>/             # AG independente, rankings e figuras
-  pipeline_<id>/                 # execução integrada e subpasta training/
-results/external_validations/
-  external_validation_<id>/      # poses, peptídeos, métricas, fontes e relatório
+results/<estudo>/
+  datasets/                       # limpeza e cache supervisionado
+  preparations/preparation_*/     # NPZ, associação de linhas e metadados identificados
+  training_*/                    # CV, teste, previsões e relatório
+  models/<model_id>/              # bundle e metadados identificados
+  optimization_*/                # AG, candidatos e relatórios
+  .../*__manifesto__*.json        # índice dos arquivos canônicos por função
+storage/                         # caches/pesos/SQLite operacionais locais
 ```
 
-Os nomes incluem UTC e identificadores únicos. `trained_models.csv` é o histórico
-cronológico dos modelos concluídos; `surrogate_cv_summary.csv` é ordenado por RMSE.
-`ga_evaluations.csv` distingue previsão bruta, fitness e aceitação no AD. O Top 10
-considera todos os candidatos elegíveis avaliados, não apenas a população final.
-Sequências distintas permanecem distintas mesmo com descritores ou scores iguais.
+Arquivos novos usam um único nome canônico de sete campos: base, algoritmo,
+representação, etapa, conteúdo, detalhes e execução. Leitores consultam a função
+no manifesto; os formatos históricos continuam legíveis. `python -m sagapep
+artifacts --directory PASTA --dataset BASE --audit` verifica nomes e hashes sem
+gravar. O modo `--apply` mantém a exportação adicional explícita de legados.
+Veja [preparação, nomes e consumidores](docs/artifacts_and_preparation.md).
 
-Sem protocolo de comparabilidade, o modo `strict` apresenta scores, previsões,
-domínio e gráficos descritivos; métricas formais ficam indefinidas. O modo
-`exploratory` acrescenta diferenças, erros e correlações numericamente elegíveis
-em campos próprios, sem comprovar equivalência com o treinamento. O alvo é a
-pose de rank 1 quando sua equivalência com o treinamento está documentada.
-ITScore não é energia livre experimental. Consulte os
-[formatos, métricas e contratos de saída](docs/external_validation.md).
+`results/`, `storage/`, produtos locais de `analises/` (e aliases
+`análise/`, `analise/`), caches e bases operacionais geradas são ignorados.
+Código de análise fica em `scripts/analysis/`. Arquivos históricos já
+rastreados, CSVs de referência e fixtures são preservados. LHS/Random
+operacionais não acompanham a release: use suas fontes próprias ou o
+[Dataset Builder](docs/dataset_builder.md), obtenha docking externo e finalize
+os dados antes de treinar. Bases recém-geradas não possuem rótulos.
 
-## Reprodutibilidade e validação
+## Docking e validação externa
 
-Recupere o código exato da baseline completa:
+O AG exporta candidatos e relatórios; o docking é realizado externamente.
+Menu 6 e CLI importam os retornos sem ajustar os modelos. Exemplo:
 
 ```powershell
-git clone https://github.com/amaurywalbert/sagapep_framework.git
-cd sagapep_framework
-git checkout v0.7.0
-git rev-parse 'v0.7.0^{}'
-python -m pip install -e .
-python -m sagapep --version
+$experiment = Read-Host "Pasta optimization_*"
+$return = Read-Host "Arquivo de retorno HPEPDOCK/CSV"
+python -m sagapep validate-external --experiment "$experiment" --files "$return" --analysis-mode exploratory --output results/validacao_externa
 ```
+
+O padrão da CLI é `strict`: métricas formais exigem comparabilidade de
+protocolo documentada. `exploratory` calcula diferenças numéricas sem certificar
+equivalência; mantém colunas e interpretação separadas. O
+[manual externo](docs/external_validation.md) explica mapeamento, protocolos,
+rank 1, cobertura e métricas. O [repositório de docking](docs/docking_repository.md)
+descreve SQLite, importação incremental, planejamento e backups.
+
+## Reprodução e verificação
+
+Registre commit/tag exatos, hash do CSV, configuração completa, seeds,
+folds/hold-out, versões das bibliotecas, revisão do checkpoint e manifestos.
+Preserve originais e use uma nova saída. Para comparar representações,
+mantenha dados, divisões, orçamento e protocolo iguais; seeds pareadas são
+opt-in, conforme o [contrato ESM-2](docs/esm2.md).
 
 ```powershell
 python -m unittest discover -s tests -v
-git diff --check
+python -m pip check
+# Pesos reais CPU, menu, cache, cinco modelos e AG:
+python scripts/smoke_menu_preparation.py --download-weights
 ```
 
-Preserve configurações, sementes, fonte dos dados, catálogo e versões das bibliotecas.
-Hashes verificam integridade, mas não substituem a proveniência experimental.
-Resultados gerados ficam em `results/`, ignorados pelo Git; dados de referência e
-o pacote HPEPDOCK usado na integração são versionados intencionalmente.
-Bases SQLite operacionais, outros pacotes HPEPDOCK e modelos não distribuídos
-precisam ser preservados separadamente para reproduzir experimentos específicos.
+A suíte comum usa mocks para o backend ESM-2 e não baixa pesos. A integração
+real é opt-in e tem workflow separado. O smoke usa alvos **sintéticos**,
+não executa docking e grava sua evidência em pasta nova. Contagens, comparação
+tradicional e limites estão no [registro de validação](docs/validation.md).
 
-O [registro de validação](docs/validation.md) diferencia testes automatizados,
-smoke tests, comparações determinísticas e auditorias de resultados externos.
-O [relatório da v0.5.0](docs/consolidation.md) preserva a auditoria anterior;
-as evidências e a identidade atuais estão na [baseline da tese](docs/thesis_baseline.md).
+## Compatibilidade, limites e roadmap
 
-## Documentação complementar
+Bundles antigos mantêm seus contratos. A carga exige a versão exata de
+scikit-learn usada na persistência; modelos operacionais 1.8.0 não são convertidos
+para 1.9.1. Preserve o ambiente original e consulte
+[o diagnóstico de modelos](docs/model_selection.md). ESM-2 verifica ainda
+revisão, código do extrator e dependências. Joblib exige arquivos confiáveis.
+Resultados antigos não são renomeados ou migrados implicitamente.
 
-| Documento | Finalidade |
-| --- | --- |
-| [Complete Thesis Baseline v0.7.0](docs/thesis_baseline.md) | Referência oficial completa da tese, reprodução e identidade de publicação. |
-| [Arquitetura](docs/architecture.md) | Módulos, dependências e contratos de persistência. |
-| [Baseline estática](docs/static_baseline.md) | Protocolo científico atual e limitações. |
-| [Validação externa](docs/external_validation.md) | Docking, comparabilidade, métricas e uso. |
-| [Repositório de docking](docs/docking_repository.md) | SQLite, protocolos, planejamento, submissões e backup. |
-| [Validações executadas](docs/validation.md) | Evidências e registros históricos identificados. |
-| [Auditoria HPEPDOCK de 21/10/2026](docs/hpepdock_diagnostico_2026-10-21.md) | Análise dos resultados locais anteriores à consolidação. |
-| [Contribuição](CONTRIBUTING.md) | Branches, PRs, preservação científica e publicações. |
-| [Changelog](CHANGELOG.md) | Mudanças e versões. |
+O [perfil opt-in de tuning](docs/hyperparameter_search.md) implementa a Tabela II,
+CV e teste reservado, com interpretações operacionais documentadas. O protocolo
+histórico continua padrão; não houve reprodução experimental integral nem
+controle de homologia entre folds. O AD não é incerteza
+calibrada; cobertura parcial e seleção de candidatos limitam inferências externas.
+O default tradicional permanece preservado. As diferenças do protocolo do artigo
+estão explicitadas em `docs/esm2.md`.
 
-## Limitações e próximos passos
+Próximas etapas da tese, ainda **não implementadas**:
 
-A CV por sequência não controla homologia; selecionar o melhor resultado na mesma
-CV pode gerar otimismo. O AD restringe distâncias no espaço de descritores e não
-fornece incerteza calibrada. O ranking geral retém a previsão elegível mais favorável
-entre modelos, sem consenso. Docking dos candidatos selecionados não constitui
-avaliação aleatória da população nem demonstra degradação ao longo das gerações.
+- Comparações controladas de representações e protocolo experimental autorizado.
+- Meta-aprendizado entre tarefas/alvos.
+- Aprendizagem ativa com aquisição e incorporação auditável de observações.
+- Atualização/coordenação adaptativa de surrogates e avaliação sob orçamento equivalente.
 
-Aprendizagem ativa, meta-aprendizado, atualização online e outras estratégias
-adaptativas estão fora desta implementação. Futuras versões devem compará-las
-com esta baseline sem alterar retrospectivamente seus dados ou protocolo.
+## Proveniência e documentação
 
-## Histórico de versões
+Silva, E. A. D.; Palmeira, L. S.; Garcia-Júnior, M. A.; Martins, L. G. A.;
+Jin, Y.; Andrade, B. S.; Sabino-Silva, R.; Carneiro, M. G.
+**A surrogate-assisted genetic algorithm framework to discover peptides against
+COVID-19 virus**. IEEE CEC, 2024.
+[PDF de referência existente](docs/references/sagapep_cec2024.pdf).
 
-`v0.3.0` identifica a baseline modular inicial; `v0.4.0` acrescenta importação nativa
-HPEPDOCK. A [v0.5.0](https://github.com/amaurywalbert/sagapep_framework/releases/tag/v0.5.0)
-consolida as interfaces, as correções de engenharia e a documentação, preservando
-as tags anteriores. A v0.6.0 integra o banco de docking, o planejamento e as
-interfaces consolidadas como referência histórica da tese. A v0.7.0 consolida
-todos esses módulos e a validação exploratória como baseline completa oficial.
-Consulte o [CHANGELOG.md](CHANGELOG.md) e o
-[relatório de consolidação](docs/consolidation.md).
+Duarte, V. P.; Andrade, B. S.; Sabino-Silva, R.; Carneiro, M. G.
+**Improving Surrogate-Assisted Genetic Algorithm Peptide Discovery with ESM-2
+Embeddings**. [Manuscrito de referência fornecido](docs/references/Vinicius_cec_pap458s2.pdf).
+A identificação do arquivo não comprova publicação definitiva; DOI e permissões
+de redistribuição não foram estabelecidos nesta auditoria. A implementação local
+distingue escolhas operacionais e diferenças do artigo.
+
+[Arquitetura](docs/architecture.md) · [Baseline estática](docs/static_baseline.md) ·
+[Menu](docs/interactive.md) · [Política de monômeros](docs/singleton_policy.md) ·
+[Baseline atual](docs/thesis_baseline.md) · [Baseline histórica v0.8.2](docs/baseline_v082.md) ·
+[Registro histórico v0.7.0](docs/history/thesis_baseline_v070.md) ·
+[Análises históricas](analises/resultados_discussao/README.md) ·
+[Changelog](CHANGELOG.md) · [Contribuição](CONTRIBUTING.md).

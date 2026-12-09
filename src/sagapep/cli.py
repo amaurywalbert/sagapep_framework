@@ -1,5 +1,6 @@
 """Command-line interfaces for each module and the complete pipeline."""
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 import argparse
 from dataclasses import replace
@@ -9,9 +10,11 @@ import sys
 import sqlite3
 
 from .artifacts import identifier
+from .artifact_names import begin_artifacts
+from ._version import __version__
 from .config import ALL_DESCRIPTORS, FrameworkConfig
 from .data import PreparedDataset, prepare_data
-from .descriptors import canonical_descriptors
+from .representations import canonical_descriptors
 from .optimization import optimize
 from .registry import ModelCatalog
 from .training import train_models
@@ -24,7 +27,7 @@ def main(argv: list[str] | None = None) -> None:
         legacy_main(argv)
         return
     parser = argparse.ArgumentParser(description="SAGAPEP: prepare -> train -> ga, ou pipeline completo.")
-    parser.add_argument("--version", action="version", version="SAGAPEP 0.8.2")
+    parser.add_argument("--version", action="version", version=f"SAGAPEP {__version__}")
     commands = parser.add_subparsers(dest="module")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", type=Path, help="Configuração JSON centralizada.")
@@ -41,6 +44,11 @@ def main(argv: list[str] | None = None) -> None:
     common.add_argument("--seed", type=int)
     common.add_argument("--prepared", type=Path, help="Pasta dataset produzida por prepare.")
     common.add_argument("--catalog", type=Path, help="Padrão: OUTPUT/models.")
+    common.add_argument('--esm-device', choices=('cpu', 'auto', 'cuda'), help='Dispositivo ESM-2 (padrão cpu); cuda:N via JSON/API.')
+    common.add_argument('--esm-batch-size', type=int)
+    common.add_argument('--esm-cache-dir', help='Cache persistente de embeddings brutos.')
+    common.add_argument('--esm-model-cache-dir', help='Cache dos pesos/tokenizer Hugging Face.')
+    common.add_argument('--esm-local-files-only', action=argparse.BooleanOptionalAction, default=None)
     for module in ("prepare", "train", "models", "ga", "pipeline"):
         command = commands.add_parser(module, parents=[common])
         if module == 'models':
@@ -48,14 +56,23 @@ def main(argv: list[str] | None = None) -> None:
             command.add_argument('--verify-models', action='store_true', help='Com --diagnose: conferir hashes, carregar bundles compatíveis com o runtime e testar inferência.')
         if module == 'ga':
             command.add_argument('--training-id', help='Restringir a seleção a um único treinamento compatível; combine com --all-trained para todos.')
+        if module == 'prepare':
+            command.add_argument('--id-column', help='Identificador original (ESM-2); autodetecta sequence_id/peptide_id/id/identifier.')
         if module in {"prepare", "train", "pipeline"}:
-            command.add_argument("--representations", help='Representações: "AAC;AAL+CKSAAGP:1;CKSNAP:5".')
+            command.add_argument("--representations", help='Representações: "AAC;AAL+CKSAAGP:1;esm2_vinicius". ESM-2 sempre isolado.')
         if module in {"train", "pipeline"}:
+            command.add_argument('--training-profile', choices=('historical', 'vinicius_random_search'))
+            command.add_argument('--search-seconds', type=float, help='Orçamento flexível por base/representação/regressor.')
+            command.add_argument('--search-threads', type=int)
+            for seed_name in ('split', 'cv', 'sampling', 'estimator'):
+                command.add_argument('--' + seed_name + '-seed', type=int)
             command.add_argument("--algorithms", help="BR,RF,KNN,SVM,MLP separados por vírgula.")
             command.add_argument("--hyperparameters", help='JSON por algoritmo, ex.: {"RF":{"n_estimators":50}}')
             command.add_argument("--cv-splits", type=int)
             command.add_argument("--cv-repeats", type=int)
             command.add_argument("--test-fraction", type=float)
+            command.add_argument('--paired-representation-seeds', action='store_true', default=None,
+                                 help='Comparação opt-in: mesmas seeds por algoritmo/execução entre representações.')
         if module in {"ga", "pipeline"}:
             command.add_argument("--model-ids", help="IDs persistidos separados por vírgula.")
             command.add_argument("--all-trained", action="store_true", help="Executa todos do treinamento; desativa seleção padrão 2+2.")
@@ -65,6 +82,16 @@ def main(argv: list[str] | None = None) -> None:
             for field in ("crossover_rate", "mutation_rate", "min_delta", "target_fitness"):
                 command.add_argument("--" + field.replace("_", "-"), type=float)
     commands.add_parser("interactive", help="Menu de terminal com acesso aos módulos.")
+    artifact_command = commands.add_parser('artifacts', help='Simular nomes/manifesto; --apply adiciona exportações identificadas sem renomear os originais.')
+    artifact_command.add_argument('--directory', type=Path, required=True)
+    artifact_command.add_argument('--dataset', required=True, help='Uma ou mais bases separadas por vírgula.')
+    artifact_command.add_argument('--algorithm', default='sem_modelo')
+    artifact_command.add_argument('--representation', default='sem_representacao')
+    artifact_command.add_argument('--stage', default='analise')
+    artifact_command.add_argument('--run-id')
+    artifact_command.add_argument('--configuration', type=Path, help='JSON com parâmetros/composição exata da análise.')
+    artifact_command.add_argument('--apply', action='store_true', help='Publicar índice e nomes identificados; omitir faz somente simulação.')
+    artifact_command.add_argument('--audit', action='store_true', help='Auditar nomes, papéis e hashes, sem modificar arquivos.')
     external = commands.add_parser("validate-external", help="Comparar previsões congeladas com docking externo.")
     external.add_argument("--experiment", type=Path, help="Opcional: identificado por sequências exatas quando omitido.")
     external.add_argument("--search-root", type=Path, default=Path("results"), help="Raiz da busca de experimentos (padrão: results).")
@@ -90,6 +117,21 @@ def main(argv: list[str] | None = None) -> None:
         interactive_main()
         return
     try:
+        if args.module == 'artifacts':
+            if args.audit:
+                from .artifact_names import audit_artifacts
+                audit = audit_artifacts(args.directory)
+                print(json.dumps(audit, ensure_ascii=False, indent=2))
+                if not audit['ok']:
+                    parser.exit(1)
+                return
+            from .artifact_names import publish_artifacts
+            configuration = json.loads(args.configuration.read_text(encoding='utf-8')) if args.configuration else {}
+            result = publish_artifacts(args.directory, dataset=args.dataset.split(','),
+                algorithm=args.algorithm.split(','), representation=args.representation.split(','), stage=args.stage,
+                run_id=args.run_id, configuration=configuration, dry_run=not args.apply)
+            print(json.dumps(result, ensure_ascii=False, indent=2) if isinstance(result, dict) else f'Manifesto: {result}')
+            return
         if args.module.startswith('dataset-'):
             from .dataset_cli import execute
             execute(args)
@@ -116,8 +158,24 @@ def main(argv: list[str] | None = None) -> None:
         if args.data:
             data_updates["path"] = str(args.data)
             if args.dataset_id is None:
-                data_updates["dataset_id"] = args.data.stem
+                from .dataset_builder import ready_source
+                managed = ready_source(args.data)
+                data_updates["dataset_id"] = managed['dataset_id'] if managed else args.data.stem
         training_updates = {}
+        if getattr(args, 'training_profile', None) is not None:
+            training_updates['profile'] = args.training_profile
+            if args.training_profile != config.training.profile:
+                training_updates['test_fraction'] = .1 if args.training_profile == 'vinicius_random_search' else 0.
+        for field in ('search_seconds', 'search_threads', 'split_seed', 'cv_seed', 'sampling_seed', 'estimator_seed'):
+            if getattr(args, field, None) is not None:
+                training_updates[field] = getattr(args, field)
+        esm2_options = dict(config.training.esm2_options)
+        for field in ('device', 'batch_size', 'cache_dir', 'model_cache_dir', 'local_files_only'):
+            value = getattr(args, 'esm_' + field)
+            if value is not None:
+                esm2_options[field] = value
+        if esm2_options:
+            training_updates['esm2_options'] = esm2_options
         if getattr(args, "representations", None):
             training_updates["descriptor_sets"] = tuple(canonical_descriptors(part.split("+")) for part in args.representations.split(";"))
         if getattr(args, "algorithms", None):
@@ -126,6 +184,8 @@ def main(argv: list[str] | None = None) -> None:
                                                     if k in training_updates["models"]}
         if getattr(args, "hyperparameters", None):
             training_updates["hyperparameters"] = json.loads(args.hyperparameters)
+        if getattr(args, 'paired_representation_seeds', None) is not None:
+            training_updates['paired_representation_seeds'] = args.paired_representation_seeds
         for flag, field in (("cv_splits", "n_splits"), ("cv_repeats", "n_repeats"), ("test_fraction", "test_fraction")):
             if getattr(args, flag, None) is not None:
                 training_updates[field] = getattr(args, flag)
@@ -147,8 +207,12 @@ def main(argv: list[str] | None = None) -> None:
                 if args.output:
                     from .artifacts import new_experiment, write_json
                     destination = new_experiment(args.output, 'model_diagnosis')
-                    write_json(destination / 'diagnosis.json', report)
-                    print(f"Diagnóstico: {destination / 'diagnosis.json'}")
+                    begin_artifacts(destination, dataset=config.data.dataset_id, stage='diagnostico', run_id=destination.name)
+                    write_json(artifact_path(destination, 'diagnosis.json', write=True, verify=False), report)
+                    from .artifact_names import publish_artifacts
+                    publish_artifacts(destination, dataset=config.data.dataset_id, stage='diagnostico',
+                        run_id=destination.name, configuration=report)
+                    print(f"Diagnóstico: {artifact_path(destination, 'diagnosis.json', write=True, verify=False)}")
                 print(json.dumps(report, ensure_ascii=False, indent=2))
                 return
             if args.verify_models:
@@ -169,14 +233,29 @@ def main(argv: list[str] | None = None) -> None:
         else:
             sets = (tuple((d,) for d in ALL_DESCRIPTORS)
                     if args.module == "prepare" and not args.representations and not args.config else config.training.descriptor_sets)
-            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, root / "datasets", sets if args.module != "ga" else ())
+            from .representations import is_esm2
+            if args.module == 'prepare' and not args.prepared and len(sets) == 1 and is_esm2(sets[0]):
+                from .embedding_preparation import prepare_embeddings
+                prepare_embeddings(config.data, root, esm2_options=esm2_options, id_column=args.id_column)
+                return
+            defer_features = args.module == 'train' and config.training.profile == 'vinicius_random_search'
+            dataset = PreparedDataset.load(args.prepared) if args.prepared else prepare_data(config.data, (root / "datasets"), sets if args.module != "ga" and not defer_features else (),
+                **({'esm2_options': esm2_options} if esm2_options else {}))
+            if (getattr(dataset, 'embedding_preparation', None) and args.module in {'prepare', 'train'}
+                    and not args.config and not args.representations):
+                sets = (('esm2_vinicius',),)
+                config = replace(config, training=replace(config.training, descriptor_sets=sets))
             if args.prepared:
                 for field, value in data_updates.items():
                     if field != "path" and getattr(dataset.config, field) != value:
                         raise ValueError(f"--prepared diverge de {field}; prepare outra base para alterar esta configuração.")
             if args.module == "prepare":
                 for descriptors in sets:
-                    dataset.features(descriptors)
+                    from .representations import is_esm2
+                    if is_esm2(descriptors):
+                        dataset.features(descriptors, esm2_options=esm2_options)
+                    else:
+                        dataset.features(descriptors)
                 print(f"Dados preparados (cache reutilizável): {dataset.directory}")
                 return
             if args.module == "train":
@@ -184,6 +263,7 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 result = optimize(dataset, catalog, root, model_ids=config.model_ids, default_selection=config.default_selection,
                                   ga_config=config.ga, runs=config.runs, seed=config.seed,
+                                  **({'esm2_options': esm2_options} if esm2_options else {}),
                                   **({'training_id': args.training_id} if args.training_id is not None else {}))
         print(f"Relatório: {result['report']}")
     except (ValueError, OSError, TypeError, KeyError, sqlite3.Error) as error:

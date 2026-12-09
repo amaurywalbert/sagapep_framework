@@ -6,6 +6,7 @@ import sqlite3
 from tempfile import NamedTemporaryFile
 
 from .docking_repository import DEFAULT_DATABASE, protocol_document
+from .artifact_names import filename
 from .interactive_context import (Back, ProtocolInput, ask, confirm, help_context,
                                   input_path, registered_protocols, show_table)
 
@@ -19,7 +20,13 @@ def builtin_protocol(campaign=''):
 
 def preference_path(database):
     path = Path(database)
-    return path.with_name(path.name + '.protocol-default.json')
+    historical = path.with_name(path.name + '.protocol-default.json')
+    if historical.is_file():
+        return historical
+    name = filename(dataset='COMPARTILHADA', algorithm='SEM_MODELO', representation='SEM_REPRESENTACAO',
+        stage='preferencias', content='protocolo_padrao', details='ponteiro', run_id='operacional',
+        configuration={'database': str(path.resolve())}, extension='json')
+    return path.with_name(name)
 
 
 def read_default(database, rows):

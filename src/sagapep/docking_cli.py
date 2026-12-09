@@ -1,4 +1,5 @@
 """CLI adapters; the interactive menu delegates to these same commands."""
+from .artifact_names import artifact_path, begin_artifacts
 import json
 from pathlib import Path
 
@@ -98,7 +99,11 @@ def execute(args):
             if args.output:
                 from .artifacts import new_experiment, write_json
                 output = new_experiment(args.output, 'docking_query')
-                write_json(output / 'query.json', result)
+                begin_artifacts(output, dataset='COMPARTILHADA', stage='consulta', run_id=output.name)
+                write_json(artifact_path(output, 'query.json', write=True, verify=False), result)
+                from .artifact_names import publish_artifacts
+                publish_artifacts(output, dataset='multibase', stage='docking_consulta',
+                    run_id=output.name, configuration={'query': result, 'database': str(args.database)})
                 print(f'Consulta exportada: {output}')
         elif command == 'submit':
             origins = candidates(args.experiment) if args.experiment else []

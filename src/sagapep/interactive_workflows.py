@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .config import FrameworkConfig
+from .artifact_names import artifact_path
 from .interactive_context import (Back, ExitMenu, Field, ask, choose_experiment, choose_protocol,
     confirm, database_choice, experiment_summary, form, help_context, input_path, once, path_choice, run_cli, show_table)
 
@@ -39,7 +40,62 @@ def external_options(*, database=False):
 
 
 def option_args(options):
-    return [item for key, value in options.items() if value is not None for item in ('--' + key, value)]
+    return [item for key, value in options.items() if value is not None and value is not False
+            for item in (('--' + key,) if value is True else ('--' + key, value))]
+
+
+def preparation_representations():
+    from .config import ALL_DESCRIPTORS
+    from .interactive import _select_descriptor_sets
+    print('Representação da preparação:\n1 — Todos os descritores tradicionais (padrão)\n'
+          '2 — Selecionar representações existentes\n3 — ESM-2 8M (com ou sem scores)\n0 — Voltar')
+    while True:
+        value = ask('Representações', default='1')
+        if value == '0':
+            raise Back
+        if value == '1':
+            return tuple((d,) for d in ALL_DESCRIPTORS)
+        if value == '2':
+            return _select_descriptor_sets()
+        if value == '3':
+            return (('esm2_vinicius',),)
+        print('Escolha 1, 2, 3 ou 0.')
+
+
+def training_profile_choice():
+    print('Protocolo de treinamento:\n1 — Histórico (padrão)\n2 — vinicius_random_search (90/10, CV 10×10, 300 s por busca)\n0 — Voltar')
+    while True:
+        value = ask('Protocolo', default='1')
+        if value == '0':
+            raise Back
+        if value in ('1', '2'):
+            return 'historical' if value == '1' else 'vinicius_random_search'
+        print('Escolha 1, 2 ou 0.')
+
+
+def preparation_esm_options(representations):
+    from .representations import is_esm2
+    if not any(is_esm2(s) for s in representations):
+        return {}
+    from .esm2 import ESM2Options
+    from .interactive import _ask_int
+    defaults = ESM2Options()
+    print(f'ESM-2: checkpoint facebook/esm2_t6_8M_UR50D; CPU; lote {defaults.batch_size}; '
+          f'cache compartilhado {defaults.cache_dir}; pesos {defaults.model_cache_dir}; '
+          '50 tokens sem truncar; última camada; pooling pela máscara incluindo especiais com máscara 1.')
+    if not confirm('Personalizar dispositivo, lote e caches (Enter mantém os padrões)'):
+        return {}
+    while True:
+        options = {'device': ask('Dispositivo cpu/auto/cuda/cuda:N', default='cpu'),
+            'batch_size': _ask_int('Tamanho do lote', default=32, minimum=1),
+            'cache_dir': str(input_path(ask('Cache compartilhado de embeddings', default=defaults.cache_dir))),
+            'model_cache_dir': str(input_path(ask('Cache dos pesos/tokenizer', default=defaults.model_cache_dir))),
+            'local_files_only': confirm('Usar somente pesos locais')}
+        try:
+            ESM2Options(**options)
+            return {'esm-' + k.replace('_', '-'): v for k, v in options.items()}
+        except ValueError as error:
+            print(f'Configuração ESM-2 inválida: {error}')
 
 
 def analysis_choice():
@@ -88,7 +144,7 @@ def database_validation():
         try:
             from .docking_repository import DockingRepository
             from .external_import import read_csv
-            frame = read_csv(v['experiment'] / 'ga_evaluations.csv')
+            frame = read_csv(artifact_path(v['experiment'], 'ga_evaluations.csv'))
             sequences = sorted(set(frame.peptide))
             with DockingRepository(database, readonly=True) as repo, repo.transaction(write=False):
                 protocol = repo.protocol(v['protocol'].document)
@@ -251,18 +307,33 @@ def data_operation(module):
     defaults = FrameworkConfig()
     def data_input():
         from .dataset_builder import discover_datasets
-        datasets = [r for r in discover_datasets() if r['state'] in ('READY', 'EXTERNAL_VALID')]
+        datasets = [dict(r) for r in discover_datasets(include_duplicates=True) if r['state'] in ('READY', 'EXTERNAL_VALID', 'EXTERNAL_WITH_DUPLICATES') or
+                    (module == '2' and r['state'] in ('PENDING', 'PARTIAL'))]
+        for record in datasets:
+            if Path(record['path']).is_dir():
+                record['path'] = str(artifact_path(Path(record['path']), 'sequences.csv', write=True, verify=False))
         show_table([{'number': i, **r} for i, r in enumerate(datasets, 1)],
-                   [('number', 'Nº'), ('dataset_id', 'Dataset válido'), ('rows', 'Observações'), ('path', 'CSV')])
+                   [('number', 'Nº'), ('dataset_id', 'Dataset auditado'), ('rows', 'Observações'), ('state', 'Estado'), ('path', 'CSV')])
         value = ask('CSV de entrada (número da lista ou caminho)', default=defaults.data.path)
-        path = Path(datasets[int(value) - 1]['path']) if value.isdigit() and 1 <= int(value) <= len(datasets) else input_path(value)
+        selected = datasets[int(value) - 1] if value.isdigit() and 1 <= int(value) <= len(datasets) else None
+        path = Path(selected['path']) if selected else input_path(value)
+        default_id = selected['dataset_id'] if selected else (path.parent.name
+            if path.name == 'sequences.csv' and (artifact_path(path.parent, 'manifest.json')).is_file() else path.stem)
+        if selected is None and path.is_file():
+            from .dataset_builder import ready_source
+            managed = ready_source(path)
+            if managed:
+                default_id = managed['dataset_id']
         data = {'path': path, 'sequence_column': ask('Coluna de sequência', default=defaults.data.sequence_column),
             'target_column': ask('Coluna-alvo', default=defaults.data.target_column),
-            'dataset_id': ask('Identificador da base', default=path.stem),
+            'dataset_id': ask('Identificador da base', default=default_id),
             'objective': ask('Objetivo (minimize/maximize)', default=defaults.data.objective)}
         try:
             from .dataset_builder import audit_dataset
-            preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'])
+            preview = audit_dataset(path, sequence_column=data['sequence_column'], target_column=data['target_column'],
+                                    include_duplicates=True)
+            for warning in preview.get('warnings', []):
+                print('Auditoria da base: ' + warning)
             if preview['min_length'] == 1:
                 data['allow_singletons'] = True
                 print(f"Monômeros detectados: {preview['monomers']} sequências. Serão preservados.")
@@ -274,14 +345,29 @@ def data_operation(module):
         return data
     values = data_input()
     fields = [Field('data', 'Dados e objetivo', lambda: values)]
+    selected_representations = ()
+    if module == '2':
+        def collect_representations():
+            nonlocal selected_representations
+            selected_representations = preparation_representations()
+            return selected_representations
+        fields += [Field('descriptors', 'Representações', collect_representations),
+                   Field('esm_options', 'Operação ESM-2', lambda: preparation_esm_options(selected_representations))]
     if module in ('1', '3'):
         fields += [Field('models', 'Surrogates', _select_models), Field('descriptors', 'Representações', _select_descriptor_sets)]
+    selected_training_profile = 'historical'
+    if module == '3':
+        def collect_training_profile():
+            nonlocal selected_training_profile
+            selected_training_profile = training_profile_choice()
+            return selected_training_profile
+        fields += [Field('training_profile', 'Protocolo de treinamento', collect_training_profile)]
     if module == '1':
         fields += [Field('ga', 'Parâmetros do AG', _select_ga_config),
             Field('runs', 'Execuções por modelo', lambda: _ask_int('Execuções do AG por configuração', default=defaults.runs, minimum=1)),
             Field('seed', 'Seed', lambda: _ask_int('Semente aleatória', default=defaults.seed, minimum=0))]
     if module == '4':
-        catalog = input_path(ask('Catálogo de modelos', default=str(Path(defaults.output) / 'models')))
+        catalog = input_path(ask('Catálogo de modelos', default=str((Path(defaults.output) / 'models'))))
         selection = catalog_arguments(catalog, {**values, 'path': str(values['path'])})
         if selection is None:
             print('Execução do AG cancelada.')
@@ -310,12 +396,23 @@ def data_operation(module):
         if module in ('2', '3', '4'):
             options['prepared'] = path_choice('Dataset preparado (pasta com dataset.json)', kind='catalog', optional=True)
         if module == '2':
-            options['representations'] = ask('Representações CLI (vazio=todas; ex.: AAC;AAL+CKSAAGP:1)') or None
+            options['representations'] = ask('Representações CLI (vazio=manter seleção; ex.: AAC;AAL+CKSAAGP:1)') or None
+            from .representations import is_esm2
+            if any(is_esm2(s) for s in selected_representations):
+                options['id-column'] = ask('Coluna de identificador (vazio=autodetectar sequence_id/peptide_id/id/identifier)') or None
         if module in ('1', '3'):
             for flag, label in [('cv-splits', 'Dobras CV'), ('cv-repeats', 'Repetições CV')]:
                 options[flag] = _external_number(label + ' (vazio=padrão da CLI)', integer=True)
             options['test-fraction'] = _external_number('Fração reservada para teste (vazio=padrão da CLI)')
+            if module == '3' and selected_training_profile == 'vinicius_random_search':
+                options['search-seconds'] = _external_number('Orçamento de busca em segundos (vazio=300 no perfil de busca)')
+                options['search-threads'] = _external_number('Threads numéricas (vazio=1 no perfil de busca)', integer=True)
+                for seed_name in ('split', 'cv', 'sampling', 'estimator'):
+                    options[seed_name + '-seed'] = _external_number(seed_name + ' seed (vazio=seed do treinamento)', integer=True, minimum=0)
             while True:
+                if module == '3' and selected_training_profile == 'vinicius_random_search':
+                    print('Hiperparâmetros: Tabela II; demais parâmetros seguem defaults sklearn. Sem overrides históricos.')
+                    break
                 raw = ask('Hiperparâmetros por algoritmo em JSON (vazio=padrões)')
                 if not raw:
                     break
@@ -344,6 +441,13 @@ def data_operation(module):
             argv += ['--allow-singletons']
         if module in ('1', '3'):
             argv += ['--algorithms', ','.join(v['models']), '--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+        if module == '3':
+            argv += ['--training-profile', v['training_profile']]
+        if module == '2':
+            argv += ['--representations', ';'.join('+'.join(d) for d in v['descriptors'])]
+            argv += option_args(v['esm_options'])
+            if v['esm_options'].get('esm-local-files-only') is False:
+                argv += ['--no-esm-local-files-only']
         if module == '1':
             argv += ['--all-trained', '--runs', v['runs'], '--seed', v['seed']]
             argv += [item for key, value in asdict(v['ga']).items() if key != 'objective' and value is not None for item in ('--' + key.replace('_', '-'), value)]
@@ -363,8 +467,45 @@ def data_operation(module):
             change_selection()
         return values
     fields[0] = Field('data', 'Dados e objetivo', collect_data)
-    form(MAIN_LABELS[int(module) - 1], fields, build,
-         preview=lambda v: print('Política de monômeros: zero_vector; AAC normal, pares zerados somente em sequências unitárias.') if v['data'].get('allow_singletons') else None,
+    def preview(v):
+        from .representations import is_esm2
+        if module == '3':
+            from dataclasses import replace
+            from .tuned_training import training_plan
+            base = FrameworkConfig.load(v['advanced']['config']) if v['advanced'].get('config') else defaults
+            updates = {'profile': v['training_profile'], 'models': v['models'], 'descriptor_sets': v['descriptors']}
+            if updates['profile'] != base.training.profile:
+                updates['test_fraction'] = .1 if updates['profile'] == 'vinicius_random_search' else 0.
+            for flag, field in (('cv-splits', 'n_splits'), ('cv-repeats', 'n_repeats'), ('test-fraction', 'test_fraction'),
+                                ('search-seconds', 'search_seconds')):
+                if v['advanced'].get(flag) is not None:
+                    updates[field] = v['advanced'][flag]
+            effective = replace(base.training, **updates)
+            if effective.profile == 'vinicius_random_search':
+                print('Prévia: ' + json.dumps(training_plan(v['data']['dataset_id'], effective), ensure_ascii=False))
+            else:
+                print(f'Protocolo histórico: CV {effective.n_splits}×{effective.n_repeats}; teste {effective.test_fraction:g}; sem busca.')
+        if module == '2' and any(is_esm2(s) for s in v['descriptors']):
+            from .embedding_preparation import sequence_input
+            from .config import DataConfig
+            try:
+                data = {**v['data'], 'path': str(v['data']['path'])}
+                rows, _, _ = sequence_input(DataConfig(**data), v['advanced'].get('id-column'))
+                base = FrameworkConfig.load(v['advanced']['config']) if v['advanced'].get('config') else defaults
+                from .esm2 import ESM2Options
+                runtime = asdict(ESM2Options(**base.training.esm2_options))
+                for flag, value in v['esm_options'].items():
+                    runtime[flag.removeprefix('esm-').replace('-', '_')] = value
+                print('Operação ESM-2 efetiva: ' + '; '.join(f'{key}={value}' for key, value in runtime.items()))
+                print(f"Base {data['dataset_id']}: {len(rows)} sequências, matriz esperada {len(rows)} × 320; "
+                      'checkpoint facebook/esm2_t6_8M_UR50D. Scores são opcionais nesta preparação.')
+                print(f"Destino: {v['advanced'].get('output') or base.output}/preparations/<run_id>; "
+                      'NPZ bruto, associação CSV e manifestos; dados originais preservados.')
+            except (ValueError, OSError, KeyError) as error:
+                print(f'Prévia indisponível: {error}; corrija o campo de dados se necessário.')
+        elif v['data'].get('allow_singletons'):
+            print('Política de monômeros: zero_vector; AAC normal, pares zerados somente em sequências unitárias.')
+    form(MAIN_LABELS[int(module) - 1], fields, build, preview=preview,
          change='Grava artefatos em pasta própria após confirmação. Não modifica dados originais; usa os contratos científicos da CLI.')
 
 

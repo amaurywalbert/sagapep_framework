@@ -1,0 +1,14 @@
+import {fileURLToPath} from 'node:url';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {FileBlob,PresentationFile} from '@oai/artifact-tool';
+const dir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../analises/apresentacao_baseline');
+const stem=process.argv[2];
+const num=Number(process.argv[3]);
+if(!['apresentacao_baseline','apoio_resultados_completos'].includes(stem)||!Number.isInteger(num)||num<1)throw Error('invalid target');
+const p=await PresentationFile.importPptx(await FileBlob.load(path.join(dir,stem+'.pptx')));
+const out=path.join(dir,'.build/final_review',stem);
+await fs.mkdir(out,{recursive:true});
+const blob=await p.export({slide:p.slides.items[num-1],format:'png',scale:1});
+await fs.writeFile(path.join(out,`slide-${String(num).padStart(2,'0')}.png`),new Uint8Array(await blob.arrayBuffer()));
+console.log(stem,num);

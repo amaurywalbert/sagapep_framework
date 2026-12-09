@@ -1,17 +1,24 @@
 # Menu interativo: navegação e revisão de usabilidade
 
+Na baseline **1.1.0**, como introduzido no desenvolvimento 0.10.0, a opção **2 → 3 — ESM-2 8M** prepara embeddings com ou
+sem scores, preservando IDs, posições e duplicatas. Os modos 1 (todos os
+descritores tradicionais) e 2 (seleção existente) permanecem disponíveis.
+CPU/lote/cache têm padrões visíveis, com personalização opcional. A conclusão
+informa shape, cache e a pasta diretamente utilizável em `train --prepared`.
+Veja o [roteiro completo, artefatos e navegação](artifacts_and_preparation.md).
+
 Na versão 0.8.2, o menu 4 mostra Python/scikit-learn ativos, modelos
 cadastrados/associados/compatíveis, IDs aptos e motivos dos incompatíveis. A
 opção 3 permite escolher o treinamento se houver mais de um compatível. A
 seleção 2+2 e a seleção por IDs mantêm suas regras; a prévia e a execução usam
 ModelCatalog. [Diagnóstico de base_lhs e ambiente correto](model_selection.md).
 
-Desde a candidata 0.8.1, a opção 2 preserva monômeros admitidos com a política
+Desde o desenvolvimento 0.8.1, a opção 2 preserva monômeros admitidos com a política
 zero_vector em AAL/CKSNAP/CKSAAGP, mantendo AAC normal. A mensagem e o resumo
 mostram contagem e política; representações padrão e híbridas funcionam sem
 selecionar apenas AAC. Veja o [passo a passo de base_lhs](singleton_policy.md).
 
-Na candidata 0.8.0 foi acrescentado **8 — Construir e gerenciar datasets**:
+No desenvolvimento 0.8.0 foi acrescentado **8 — Construir e gerenciar datasets**:
 gerar, listar, consultar status, exportar pendentes, finalizar, planejar avaliações
 e importar resultados. Formulários de escrita exibem resumo e confirmação negativa
 por padrão; cancelamento e correção de campos usam os mesmos serviços da CLI.
@@ -321,3 +328,11 @@ explorar precisam informar `--analysis-mode exploratory` explicitamente.
 
 Detalhes: [validação externa](external_validation.md). O comportamento descritivo
 histórico acima corresponde à baseline v0.6.0 ou à escolha strict.
+
+## Nova base auditada na baseline 1.1.0
+
+Os menus 2 e 3 listam `base_uesb_296`, estado `EXTERNAL_WITH_DUPLICATES`,
+e mostram o aviso antes da confirmação. O CSV conserva 296 linhas;
+o treinamento usa as 295 sequências após a auditoria existente. A extração
+bruta ESM-2 mantém todas as 296 posições. [Detalhes](datasets/base_uesb_296.md).
+A seleção de BR, RF, KNN, SVM/SVR e MLP permanece livre.

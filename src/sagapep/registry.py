@@ -14,10 +14,12 @@ import pandas as pd
 
 from .artifacts import file_digest, versions, write_json
 from .data import extractor_signature
-from .descriptors import feature_names, transform_sequences
+from .descriptors import transform_sequences
+from .representations import feature_names, is_esm2, esm2_extractor
 from .descriptor_policy import validate_contract, transform_sequences as transform_with_policy
 from .domain import ApplicabilityDomain
 from .surrogates import SurrogateConfig
+from .artifact_names import artifact_path, publish_artifacts, begin_artifacts, artifact_directories
 
 MODEL_TABLE_COLUMNS = (
     "model_id", "dataset_id", "target_column", "objective", "algorithm",
@@ -38,15 +40,35 @@ class ModelBundle:
         if self.metadata["extractor_signature"] != extractor_signature():
             raise ValueError("Modelo incompatível com a implementação atual dos descritores.")
         validate_contract(self.metadata.get('transformation_contract', {}))
+        if is_esm2(self.config.descriptors):
+            from .esm2 import validate_contract as validate_esm2
+            validate_esm2(self.metadata.get('representation_contract'))
+            from sklearn.pipeline import Pipeline
+            from sklearn.preprocessing import StandardScaler
+            if (not isinstance(self.estimator, Pipeline)
+                    or not isinstance(self.estimator.named_steps.get('scale'), StandardScaler)
+                    or len(self.estimator.steps) != 2):
+                raise ValueError('Surrogate ESM-2 exige pipeline StandardScaler + regressor.')
+        elif self.metadata.get('representation_contract'):
+            raise ValueError('Contrato ESM-2 associado a descritores históricos.')
         names = feature_names(self.config.descriptors)
         if names != self.metadata["feature_names"] or len(names) != self.estimator.n_features_in_:
             raise ValueError("Nomes, ordem ou quantidade de atributos incompatíveis com o modelo.")
         if self.metadata["versions"]["scikit-learn"] != versions()["scikit-learn"]:
             raise ValueError("Versão do scikit-learn diferente da usada para persistir o modelo.")
 
-    def transform(self, sequences) -> np.ndarray:
+    def transform(self, sequences, *, esm2_options=None) -> np.ndarray:
         """One persisted transformation contract for prediction and the GA guard."""
         self.validate()
+        if is_esm2(self.config.descriptors):
+            options = {k: v for k, v in self.metadata.get('representation_runtime', {}).items() if k != 'device_used'}
+            options.update(esm2_options or {})
+            extractor = esm2_extractor(options, self.metadata['representation_contract'])
+            sequences = list(sequences)
+            values = extractor.transform(sequences)
+            from .embedding_preparation import publish_cache
+            publish_cache(extractor, sequences)
+            return values
         contract = self.metadata.get('transformation_contract', {})
         if contract:
             return transform_with_policy(sequences, self.config.descriptors,
@@ -64,19 +86,28 @@ class ModelCatalog:
     def save(self, bundle: ModelBundle) -> str:
         bundle.validate()
         model_id = bundle.metadata["model_id"]
-        directory = self.root / model_id
+        directory = (self.root / model_id)
         directory.mkdir(parents=True, exist_ok=False)
-        joblib.dump(bundle, directory / "model.joblib", compress=3)
-        write_json(directory / "metadata.json", {**bundle.metadata, "artifact_sha256": file_digest(directory / "model.joblib")})
+        begin_artifacts(directory, dataset=bundle.metadata['dataset_id'], stage='treinamento',
+                        algorithm=bundle.config.model, representation=bundle.metadata['representation'],
+                        run_id=bundle.metadata.get('artifact_run_id', bundle.metadata['training_id']), configuration=bundle.metadata)
+        joblib.dump(bundle, artifact_path(directory, "model.joblib", write=True, verify=False), compress=3)
+        write_json(artifact_path(directory, "metadata.json", write=True, verify=False), {**bundle.metadata, "artifact_sha256": file_digest(artifact_path(directory, 'model.joblib'))})
+        publish_artifacts(directory, dataset=bundle.metadata['dataset_id'], algorithm=bundle.metadata['algorithm'],
+            representation=bundle.metadata['representation'], stage='treinamento',
+            run_id=bundle.metadata.get('artifact_run_id', bundle.metadata['training_id']),
+            configuration=bundle.metadata, inputs=[{'model_id': model_id, 'training_id': bundle.metadata['training_id'],
+                'dataset_fingerprint': bundle.metadata['dataset_fingerprint']}])
         return model_id
 
     def entries(self) -> list[dict]:
-        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.root.glob("*/metadata.json"))]
+        directories = artifact_directories(self.root, 'metadata.json', recursive=False)
+        return [json.loads(artifact_path(p, 'metadata.json').read_text(encoding='utf-8')) for p in directories]
 
     def table(self, model_ids=None) -> pd.DataFrame:
         """Project persisted metadata; explicit IDs retain execution order."""
         entries = self.entries() if model_ids is None else [
-            json.loads((self.root / model_id / "metadata.json").read_text(encoding="utf-8"))
+            json.loads(artifact_path((self.root / model_id), "metadata.json").read_text(encoding="utf-8"))
             for model_id in model_ids]
         return pd.DataFrame([{key: m[key] for key in MODEL_TABLE_COLUMNS} for m in entries],
                             columns=MODEL_TABLE_COLUMNS)
@@ -84,13 +115,14 @@ class ModelCatalog:
     def load(self, model_id: str) -> ModelBundle:
         if Path(model_id).name != model_id or model_id in {".", ".."} or "/" in model_id or "\\" in model_id:
             raise ValueError("Identificador de modelo inválido.")
-        directory = self.root / model_id
-        if not (directory / "metadata.json").exists():
+        directory = (self.root / model_id)
+        if not artifact_path(directory, "metadata.json").exists():
             raise ValueError(f"Modelo não encontrado no catálogo: {model_id}")
-        metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
-        if not (directory / 'model.joblib').is_file():
+        metadata = json.loads(artifact_path(directory, "metadata.json").read_text(encoding="utf-8"))
+        model_path = artifact_path(directory, 'model.joblib')
+        if not model_path.is_file():
             raise ValueError(f'Artefato do modelo ausente: {model_id}/model.joblib')
-        if metadata["artifact_sha256"] != file_digest(directory / "model.joblib"):
+        if metadata["artifact_sha256"] != file_digest(model_path):
             raise ValueError("Artefato do modelo alterado ou incompleto.")
         if metadata.get('extractor_signature') != extractor_signature():
             raise ValueError('Modelo incompatível com a implementação atual dos descritores.')
@@ -102,7 +134,7 @@ class ModelCatalog:
         validate_contract(metadata.get('transformation_contract', {}))
         # Only load locally produced, trusted artifacts: joblib uses Python pickle.
         try:
-            bundle = joblib.load(directory / "model.joblib")
+            bundle = joblib.load(model_path)
         except (pickle.UnpicklingError, EOFError, KeyError, ValueError, TypeError, AttributeError) as error:
             raise ValueError(f'Bundle ilegível ou incompatível: {model_id}: {error}') from error
         if not isinstance(bundle, ModelBundle):
@@ -125,7 +157,8 @@ class ModelCatalog:
             entries = self.entries()
         except (OSError, ValueError, TypeError):
             entries = []
-            for path in sorted(self.root.glob('*/metadata.json')):
+            for directory in artifact_directories(self.root, 'metadata.json', recursive=False):
+                path = artifact_path(directory, 'metadata.json', verify=False)
                 try:
                     entry = json.loads(path.read_text(encoding='utf-8'))
                     if not isinstance(entry, dict):
@@ -167,13 +200,16 @@ class ModelCatalog:
             if 'descriptors' in entry or 'feature_names' in entry:
                 try:
                     check('feature_names', entry.get('feature_names'), feature_names(entry.get('descriptors', ())))
+                    if is_esm2(entry.get('descriptors', ())):
+                        from .esm2 import validate_contract as validate_esm2
+                        validate_esm2(entry.get('representation_contract'))
                 except (ValueError, TypeError) as error:
                     reasons.append({'criterion': 'feature_names', 'actual': str(error), 'expected': 'Representação válida'})
             row = {'model_id': entry.get('model_id', ''), 'metadata': entry, 'reasons': reasons}
             if verify:
                 mid = row['model_id']
                 safe = isinstance(mid, str) and mid not in ('', '.', '..') and '/' not in mid and '\\' not in mid
-                artifact = self.root / mid / 'model.joblib' if safe else None
+                artifact = artifact_path((self.root / mid), 'model.joblib', verify=False) if safe else None
                 try:
                     intact = artifact is not None and artifact.is_file() and file_digest(artifact) == entry.get('artifact_sha256')
                 except OSError:

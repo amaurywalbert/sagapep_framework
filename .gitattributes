@@ -1,2 +1,14 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The extractor's byte signature is persisted in ESM-2 contracts and cache keys.
+# Preserve its LF bytes on Windows as well as Linux; do not normalize historical
+# descriptor implementations whose existing signatures must remain unchanged.
+src/sagapep/esm2.py text eol=lf
+
+# Archival analysis copies have byte hashes in scripts/analysis/sources.json.
+# Canonical copies use LF so those hashes survive archives and every checkout.
+scripts/analysis/** text eol=lf
+
+# Preserve the owner-supplied source bytes and SHA-256 on every platform.
+data/base_uesb_296.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol

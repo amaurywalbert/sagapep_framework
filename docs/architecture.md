@@ -1,13 +1,63 @@
 # Arquitetura do SAGAPEP
 
+## Perfil de treinamento opt-in — baseline 1.1.0
+
+`training.py` mantém o caminho histórico e despacha `vinicius_random_search`
+para `tuned_training.py`. Este materializa split/folds, prepara todas as matrizes
+brutas, chama a busca de `tuning.py` e persiste somente o ajuste de desenvolvimento.
+`repeated_cv()` é compartilhada pelos dois perfis, com extensões opcionais para
+splits persistidos, seeds e parada entre folds. Pipeline/scaler são criados por
+fold; o teste permanece fora da seleção. Catálogo, AG, domínio e seleção do menu
+4 não recebem alterações. [Contrato e ambiguidades](hyperparameter_search.md).
+
+## Persistência por função — baseline 1.1.0
+
+`artifact_names.py` reserva um caminho físico canônico antes de cada saída,
+publica um índice schema 2 identificado e resolve leituras por função com hashes.
+Não há cópia genérica paralela nas novas execuções. `manifest_path` encontra o
+índice; `artifact_directories` descobre pastas antigas e novas. Referências do
+pipeline evitam cópias de tabelas e snapshots dos índices filhos conservam sua
+proveniência. Os formatos históricos sem índice ou com schema 1 continuam legíveis.
+A exportação adicional explícita `artifacts --apply` mantém a vista histórica;
+os produtores novos não dependem dela. [Contrato, auditoria e exceções](artifacts_and_preparation.md).
+
+`embedding_preparation.py` preserva IDs/posições/duplicatas e valida matriz,
+linhas e contrato. `PreparedDataset.load` valida vínculo e alinhamento; o scaler
+permanece dentro da pipeline de cada fold/divisão. O cache de vetores compartilhado
+é identificado por contrato/sequência. Em `esm2.py`, somente a costura de I/O foi
+adaptada; sua normalização explícita conserva a assinatura científica anterior.
+Nenhum encoder, pooling ou protocolo foi alterado nesta entrega.
+
+## Representação opcional — baseline 1.1.0
+
+`representations.py` acrescenta despacho mínimo para `esm2_vinicius` sem alterar
+`descriptors.py`, sua assinatura ou `descriptor_policy.py`. `esm2.py` mantém
+perfil fixo, dependências opcionais tardias, revisão efetiva do checkpoint,
+tokenizer, encoder reutilizado e cache bruto atômico validado. A configuração
+operacional fica em `TrainingConfig.esm2_options`; `PreparedDataset.features`
+e `ModelBundle.transform` usam o mesmo extrator/contrato. O AG continua usando
+`PersistedPredictor`, com a pipeline e AD persistidos, sem novos operadores.
+
+Para ESM-2, `fit_surrogate` constrói `StandardScaler + regressor`, sem normalização
+L2 adicional no BR. Cada fold/divisão tem um scaler próprio. Os bundles novos
+guardam `representation_contract` e `representation_runtime`; os históricos
+mantêm a semântica anterior. Validação do contrato não importa torch/transformers.
+Inferência verifica ambiente, revisão e código; o encoder só executa em faltas
+do cache. Dispositivo efetivo aparece nos metadados de treino e otimização.
+
+`paired_representation_seeds` é opt-in para novas comparações controladas;
+default falso preserva a derivação histórica de seeds. O perfil ESM-2 tem
+categoria custom: não altera seleção padrão 2+2. Relatórios apresentam o contrato
+e os limites da reprodução. [Contrato, comandos e decisões](esm2.md).
+
 ## Consolidação 0.8.2
 
 Dataset Builder, política zero_vector e diagnóstico de seleção integram a
-[baseline 0.8.2](baseline_v082.md). As seções de candidatas abaixo conservam a
+[baseline 0.8.2](baseline_v082.md). As seções abaixo conservam a
 evolução dos contratos; a v0.7.0 é a referência histórica anterior. A consolidação
 documental não modifica módulos científicos, dados, modelos ou resultados.
 
-## Diagnóstico de compatibilidade — candidata 0.8.2
+## Diagnóstico de compatibilidade — desde 0.8.2
 
 ModelCatalog.diagnose compartilha os critérios de select e informa o ambiente
 ativo, exclusões por modelo e treinamentos compatíveis. A verificação opcional
@@ -17,7 +67,7 @@ compatibilidade. ga --training-id restringe um treinamento, mantendo as regras
 2+2/IDs/todos; menu e CLI usam o mesmo serviço com o contrato do dataset.
 Diagnóstico real, correção de ambiente e instruções: [model_selection.md](model_selection.md).
 
-## Extensão independente — candidata 0.8.0
+## Extensão independente — desde 0.8.0
 
 O [Dataset Builder](dataset_builder.md) acrescenta amostragem Random/LHS e gestão
 por manifestos, sem modificar os quatro módulos científicos. `dataset_sampling.py`
@@ -28,7 +78,7 @@ O CSV READY tem somente sequência/score; proveniência e protocolo ficam fora d
 e participam do fingerprint da preparação. Sequências PENDING/PARTIAL são recusadas.
 
 DataConfig.allow_singletons é opt-in para CSVs externos e automático para READY.
-Quando desativado, o campo é omitido da identidade histórica. Na candidata 0.8.1,
+Quando desativado, o campo é omitido da identidade histórica. Desde o desenvolvimento 0.8.1,
 descriptor_policy.py acrescenta zero_vector para monômeros admitidos em pares;
 AAC continua normal. O contrato assinado entra no fingerprint/cache e nos
 metadados dos modelos novos; ModelBundle.transform atende predição e inferência

@@ -4,7 +4,24 @@ Cada versão publicada corresponde a uma tag Git imutável e uma release no GitH
 
 ## Unreleased
 
-Sem alterações posteriores à entrega consolidada abaixo.
+## [1.1.0] — 2026-12-09
+
+- Consolida a baseline computacional da tese: ESM-2 congelado pelo menu/CLI,
+  cinco regressores selecionáveis, CV/hold-out e busca opt-in, artefatos canônicos
+  com leitores históricos, cache incremental e progresso do AG.
+- Inclui `data/base_uesb_296.csv` original (296 registros, 295 sequências únicas),
+  metadados e exemplo reduzido. Catálogo/menu mostram duplicata idêntica com aviso;
+  a auditoria supervisionada existente mantém 295 sequências sem modificar o CSV.
+  Colunas de sequência/score, SHA-256 e ausência de proveniência científica documentados.
+- Versão MINOR sobre 1.0.1 pela descoberta auditada compatível. Desde a última
+  release publicada 0.8.2, novos nomes físicos constituem mudança incompatível
+  para scripts externos: consulte manifestos/`artifact_path`, não nomes genéricos.
+- Pacote, CLI e metadados compartilham 1.1.0; instalação, reprodução, compatibilidade
+  e limites consolidados. Sem mudança de algoritmo, default, operador, fitness,
+  domínio, representação, seed ou protocolo científico nesta consolidação.
+- Validação de engenharia e checks finais: [registro](docs/validation.md).
+  Comparações científicas anteriores reaproveitadas; sem campanha extensa ou docking novo.
+- [Histórico intermediário preservado](docs/history/development_pre_v110.md).
 
 ## 0.8.2 — 2026-11-08
 

@@ -1,0 +1,14 @@
+{
+  "data": {"path": "data/base_uesb.csv", "dataset_id": "base_uesb"},
+  "training": {
+    "profile": "vinicius_random_search",
+    "models": ["BR", "RF", "KNN", "SVR", "MLP"],
+    "descriptor_sets": [["AAC"], ["AAL"], ["CKSNAP:5"], ["CKSAAGP:1"], ["esm2_vinicius"]],
+    "test_fraction": 0.1, "n_splits": 10, "n_repeats": 10,
+    "search_seconds": 300.0, "search_threads": 1,
+    "split_seed": 42, "cv_seed": 42, "sampling_seed": 42, "estimator_seed": 42,
+    "esm2_options": {"device": "cpu"}
+  },
+  "seed": 42,
+  "output": "results/vinicius_uesb"
+}

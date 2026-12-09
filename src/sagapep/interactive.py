@@ -1,6 +1,7 @@
 """Execução interativa e auditável de experimentos SAGAPEP."""
 
 from __future__ import annotations
+from .artifact_names import artifact_path
 
 import math
 from pathlib import Path
@@ -8,11 +9,12 @@ from typing import Callable
 
 from .ga import GAConfig
 from .config import PRIMARY_SETS, ALL_DESCRIPTORS
+from .representations import canonical_descriptors, ESM2
 
 # O texto do menu usa SVR, o nome usual do estimador. ``build_model`` aceita
 # SVM como alias para manter compatibilidade com configurações existentes.
 AVAILABLE_MODELS = ("BR", "RF", "SVR", "MLP")
-DESCRIPTOR_OPTIONS = ALL_DESCRIPTORS
+DESCRIPTOR_OPTIONS = (*ALL_DESCRIPTORS, ESM2)
 
 GA_PRESETS: dict[str, GAConfig] = {
     "padrao": GAConfig(),
@@ -42,6 +44,8 @@ def _validate_selection(models: tuple[str, ...], descriptor_sets: tuple[tuple[st
         raise ValueError(f"Descritores não suportados: {invalid_descriptors}.")
     if any(not feature_set or len(feature_set) > 2 for feature_set in descriptor_sets):
         raise ValueError("Cada configuração deve usar um ou dois descritores.")
+    for feature_set in descriptor_sets:
+        canonical_descriptors(feature_set)
 
 
 def run_selected_experiments(
@@ -58,7 +62,7 @@ def run_selected_experiments(
         training=TrainingConfig(models=models, descriptor_sets=descriptor_sets, seed=seed,
                                 n_splits=n_splits, n_repeats=n_repeats),
         ga=ga_config, runs=runs, seed=seed, default_selection=False,
-        output=str(output_dir.parent / 'artifacts')), output_dir=output_dir, status=status)
+        output=str((output_dir.parent / 'artifacts'))), output_dir=output_dir, status=status)
 
 
 def _ask(prompt: str, *, default: str | None = None) -> str:
@@ -108,7 +112,7 @@ def _select_models() -> tuple[str, ...]:
 
 
 def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
-    print("\nDescritores: 1=representações individuais, 2=combinações manuais em pares, 3=grade principal de combinações")
+    print("\nDescritores: 1=representações individuais (inclui esm2_vinicius), 2=combinações manuais em pares, 3=grade principal de combinações")
     while True:
         choice = _ask("Modo de descritores", default="3")
         if choice == "3":
@@ -135,11 +139,13 @@ def _select_descriptor_sets() -> tuple[tuple[str, ...], ...]:
             if any(not 1 <= index <= len(DESCRIPTOR_OPTIONS) for pair in pairs for index in pair):
                 raise ValueError
             selected_sets = tuple(tuple(dict.fromkeys(DESCRIPTOR_OPTIONS[index - 1] for index in pair)) for pair in pairs)
+            for feature_set in selected_sets:
+                canonical_descriptors(feature_set)
             if selected_sets and all(1 <= len(pair) <= 2 for pair in selected_sets):
                 return selected_sets
         except (IndexError, ValueError):
             pass
-        print("Seleção inválida. Use números de 1 a 12; no modo de pares, use no máximo dois números por grupo.")
+        print(f"Seleção inválida. Use números de 1 a {len(DESCRIPTOR_OPTIONS)}; ESM-2 deve ficar isolado.")
 
 
 def _select_ga_config() -> GAConfig:

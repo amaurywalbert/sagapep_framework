@@ -9,8 +9,9 @@ Uma entrega pode reunir os commits necessários à mesma mudança antes da publi
 
 Antes de integrar uma nova entrega:
 
-1. Incremente a versão em `pyproject.toml`, `src/sagapep/cli.py` e
-   `src/sagapep/artifacts.py`, mantendo os três valores iguais.
+1. Incremente a versão em `pyproject.toml` e `src/sagapep/_version.py`, mantendo
+   os dois valores iguais. CLI, API e metadados importam `__version__`; não
+   acrescente literais independentes nesses consumidores.
 2. Acrescente a entrada correspondente em `CHANGELOG.md`, descrevendo alterações,
    validação e eventuais impactos científicos.
 3. Execute `python -m unittest discover -s tests -v` e aguarde o CI do pull request.

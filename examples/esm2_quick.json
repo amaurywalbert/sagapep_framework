@@ -1,0 +1,28 @@
+{
+  "data": {
+    "path": "data/base_uesb.csv",
+    "dataset_id": "base_uesb"
+  },
+  "training": {
+    "models": ["BR", "RF", "KNN", "SVR", "MLP"],
+    "descriptor_sets": [["esm2_vinicius"]],
+    "hyperparameters": {
+      "RF": {"n_estimators": 10},
+      "MLP": {"hidden_layer_sizes": [16], "max_iter": 20}
+    },
+    "n_splits": 2,
+    "n_repeats": 1,
+    "test_fraction": 0.1,
+    "esm2_options": {
+      "device": "cpu",
+      "batch_size": 32,
+      "cache_dir": "storage/esm2_embeddings",
+      "model_cache_dir": "storage/esm2_weights"
+    }
+  },
+  "ga": {"population_size": 6, "tournament_size": 2, "generations": 1},
+  "runs": 1,
+  "seed": 42,
+  "output": "results/esm2_quick",
+  "default_selection": false
+}

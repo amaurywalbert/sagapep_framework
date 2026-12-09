@@ -6,6 +6,7 @@ Run from an environment where sagapep is installed (python -m pip install -e .).
 import argparse
 from pathlib import Path
 
+from sagapep.artifact_names import artifact_path, begin_artifacts, publish_artifacts
 from sagapep.artifacts import file_digest, new_experiment, write_json
 from sagapep.docking_repository import DockingRepository
 from sagapep.external_import import import_poses
@@ -17,12 +18,13 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('results/docking_audits'))
     args = parser.parse_args()
     output = new_experiment(args.output, 'docking_audit')
+    begin_artifacts(output, dataset='MULTIBASE', stage='docking_auditoria', run_id=output.name, configuration={'sources': [str(p.resolve()) for p in args.files]})
     document = {'method': 'HPEPDOCK', 'scoring_function': 'ITScore',
                 'verification_status': 'UNVERIFIED', 'campaign_id': output.name}
-    write_json(output / 'audit_protocol.json', document)
+    write_json(artifact_path(output, 'audit_protocol.json', write=True), document)
     before = {str(p.resolve()): file_digest(p) for p in args.files}
     per_file, all_sequences, all_poses = [], set(), set()
-    with DockingRepository(output / 'audit.sqlite') as repo:
+    with DockingRepository(artifact_path(output, 'audit.sqlite', write=True)) as repo:
         for path in args.files:
             frame, _ = import_poses([path], separate_jobs=True)
             all_sequences.update(frame.peptide)
@@ -47,7 +49,8 @@ def main():
                 before == {str(p.resolve()): file_digest(p) for p in args.files}}
     if not report['originals_unchanged']:
         raise AssertionError('Original packages changed.')
-    write_json(output / 'audit.json', report)
+    write_json(artifact_path(output, 'audit.json', write=True), report)
+    publish_artifacts(output, dataset='MULTIBASE', stage='docking_auditoria', inputs=[{'path':str(p.resolve()),'sha256':file_digest(p)} for p in args.files])
     print(output.resolve())
     print(f"{len(args.files)} packages; {len(all_sequences)} exact sequences; {counts['docking_evaluations']} evaluations; {counts['docking_poses']} poses")
 

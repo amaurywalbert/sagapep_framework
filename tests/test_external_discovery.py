@@ -1,4 +1,5 @@
 """Exact sequence discovery, ambiguity handling and the file-only user flow."""
+from sagapep.artifact_names import artifact_path
 from io import StringIO
 import json
 from pathlib import Path
@@ -16,13 +17,13 @@ REFERENCE = Path(__file__).resolve().parents[1] / "examples/hpepdock/BR_AAL.tar.
 
 
 def frozen_experiment(root, name="experiment", sequences=("AA", "NA"), model="m1"):
-    directory = root / name
+    directory = artifact_path(root, name)
     directory.mkdir()
-    (directory / "experiment.json").write_text(json.dumps(dict(experiment_id=name, model_ids=[model])), encoding="utf-8")
-    pd.DataFrame(dict(model_id=[model])).to_csv(directory / "selected_surrogates.csv", index=False)
-    pd.DataFrame(dict(peptide=sequences, model_id=model)).to_csv(directory / "ga_evaluations.csv", index=False)
+    (artifact_path(directory, "experiment.json")).write_text(json.dumps(dict(experiment_id=name, model_ids=[model])), encoding="utf-8")
+    pd.DataFrame(dict(model_id=[model])).to_csv(artifact_path(directory, "selected_surrogates.csv"), index=False)
+    pd.DataFrame(dict(peptide=sequences, model_id=model)).to_csv(artifact_path(directory, "ga_evaluations.csv"), index=False)
     for name in ("ga_history.csv", "applicability_domain.csv"):
-        (directory / name).write_text("fixture\n", encoding="utf-8")
+        (artifact_path(directory, name)).write_text("fixture\n", encoding="utf-8")
     return directory.resolve()
 
 
@@ -65,7 +66,7 @@ class DiscoveryTests(unittest.TestCase):
             frozen_experiment(root, "one", sequences=["AA"])
             frozen_experiment(root, "two", sequences=["GG"])
             incomplete = frozen_experiment(root, "incomplete", sequences=["AA", "GG"])
-            (incomplete / "ga_history.csv").unlink()
+            (artifact_path(incomplete, "ga_history.csv")).unlink()
             with self.assertRaisesRegex(ValueError, "Nenhum experimento"):
                 resolve_experiment(pd.DataFrame(dict(peptide=["AA", "GG"])), root)
 
@@ -73,12 +74,12 @@ class DiscoveryTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             bad = frozen_experiment(root)
-            pd.DataFrame(dict(model_id=["wrong"])).to_csv(bad / "selected_surrogates.csv", index=False)
+            pd.DataFrame(dict(model_id=["wrong"])).to_csv(artifact_path(bad, "selected_surrogates.csv"), index=False)
             self.assertEqual(find_experiments(pd.DataFrame(dict(peptide=["AA"])), root), [])
-            (bad / "experiment.json").write_text("{bad", encoding="utf-8")
+            (artifact_path(bad, "experiment.json")).write_text("{bad", encoding="utf-8")
             self.assertEqual(find_experiments(pd.DataFrame(dict(peptide=["AA"])), root), [])
             with self.assertRaisesRegex(ValueError, "Raiz de busca inexistente"):
-                find_experiments(pd.DataFrame(dict(peptide=["AA"])), root / "absent")
+                find_experiments(pd.DataFrame(dict(peptide=["AA"])), (root / "absent"))
 
 
 class SimpleMenuTests(unittest.TestCase):

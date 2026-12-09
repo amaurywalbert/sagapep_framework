@@ -1,4 +1,5 @@
 """Usability routes, explicit decisions and CLI equivalence against temporary registries."""
+from sagapep.artifact_names import artifact_path
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -103,7 +104,7 @@ class NavigationTests(unittest.TestCase):
 
     def test_corrupt_database_is_a_recoverable_menu_error(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp)/'corrupt.sqlite'
+            path = artifact_path(Path(tmp), 'corrupt.sqlite')
             path.write_bytes(b'not a SQLite database')
             before = file_digest(path)
             with patch('builtins.input',side_effect=['6','3',str(path),'0','0']), redirect_stdout(StringIO()) as output:
@@ -126,10 +127,10 @@ class NavigationTests(unittest.TestCase):
         from sagapep.interactive_workflows import data_operation
         with TemporaryDirectory() as tmp:
             root=Path(tmp)
-            config=root/'config base.json'
+            config=artifact_path(root, 'config base.json')
             config.write_text('{}',encoding='utf-8')
             hyperparameters='{"BR":{"alpha_1":1e-6}}'
-            values=['data.csv','','','','','1','1','1','s',str(root/'outputs'),str(config),'','2','1','0.2',hyperparameters,'0','s']
+            values=['data.csv','','','','','1','1','1','1','s',str((root / 'outputs')),str(config),'','2','1','0.2',hyperparameters,'0','s']
             with patch('builtins.input',side_effect=values), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()):
                 data_operation('3')
             args=execute.call_args.args[0]
@@ -142,11 +143,11 @@ class RegistryUXTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.database = self.root / 'banco com espaços.sqlite'
+        self.database = artifact_path(self.root, 'banco com espaços.sqlite')
         self.document = protocol()
-        self.protocol_path = self.root / 'protocolo com espaços.json'
+        self.protocol_path = artifact_path(self.root, 'protocolo com espaços.json')
         write_json(self.protocol_path, self.document)
-        self.source = package(self.root / 'retorno com espaços.tar.gz')
+        self.source = package(artifact_path(self.root, 'retorno com espaços.tar.gz'))
         self.exp = experiment(self.root)
         with DockingRepository(self.database) as repo:
             repo.import_file(self.source, self.document)
@@ -188,7 +189,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(file_digest(self.database), before)
 
     def test_missing_query_and_cancelled_initialization_do_not_create_a_database(self):
-        path = self.root / 'missing.sqlite'
+        path = artifact_path(self.root, 'missing.sqlite')
         with redirect_stdout(StringIO()):
             self.assertIsNone(overview(path))
             with patch('builtins.input', side_effect=['n']):
@@ -201,7 +202,7 @@ class RegistryUXTests(unittest.TestCase):
             initialize(self.database)
         execute.assert_not_called()
         self.assertEqual(file_digest(self.database), before)
-        new = self.root / 'new.sqlite'
+        new = artifact_path(self.root, 'new.sqlite')
         with patch('builtins.input', side_effect=['s']), redirect_stdout(StringIO()):
             initialize(new)
         with DockingRepository(new, readonly=True) as repo:
@@ -234,7 +235,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(file_digest(self.database), before)
 
     def test_reference_selection_displays_all_replicas_and_never_selects_best_automatically(self):
-        other = package(self.root / 'replica.tar.gz', FIXTURE.replace('-251.078','-200.0'), job='job2')
+        other = package(artifact_path(self.root, 'replica.tar.gz'), FIXTURE.replace('-251.078','-200.0'), job='job2')
         with DockingRepository(self.database) as repo:
             repo.import_file(other, self.document)
         with patch('builtins.input', side_effect=['1','2','Réplica escolhida explicitamente.','s']), redirect_stdout(StringIO()) as output:
@@ -255,7 +256,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(file_digest(self.database), before)
 
     def test_import_advanced_parameters_are_forwarded_and_output_is_readable(self):
-        mapping = self.root / 'mapping.csv'
+        mapping = artifact_path(self.root, 'mapping.csv')
         mapping.write_text('source,peptide\n', encoding='utf-8')
         answers = [str(self.source),'n','1','s',str(mapping),'3','s']
         with patch('builtins.input', side_effect=answers), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()) as output:
@@ -268,7 +269,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertIn('Arquivos duplicados:', output.getvalue())
 
     def test_plan_cli_and_menu_outputs_are_equivalent_and_no_submission_is_created(self):
-        output = self.root / 'plans'
+        output = (self.root / 'plans')
         before = file_digest(self.database)
         with patch('builtins.input', side_effect=[str(self.exp),'1',str(output),'s']), redirect_stdout(StringIO()) as printed:
             plan_submissions(self.database)
@@ -277,10 +278,10 @@ class RegistryUXTests(unittest.TestCase):
             cli_main(['docking-plan','--database',str(self.database),'--protocol',str(self.protocol_path),'--experiment',str(self.exp),'--output',str(output)])
         direct = next(p for p in output.iterdir() if p != menu)
         for name in ('docking_plan.csv','docking_available.csv','docking_pending.csv'):
-            pd.testing.assert_frame_equal(pd.read_csv(menu/name), pd.read_csv(direct/name), check_exact=True)
+            pd.testing.assert_frame_equal(pd.read_csv(artifact_path(menu, name)), pd.read_csv(artifact_path(direct, name)), check_exact=True)
         for name in ('m1.txt', 'm2.txt'):
-            self.assertEqual((menu/'docking_pending_by_model'/name).read_bytes(), (direct/'docking_pending_by_model'/name).read_bytes())
-            self.assertEqual((menu/'docking_pending_by_model'/name).read_text(encoding='utf-8'), 'AAG\nGAA\n')
+            self.assertEqual((artifact_path(menu/'docking_pending_by_model', name)).read_bytes(), (artifact_path(direct/'docking_pending_by_model', name)).read_bytes())
+            self.assertEqual((artifact_path(menu/'docking_pending_by_model', name)).read_text(encoding='utf-8'), 'AAG\nGAA\n')
         self.assertIn('TXT por modelo:', printed.getvalue())
         self.assertIn('Arquivos TXT gerados: 2 modelos com candidatos pendentes.', printed.getvalue())
         self.assertIn('Peptídeos pendentes distintos: 2', printed.getvalue())
@@ -289,7 +290,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(file_digest(self.database), before)
 
     def test_backup_export_destinations_and_cancel_do_not_overwrite_results(self):
-        destination = self.root / 'backups'
+        destination = (self.root / 'backups')
         with patch('builtins.input', side_effect=['1',str(destination),'n']), redirect_stdout(StringIO()):
             backup_export(self.database)
         self.assertFalse(destination.exists())
@@ -300,7 +301,7 @@ class RegistryUXTests(unittest.TestCase):
         self.assertEqual(len(list(destination.iterdir())), 2)
 
     def test_sqlite_coverage_preview_and_advanced_parameters_use_existing_cli(self):
-        output = self.root / 'validation'
+        output = (self.root / 'validation')
         values = [str(self.database),str(self.exp),'1','2','s','','3','2','-240',str(output),'s']
         with patch('builtins.input', side_effect=values), patch('sagapep.cli.main') as execute, redirect_stdout(StringIO()) as printed:
             database_validation()
@@ -316,8 +317,8 @@ class RegistryUXTests(unittest.TestCase):
         doc = {**self.document, 'comparable_to_training': True, 'reference_definition':'rank1',
             'target_column':'best_docking_score', 'objective':'minimize', 'comparability_evidence':'Synthetic fixture only.'}
         write_json(self.protocol_path, doc)
-        menu_root, cli_root = self.root / 'menu_validation', self.root / 'cli_validation'
-        models_before = {p:file_digest(p) for p in (self.root/'models').rglob('*') if p.is_file()}
+        menu_root, cli_root = (self.root / 'menu_validation'), (self.root / 'cli_validation')
+        models_before = {p:file_digest(p) for p in ((self.root / 'models')).rglob('*') if p.is_file()}
         values = [str(self.database),str(self.exp),str(self.protocol_path),'2','s','','3','2','-240',str(menu_root),'s']
         with patch('sagapep.registry.ModelCatalog.load', side_effect=lambda m: bundle(self.root,m)), patch.object(
                 ModelBundle,'predict',side_effect=AssertionError('prediction')), patch('sagapep.training.fit_surrogate',side_effect=AssertionError('training')), redirect_stdout(StringIO()):
@@ -327,9 +328,10 @@ class RegistryUXTests(unittest.TestCase):
                 '--expected-poses','3','--k','2','--relevance-threshold','-240','--output',str(cli_root)])
         menu, direct = next(menu_root.iterdir()), next(cli_root.iterdir())
         for name in ('external_validation_metrics.csv','external_validation_peptides.csv','external_validation_poses.csv'):
-            pd.testing.assert_frame_equal(pd.read_csv(menu/name),pd.read_csv(direct/name),check_exact=True)
+            pd.testing.assert_frame_equal(pd.read_csv(artifact_path(menu, name)),pd.read_csv(artifact_path(direct, name)),check_exact=True)
         for figure in (menu/'figures').glob('*.png'):
-            self.assertEqual(file_digest(figure),file_digest(direct/'figures'/figure.name))
+            from sagapep.artifact_names import artifact_record
+            self.assertEqual(file_digest(figure),file_digest(artifact_path(direct,artifact_record(figure)['role'])))
         self.assertEqual(models_before,{p:file_digest(p) for p in models_before})
 
     def test_broken_cli_form_can_correct_one_field_without_resetting_the_rest(self):

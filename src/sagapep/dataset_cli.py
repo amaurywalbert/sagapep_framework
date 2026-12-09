@@ -19,6 +19,9 @@ def add_commands(commands):
         ('finalize', 'Publicar dataset completo com referências auditadas.')):
         parser = commands.add_parser('dataset-' + name, help=description)
         parser.add_argument('--root', type=Path, default=Path('data'), help='Raiz para pending/, datasets/ e manifests/.')
+        if name == 'list':
+            parser.add_argument('--include-duplicates', action='store_true',
+                help='Incluir CSVs com apenas duplicatas idênticas, sinalizando a auditoria sem alterar os originais.')
         if name != 'list':
             parser.add_argument('--dataset-id', required=name != 'generate')
         if name in ('status', 'export', 'plan', 'import', 'finalize'):
@@ -59,7 +62,7 @@ def execute(args):
             identifier = unique_id(args.method)
         result = {'output': str(generate_dataset(identifier, config, args.root, protocol=args.protocol))}
     elif name == 'list':
-        result = discover_datasets(args.root)
+        result = discover_datasets(args.root, include_duplicates=getattr(args, 'include_duplicates', False))
     elif name == 'status':
         result = dataset_status(args.dataset_id, args.root, database=args.database, protocol=args.protocol)
     elif name in ('export', 'plan'):

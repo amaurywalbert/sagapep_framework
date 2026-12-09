@@ -1,4 +1,5 @@
 """Integration and scientific-contract checks for the three reusable modules."""
+from sagapep.artifact_names import artifact_path
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ from sagapep.training import train_models
 from sagapep.workflow import run_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data/base_uesb.csv"
+SOURCE = artifact_path(ROOT, "data/base_uesb.csv")
 QUIET = lambda _: None
 
 
@@ -48,22 +49,22 @@ class DataModuleTests(unittest.TestCase):
     def test_cleaning_audits_missing_invalid_duplicates_and_conflicting_targets(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            path = root / "input.csv"
+            path = artifact_path(root, "input.csv")
             pd.DataFrame({"seq": [" acd ", "ACD", None, "AX", "GGA", "GGA", "WWW", "KLM"],
                           "affinity": [1, 1, 2, 3, 4, 5, np.inf, 7]}).to_csv(path, index=False)
             config = DataConfig(path=str(path), dataset_id="targetB", sequence_column="seq", target_column="affinity", objective="maximize", conflict_policy="drop")
-            data = prepare_data(config, root / "cache", (("AAC",),))
+            data = prepare_data(config, (root / "cache"), (("AAC",),))
             self.assertEqual(data.frame.sequence.tolist(), ["ACD", "KLM"])
-            log = pd.read_csv(data.directory / "validation_log.csv")
+            log = pd.read_csv(artifact_path(data.directory, "validation_log.csv"))
             for reason in ("trim_and_uppercase", "duplicate_sequence_and_target", "missing_sequence", "invalid_sequence", "conflicting_targets", "invalid_target"):
                 self.assertTrue(log.reason.str.contains(reason).any(), reason)
             with self.assertRaisesRegex(ValueError, "Inconsistências"):
-                prepare_data(replace(config, conflict_policy="error"), root / "cache", ())
+                prepare_data(replace(config, conflict_policy="error"), (root / "cache"), ())
             with self.assertRaisesRegex(ValueError, "Inconsistências"):
-                prepare_data(replace(config, invalid_policy="error"), root / "cache", ())
+                prepare_data(replace(config, invalid_policy="error"), (root / "cache"), ())
             changed = replace(config, objective="minimize")
-            self.assertNotEqual(data.fingerprint, prepare_data(changed, root / "cache", ()).fingerprint)
-            csv = next(data.directory.glob("targetB_AAC_*.csv"))
+            self.assertNotEqual(data.fingerprint, prepare_data(changed, (root / "cache"), ()).fingerprint)
+            csv = next(data.directory.glob("*__AAC__cache_descritores__*.csv"))
             csv.write_text("tampered", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Cache"):
                 data.features(("AAC",))
@@ -78,11 +79,11 @@ class ModelModuleTests(unittest.TestCase):
     def test_all_algorithms_persist_exact_predictions_and_final_models(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            dataset = prepare_data(DataConfig(path=str(SOURCE)), root / "datasets", ())
+            dataset = prepare_data(DataConfig(path=str(SOURCE)), (root / "datasets"), ())
             config = TrainingConfig(models=("BR", "RF", "KNN", "SVM", "MLP"), descriptor_sets=(("AAC",),),
                 hyperparameters={"RF": {"n_estimators": 4}, "MLP": {"hidden_layer_sizes": [4], "max_iter": 2}},
                 n_splits=2, n_repeats=1, test_fraction=.2, seed=17)
-            catalog = ModelCatalog(root / "models")
+            catalog = ModelCatalog((root / "models"))
             saved = []
             original_save = catalog.save
             def save(bundle):
@@ -101,15 +102,15 @@ class ModelModuleTests(unittest.TestCase):
                 bundle.metadata["feature_names"] = list(reversed(bundle.metadata["feature_names"]))
                 with self.assertRaisesRegex(ValueError, "atributos"):
                     bundle.predict(["ACD"])
-            protocol = json.loads((result["output_dir"] / "training_configuration.json").read_text(encoding="utf-8"))
-            predictions = pd.read_csv(result["output_dir"] / "surrogate_cv_predictions.csv")
+            protocol = json.loads((artifact_path(result["output_dir"], "training_configuration.json")).read_text(encoding="utf-8"))
+            predictions = pd.read_csv(artifact_path(result["output_dir"], "surrogate_cv_predictions.csv"))
             self.assertFalse(set(predictions.row) & set(protocol["test_rows"]))
-            self.assertTrue((result["output_dir"] / "figures/validation_predictions_residuals.png").exists())
+            self.assertTrue((artifact_path(result["output_dir"], "figures/validation_predictions_residuals.png")).exists())
 
     def test_normalizer_fits_only_fold_training_then_final_data(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            data = prepare_data(DataConfig(path=str(SOURCE)), root / "data", ())
+            data = prepare_data(DataConfig(path=str(SOURCE)), (root / "data"), ())
             sizes = []
             original = LegacyFeatureNormalizer.fit
             def fit(normalizer, X, y=None):
@@ -117,15 +118,15 @@ class ModelModuleTests(unittest.TestCase):
                 return original(normalizer, X, y)
             with patch.object(LegacyFeatureNormalizer, "fit", new=fit):
                 train_models(data, TrainingConfig(models=("BR",), descriptor_sets=(("AAC",),),
-                    n_splits=2, n_repeats=1, test_fraction=.2), ModelCatalog(root / "models"), root, status=QUIET)
+                    n_splits=2, n_repeats=1, test_fraction=.2), ModelCatalog((root / "models")), root, status=QUIET)
             self.assertEqual(sizes, [118, 118, 236, 295])
 
     def test_default_selection_uses_validation_not_test_and_rejects_incompatibility(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            data = prepare_data(DataConfig(path=str(SOURCE)), root / "data", ())
+            data = prepare_data(DataConfig(path=str(SOURCE)), (root / "data"), ())
             config = TrainingConfig(models=("BR",), descriptor_sets=(("AAC",), ("AAL",), ("AAC", "AAL"), ("AAC", "CKSAAGP:1")), n_splits=2, n_repeats=1, test_fraction=.2)
-            catalog = ModelCatalog(root / "models")
+            catalog = ModelCatalog((root / "models"))
             train_models(data, config, catalog, root, status=QUIET)
             selected = catalog.select(data.fingerprint)
             self.assertEqual([b.metadata["category"] for b in selected], ["simple", "simple", "hybrid", "hybrid"])
@@ -146,7 +147,7 @@ class OptimizationModuleTests(unittest.TestCase):
     def test_loaded_ga_matches_original_guard_and_seeded_trajectory(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            data = prepare_data(DataConfig(path=str(SOURCE)), root / "datasets", ())
+            data = prepare_data(DataConfig(path=str(SOURCE)), (root / "datasets"), ())
             config = SurrogateConfig("BR_AAL", "BR", ("AAL",))
             X = data.features(config.descriptors)
             y = data.frame.target.to_numpy(float)
@@ -158,23 +159,23 @@ class OptimizationModuleTests(unittest.TestCase):
             # Baseline observed before this refactor, same original seed and operators.
             self.assertEqual(final.peptide.iloc[0], "WWS")
             self.assertAlmostEqual(final.predicted_score.iloc[0], -180.7655, places=4)
-            catalog = ModelCatalog(root / "models")
+            catalog = ModelCatalog((root / "models"))
             trained = train_models(data, TrainingConfig(models=("BR",), descriptor_sets=(("AAL",),),
                 seed=19, n_splits=2, n_repeats=1), catalog, root, status=QUIET)
             with patch("sagapep.training.fit_surrogate", side_effect=AssertionError("No training during GA")), patch("sagapep.domain.ApplicabilityDomain.fit", side_effect=AssertionError("No domain refit")):
                 first = optimize(data, catalog, root, model_ids=trained["model_ids"], ga_config=ga_config, seed=19, runs=1, status=QUIET)
                 second = optimize(data, catalog, root, model_ids=trained["model_ids"], ga_config=ga_config, seed=19, runs=1, status=QUIET)
-            new_history = pd.read_csv(first["output_dir"] / "ga_history.csv")
+            new_history = pd.read_csv(artifact_path(first["output_dir"], "ga_history.csv"))
             np.testing.assert_allclose(history.best_fitness, new_history.best_fitness, rtol=0, atol=2e-12)
             for artifact in ("ga_history.csv", "ga_candidates.csv", "ga_evaluations.csv", "top10_by_model.csv"):
-                pd.testing.assert_frame_equal(pd.read_csv(first["output_dir"] / artifact), pd.read_csv(second["output_dir"] / artifact))
+                pd.testing.assert_frame_equal(pd.read_csv(artifact_path(first["output_dir"], artifact)), pd.read_csv(artifact_path(second["output_dir"], artifact)))
             self.assertNotEqual(first["output_dir"], second["output_dir"])
 
     def test_maximization_top10_uses_all_evaluations_and_preserves_distinct_sequences(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            dataset = prepare_data(DataConfig(path=str(SOURCE), dataset_id="max_target", objective="maximize"), root / "datasets", ())
-            catalog = ModelCatalog(root / "models")
+            dataset = prepare_data(DataConfig(path=str(SOURCE), dataset_id="max_target", objective="maximize"), (root / "datasets"), ())
+            catalog = ModelCatalog((root / "models"))
             trained = train_models(dataset, TrainingConfig(models=("BR",), descriptor_sets=(("AAC",),),
                 n_splits=2, n_repeats=1), catalog, root, status=QUIET)
             def run(ga, **_kwargs):
@@ -191,17 +192,17 @@ class OptimizationModuleTests(unittest.TestCase):
                 return np.array([predictor.records[s]["fitness_used"] for s in seqs])
             with patch.object(GeneticAlgorithm, "run", new=run), patch.object(PersistedPredictor, "__call__", new=predict):
                 result = optimize(dataset, catalog, root, model_ids=trained["model_ids"], runs=1, status=QUIET)
-            top = pd.read_csv(result["output_dir"] / "top10_by_model.csv")
+            top = pd.read_csv(artifact_path(result["output_dir"], "top10_by_model.csv"))
             self.assertEqual(len(top), 10)
             self.assertTrue(top.predicted_score.is_monotonic_decreasing)
             self.assertEqual(top.peptide.iloc[0], "YYY")
-            all_candidates = pd.read_csv(result["output_dir"] / "ga_candidates_by_model.csv")
+            all_candidates = pd.read_csv(artifact_path(result["output_dir"], "ga_candidates_by_model.csv"))
             self.assertEqual(len(all_candidates), 21)
             self.assertEqual(len(all_candidates.loc[all_candidates.peptide.isin(["AAG", "GAA"])]), 2)
             self.assertFalse(all_candidates.peptide.duplicated().any())
             self.assertTrue(top.score_origin.eq("surrogate_prediction").all())
             self.assertIn("Top 10 por modelo", result["report"].read_text(encoding="utf-8"))
-            self.assertEqual(len(list((result["output_dir"] / "figures").glob("figura_*.png"))), 4)
+            self.assertEqual(len(list(((result["output_dir"] / "figures")).glob("*.png"))), 4)
 
     def test_maximization_and_stopping_are_reproducible(self):
         cfg = GAConfig(population_size=10, tournament_size=2, generations=8, objective="maximize", patience=2)
@@ -227,15 +228,15 @@ class OptimizationModuleTests(unittest.TestCase):
     def test_no_eligible_candidate_still_produces_explicit_empty_rankings(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            data = prepare_data(DataConfig(path=str(SOURCE)), root / "datasets", ())
-            catalog = ModelCatalog(root / "models")
+            data = prepare_data(DataConfig(path=str(SOURCE)), (root / "datasets"), ())
+            catalog = ModelCatalog((root / "models"))
             trained = train_models(data, TrainingConfig(models=("BR",), descriptor_sets=(("AAC",),),
                 n_splits=2, n_repeats=1), catalog, root, status=QUIET)
             with patch("sagapep.domain.ApplicabilityDomain.distances", side_effect=lambda X: np.full(len(X), 1e12)):
                 result = optimize(data, catalog, root, model_ids=trained["model_ids"],
                     ga_config=GAConfig(population_size=4, tournament_size=2, generations=1), runs=1, status=QUIET)
-            self.assertTrue(pd.read_csv(result["output_dir"] / "top10_by_model.csv").empty)
-            self.assertTrue(pd.read_csv(result["output_dir"] / "ga_candidates.csv").empty)
+            self.assertTrue(pd.read_csv(artifact_path(result["output_dir"], "top10_by_model.csv")).empty)
+            self.assertTrue(pd.read_csv(artifact_path(result["output_dir"], "ga_candidates.csv")).empty)
             self.assertIn("Nenhum candidato elegível", result["report"].read_text(encoding="utf-8"))
 
     def test_pipeline_default_categories_and_alternative_cli(self):
@@ -247,7 +248,7 @@ class OptimizationModuleTests(unittest.TestCase):
             result = run_pipeline(cfg, status=QUIET)
             selected = pd.read_csv(result["selected_surrogates"])
             self.assertEqual(selected.category.tolist(), ["simple", "simple", "hybrid", "hybrid"])
-            summary = pd.read_csv(result["output_dir"] / "surrogate_cv_summary.csv")
+            summary = pd.read_csv(artifact_path(result["output_dir"], "surrogate_cv_summary.csv"))
             for category in ("simple", "hybrid"):
                 self.assertEqual(selected.loc[selected.category.eq(category), "training_config"].tolist(),
                     summary.loc[summary.category.eq(category)].sort_values(["rmse_mean", "rmse_std", "config"]).head(2).config.tolist())

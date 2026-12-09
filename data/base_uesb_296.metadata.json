@@ -1,0 +1,38 @@
+{
+  "dataset_id": "base_uesb_296",
+  "file": "base_uesb_296.csv",
+  "format": "CSV",
+  "encoding": "UTF-8",
+  "delimiter": ",",
+  "bytes": 7862,
+  "sha256": "fa5d6210eea9d74c35402828ee554b328058dd4c3d785c207dec8db651a873ac",
+  "records": 296,
+  "unique_sequences": 295,
+  "columns": [
+    "peptide_fasta_sequence",
+    "best_docking_score"
+  ],
+  "sequence_column": "peptide_fasta_sequence",
+  "target_column": "best_docking_score",
+  "scores_present": true,
+  "finite_scores": 296,
+  "sequence_length_min": 7,
+  "sequence_length_max": 46,
+  "identical_duplicate_rows": [
+    {
+      "sequence": "QGVNDNEEGFFSAR",
+      "target": -164.226,
+      "first_source_row": 140,
+      "duplicate_source_row": 141
+    }
+  ],
+  "provenance": {
+    "origin": "File supplied by the repository owner; scientific origin not provided.",
+    "generation_method": null,
+    "biological_target": null,
+    "docking_protocol": null,
+    "score_note": "Numeric values are present in best_docking_score; no protocol or experimental equivalence is asserted."
+  },
+  "preparation_note": "Original 296 rows retained byte for byte. Existing supervised preparation audits one identical duplicate and produces 295 rows; raw ESM-2 preparation preserves 296 positions.",
+  "default_dataset": false
+}

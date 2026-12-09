@@ -32,7 +32,7 @@ def dataset_menu():
                 if choice == '0':
                     return
                 if choice == '2':
-                    show_table(discover_datasets(root), [('dataset_id', 'Dataset'), ('state', 'Estado'), ('rows', 'Sequências'), ('path', 'Caminho')])
+                    show_table(discover_datasets(root, include_duplicates=True), [('dataset_id', 'Dataset'), ('state', 'Estado'), ('rows', 'Sequências'), ('path', 'Caminho')])
                     continue
                 if choice not in ('1', '3', '4', '5', '6', '7'):
                     print('Escolha de 1 a 7, ou 0 para voltar.')
